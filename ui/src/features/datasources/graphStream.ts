@@ -1,3 +1,4 @@
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { ApiError, errorFromResponse, isRecord, request, requestLines } from "../../api/client";
 import type {
   Edge,
@@ -258,13 +259,14 @@ export class GraphStream {
   async salvage(signal: AbortSignal | undefined, keeps: boolean): Promise<void> {
     for (const part of this.parts.values()) {
       if (part.ended) continue;
-      part.ended = true;
       // Where the server keeps nothing (a panel's queries, queries with steps) there is nothing
-      // to ask for.
+      // to ask for. The part counts as open until the answer is known, so a failed question
+      // still releases it.
       const kept =
         !keeps || part.resultId === undefined
           ? null
           : await keptResult(this.orgId, part.resultId, signal);
+      part.ended = true;
       if (kept === null) {
         part.outcome = { error: cancelled() };
         continue;
@@ -403,6 +405,9 @@ async function streamed(
   stop?.addEventListener("abort", halt, { once: true });
   if (signal?.aborted) forward();
   const query = replaces === undefined ? "" : `?replaces=${encodeURIComponent(replaces)}`;
+  // What the server may hold of an answer nobody takes: a free query without steps keeps what
+  // it read; any query keeps what already ended held.
+  const unclaimed = () => (keeps ? stream.openIds() : stream.heldIds());
   try {
     await requestLines(
       `${path}${query}`,
@@ -414,9 +419,9 @@ async function streamed(
     );
   } catch (error) {
     if (stop?.aborted !== true || signal?.aborted === true) {
-      // Cancelled or failed while reading: what the server keeps of a free query nobody will
-      // look at is released at once (board frame 17).
-      if (keeps) releaseHeld(orgId, stream.openIds());
+      // Cancelled or failed while reading: what the server holds of an answer nobody will look
+      // at is released at once (board frame 17).
+      releaseHeld(orgId, unclaimed());
       throw error;
     }
   } finally {
@@ -430,10 +435,15 @@ async function streamed(
         error: cancelled(),
       });
     }
-    await stream.salvage(signal, keeps);
+    try {
+      await stream.salvage(signal, keeps);
+    } catch (error) {
+      releaseHeld(orgId, unclaimed());
+      throw error;
+    }
   }
   if (!stream.done) {
-    if (keeps) releaseHeld(orgId, stream.openIds());
+    releaseHeld(orgId, unclaimed());
     throw cutShort();
   }
   return stream.response();
@@ -474,13 +484,18 @@ export const STREAM_RETRY = {
 };
 
 /**
- * The held results each view instance read last, by its owner id (one mounted panel, one
- * Explore page): its next read releases them, and so do leaving the view and closing the page.
- * Only an instance's own results are released, never those of a repeated copy of its panel.
+ * The held results each cached answer stands for, by the hash of its query cache entry (one
+ * panel instance's key with its variables, one Explore run). They live as long as the entry: a
+ * refetch of the entry replaces them (`replaces`), the entry's removal from the cache releases
+ * them, and so does leaving the page. Every view that shows the entry (the grid panel and its
+ * View panel, a page left and come back to within the cache time) works on the same result.
  */
 const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
 
-/** Releases what an owner holds (a view that goes away). */
+/** Entries gone from the cache whose results a view still shows (as a placeholder). */
+const waiting = new Set<string>();
+
+/** Releases what an entry holds (the entry left the cache). */
 export function releaseOwner(owner: string): void {
   const held = lastHeld.get(owner);
   if (held === undefined) return;
@@ -488,21 +503,91 @@ export function releaseOwner(owner: string): void {
   releaseHeld(held.orgId, held.ids, 1);
 }
 
-let pageHideBound = false;
+/** Query clients whose cache releases held results when an entry goes. */
+const bound = new Set<QueryClient>();
 
-/** Closing or leaving the page releases every held result it read (board frame 17). */
-function bindPageHide(): void {
-  if (pageHideBound || typeof window === "undefined") return;
-  pageHideBound = true;
-  window.addEventListener("pagehide", () => {
-    for (const owner of [...lastHeld.keys()]) releaseOwner(owner);
+/** Whether some view of `client` shows one of `ids` (its own answer or a placeholder). */
+function shown(client: QueryClient, ids: readonly string[]): boolean {
+  return client
+    .getQueryCache()
+    .getAll()
+    .some((query) =>
+      query.observers.some((observer) => {
+        const data = observer.getCurrentResult().data;
+        return Array.isArray(data) && data.some((outcome) => outcomeHolds(outcome, ids));
+      }),
+    );
+}
+
+function outcomeHolds(outcome: unknown, ids: readonly string[]): boolean {
+  if (!isRecord(outcome) || !isRecord(outcome.result) || outcome.result.shape !== "graph") {
+    return false;
+  }
+  const held = (outcome.result.graph as Partial<HeldGraphSet>).held;
+  return held !== undefined && ids.includes(held.resultId);
+}
+
+/**
+ * Releases an entry's results once no view shows them any more: a panel whose variables
+ * changed shows the old answer as a placeholder until the new one comes.
+ */
+function releaseWhenUnseen(client: QueryClient, owner: string): void {
+  const held = lastHeld.get(owner);
+  if (held === undefined) return;
+  if (shown(client, held.ids)) {
+    waiting.add(owner);
+    return;
+  }
+  waiting.delete(owner);
+  releaseOwner(owner);
+}
+
+/**
+ * Ties held results to the cache entries that hold them: an entry the cache drops releases its
+ * results. Leaving the page releases them all and marks the entries, so a page restored from
+ * the browser's back-forward cache reads them again instead of opening released results.
+ */
+export function bindHeldResults(client: QueryClient): void {
+  if (bound.has(client)) return;
+  bound.add(client);
+  client.getQueryCache().subscribe((event) => {
+    if (event.type === "removed") releaseWhenUnseen(client, event.query.queryHash);
+    // A view that showed a waiting result has its own answer now, or went.
+    else if (
+      waiting.size > 0 &&
+      (event.type === "observerRemoved" ||
+        (event.type === "updated" && event.action.type === "success"))
+    ) {
+      for (const owner of [...waiting]) releaseWhenUnseen(client, owner);
+    }
   });
+  if (typeof window === "undefined") return;
+  const released = new Set<string>();
+  window.addEventListener("pagehide", () => {
+    for (const owner of [...lastHeld.keys()]) {
+      released.add(owner);
+      releaseOwner(owner);
+    }
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || released.size === 0) return;
+    const again = new Set(released);
+    released.clear();
+    void client.invalidateQueries({ predicate: (query) => again.has(query.queryHash) });
+  });
+}
+
+/** The owner of a read's held results: the hash of its cache entry, in a bound cache. */
+export function heldOwnerOf(client: QueryClient, queryKey: QueryKey): string {
+  bindHeldResults(client);
+  return hashKey(queryKey);
 }
 
 /**
  * Reads a view's graph queries as a stream with its reading card: the counts go to the card
- * (`key`), the card's Abbrechen stops the read, and the results this owner held before go with
- * the new read: the first as `replaces`, any other released.
+ * (`key`), the card's Abbrechen stops the read, and the results its cache entry (`owner`, the
+ * entry's hash) held before go with the new read: the first as `replaces`, any other released
+ * once the new answer is there. A read that fails keeps them: the entry still shows them.
  */
 export async function readGraphs(
   key: string,
@@ -511,12 +596,9 @@ export async function readGraphs(
   run: (options: StreamOptions) => Promise<QueryResponse>,
   signal: AbortSignal | undefined,
 ): Promise<QueryResponse> {
-  bindPageHide();
   const reading = startReading(key);
   const before = lastHeld.get(owner);
-  lastHeld.delete(owner);
   const [replaces, ...others] = before?.ids ?? [];
-  if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
   try {
     const response = await run({
       signal,
@@ -524,8 +606,11 @@ export async function readGraphs(
       onProgress: reading.update,
       replaces,
     });
+    // The server released the first with the new read; the others go now.
+    if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
     const held = heldIdsOf(response);
     if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
+    else lastHeld.delete(owner);
     return response;
   } finally {
     reading.finish();

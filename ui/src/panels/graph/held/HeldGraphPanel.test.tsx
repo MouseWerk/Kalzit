@@ -344,4 +344,49 @@ describe("a held result on the canvas", () => {
     });
     await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
   });
+
+  it("closes open groups that no longer fit when the window narrows to a phone's", async () => {
+    let phone = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        get matches() {
+          return phone;
+        },
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      })),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 6_000), group("g:Produkt", 3)]));
+        }
+        const nodes = Array.from({ length: 6_000 }, (_, i) => ({
+          id: `k${String(i)}`,
+          labels: ["Kunde"],
+          properties: {},
+        }));
+        return lines([
+          { type: "nodes", items: nodes },
+          { type: "end", nodesOf: 6_000, edgesOf: 0, missing: 0 },
+        ]);
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    act(() => canvas?.open("g:Kunde"));
+    await waitFor(() => expect(ids()).toHaveLength(6_002));
+    // Narrowed to a phone: 6,000 nodes no longer fit into 5,000 places.
+    phone = true;
+    act(() => {
+      for (const listener of listeners) listener();
+    });
+    await waitFor(() => expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.open).toBe(false));
+    expect(screen.getAllByText(/graphCanvas.held.narrowed/).length).toBeGreaterThan(0);
+    // The bar never says more places are taken than there are.
+    expect(screen.getByText(/graphCanvas.held.places/).textContent).toContain('"taken":"2"');
+  });
 });

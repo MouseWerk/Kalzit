@@ -9,12 +9,12 @@ import { DISTRIBUTION_FRESH_MS } from "../../documents/distributionCache";
 import type { DistributionAsk, DistributionSource } from "../../panels/types";
 import { fetchDistribution, runQuery } from "../datasources/api";
 import {
+  heldOwnerOf,
   readGraphs,
   runPanelQueryStreamed,
   runQueryStreamed,
   STREAM_RETRY,
 } from "../datasources/graphStream";
-import { useHeldOwner } from "../datasources/heldOwner";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
 import { GRAPH_STREAM_PANELS } from "../datasources/reading";
 import { useSourceKinds } from "../datasources/useSourceKinds";
@@ -93,9 +93,6 @@ export function usePanelResults(input: PanelQueryInput) {
     panelRequest(input, kindOf);
   const waiting = holdOf(panelUses(panel), input.held) !== null;
   const streamed = GRAPH_STREAM_PANELS.has(panel.type);
-  // Each mounted copy of the panel owns the results it read; copies of a repeated panel differ
-  // by their variables, so their reads, cards and held results never stand in for each other.
-  const owner = useHeldOwner(`panel\u0000${panel.id}`);
   return useQuery<TargetOutcome[]>({
     queryKey,
     enabled: targets.length > 0 && !waiting,
@@ -145,7 +142,9 @@ export function usePanelResults(input: PanelQueryInput) {
             : await runQuery(orgId, free, signal)
           : await readGraphs(
               panelReadingKey(queryKey),
-              owner,
+              // Held results live as long as this cache entry: each copy of a repeated panel has
+              // its own (its variables are in the key); the View panel shares the grid's.
+              heldOwnerOf(client, queryKey),
               orgId,
               (options) =>
                 source === "stored"

@@ -29,6 +29,8 @@ export interface HeldState {
   open: OpenGroup[];
   /** Nodes pulled out of closed groups, with the group path the search named. */
   pulled: PulledNode[];
+  /** The edges still free when the last node was pulled out (the pulled request's budget). */
+  pulledEdges?: number;
   /** The group opened or divided last, which the path above the canvas leads to. */
   trail: string | null;
 }
