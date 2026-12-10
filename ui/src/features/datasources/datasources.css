@@ -403,8 +403,8 @@
   }
 
   .ds-steps__mark .icon {
-    width: 70%;
-    height: 70%;
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 
   /*
@@ -672,12 +672,6 @@
 
   .kind-mark:not(.kind-mark--small) .kind-mark__letters {
     font-size: var(--font-size-sm);
-  }
-
-  /* Glyph and logo tiles look equally full side by side (tokens.css). */
-  .kind-mark .icon {
-    width: var(--size-kind-glyph);
-    height: var(--size-kind-glyph);
   }
 
   .ds-kinds__link .kind-mark {

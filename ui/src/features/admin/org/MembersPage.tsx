@@ -17,7 +17,7 @@ import { Select } from "../../../components/Select";
 import { STACK_ROLES } from "../../../components/stackTable";
 import { TextField } from "../../../components/TextField";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../../components/ToolbarMenu";
-import { loadArea, type Translate, useI18n } from "../../../i18n/i18n";
+import { type Translate, useI18n } from "../../../i18n/i18n";
 import { relativeTime } from "../../../shell/startData";
 import { initialsOf } from "../../../shell/UserMenu";
 import { errorReason, reasonText } from "../../datasources/reasons";
@@ -51,9 +51,7 @@ import "./members.css";
 
 // The requests from self-registration, with their texts: only where registration is used.
 const REQUESTS = pieceSource<{ orgId: string }>(() =>
-  loadArea("serverAdmin")
-    .then(() => import("./Registrations"))
-    .then((module) => ({ default: module.PendingRegistrations })),
+  import("./Registrations").then((module) => ({ default: module.PendingRegistrations })),
 );
 
 /**

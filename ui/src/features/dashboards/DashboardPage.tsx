@@ -27,7 +27,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
-import { loadArea, type Translate, useI18n } from "../../i18n/i18n";
+import { type Translate, useI18n } from "../../i18n/i18n";
 import { useEscapeLayer } from "../../lib/layers";
 import { readPreference } from "../../lib/storage";
 import {
@@ -102,7 +102,7 @@ import { DashboardToolbar } from "./DashboardToolbar";
 import { readDraft, writeDraft } from "./draftStore";
 import { buildExport, downloadJson, missingAnalyses } from "./exportImport";
 import { createLibraryPanel, LIBRARY_PANELS_KEY, saveLibraryPanel } from "./featuresApi";
-import { moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
+import { arrangeInSection, moveRow, panelsOf, placeInSection, sectionBottom } from "./layout";
 import { fitAddressValues, variablesFromSearch, withoutVariableParams } from "./links";
 import {
   BROWSER_ZONE,
@@ -181,19 +181,15 @@ function saveErrorText(t: Translate, error: unknown): string {
 // shown: most views of a dashboard need neither. Each has a boundary of its own, so a chunk that
 // fails to load never takes the dashboard with it.
 const SHARE_DIALOG = pieceSource<ShareDialogProps>(() =>
-  loadArea("sharing")
-    .then(() => import("../sharing/ShareDialog"))
-    .then((module) => ({ default: module.ShareDialog })),
+  import("../sharing/ShareDialog").then((module) => ({ default: module.ShareDialog })),
 );
 const IMPORT_NOTICE = pieceSource<{ dashboardId: string }>(() =>
-  loadArea("provisioning")
-    .then(() => import("../provisioning/ImportReport"))
-    .then((module) => ({ default: module.ImportNoticeBar })),
+  import("../provisioning/ImportReport").then((module) => ({ default: module.ImportNoticeBar })),
 );
 
 // The two questions of the panel editor opened from the view load with their texts when that
 // editor opens: most views of a dashboard never ask them.
-const saveDialogs = () => loadArea("panelSave").then(() => import("./PanelSaveDialogs"));
+const saveDialogs = () => import("./PanelSaveDialogs");
 const LEAVE_PANEL_DIALOG = pieceSource<ComponentProps<typeof LeavePanelDialog>>(() =>
   saveDialogs().then((module) => ({ default: module.LeavePanelDialog })),
 );
@@ -1713,10 +1709,11 @@ function DashboardView({
         onDuplicate: (id: string) => duplicatePanel(id),
         onRemove: (id: string) => removePanel(id),
         onGrid: (id: string, grid: { x: number; y: number; w: number; h: number }) =>
-          changeDraft((m) => ({
-            ...m,
-            panels: placeInSection(m.panels, id, grid, m.rows ?? []),
-          })),
+          changeDraft((m) => {
+            const panels = arrangeInSection(m.panels, id, grid, m.rows ?? []);
+            // An arrange that leaves the panel where it is changes nothing.
+            return panels === m.panels ? m : { ...m, panels: [...panels] };
+          }),
         onCopy: (id: string) => {
           const panel = modelRef.current.panels.find((p) => p.id === id);
           if (panel !== undefined) setDialog({ kind: "copy", panel });

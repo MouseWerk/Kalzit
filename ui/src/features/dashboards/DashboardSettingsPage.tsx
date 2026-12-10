@@ -14,7 +14,7 @@ import {
 import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { Icon } from "../../components/Icon";
 import { TextField } from "../../components/TextField";
-import { loadArea, type MessageKey, useI18n } from "../../i18n/i18n";
+import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { useOrgPermissions } from "../../org/useOrg";
 import { datasourcesQuery, kindsQuery } from "../datasources/api";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
@@ -70,9 +70,7 @@ const VersionHistory = lazy(() =>
 
 // The variables' dependencies load with their texts when their tab opens.
 const DEPENDENCIES = pieceSource<ComponentProps<typeof VariableDependencies>>(() =>
-  loadArea("dependencies")
-    .then(() => import("./VariableDependencies"))
-    .then((m) => ({ default: m.VariableDependencies })),
+  import("./VariableDependencies").then((m) => ({ default: m.VariableDependencies })),
 );
 
 /** Kinds whose form sets the value they open with itself. */

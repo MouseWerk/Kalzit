@@ -296,6 +296,7 @@ export function PathPanel({ graphs = [], options, title }: PanelProps<PathOption
                       <li key={step.key} className="path__edge">
                         <Icon
                           name={step.forward ? "arrowDown" : "arrowUp"}
+                          size="small"
                           className="icon--inline"
                         />{" "}
                         <span className="path__type">{step.text}</span>{" "}

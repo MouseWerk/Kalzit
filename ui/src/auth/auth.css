@@ -1127,8 +1127,8 @@
 
   .password-rules__rule .icon {
     flex: none;
-    width: var(--font-size-md);
-    height: var(--font-size-md);
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: var(--success-text);
   }
 

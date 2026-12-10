@@ -1,7 +1,4 @@
 {
-  "alerting.nav": "Alerting",
-  "alerting.nav.firing": "{count} Regeln feuern",
-  "alerting.nav.firingOne": "1 Regel feuert",
   "alerting.title": "Alerting",
   "alerting.tabs": "Seiten von Alerting",
   "alerting.tab.rules": "Regeln",

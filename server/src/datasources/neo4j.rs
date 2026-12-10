@@ -1806,6 +1806,8 @@ struct Collector {
     other_columns: BTreeSet<usize>,
     rows: Vec<Vec<Bv>>,
     max_rows: usize,
+    /// Records a graph may take: `max_rows`, in a stream the rows of its `GraphRead`.
+    graph_rows: usize,
     budget: super::frame::ResponseBudget,
     charge: super::frame::Charge,
     size_cut: bool,
@@ -1825,6 +1827,7 @@ impl Collector {
             other_columns: BTreeSet::new(),
             rows: Vec::new(),
             max_rows: req.limits.max_rows,
+            graph_rows: super::graph::read_limits(&req.limits).0,
             charge: budget.charge(),
             budget,
             size_cut: false,
@@ -1871,8 +1874,8 @@ impl Collector {
 
     fn add_graph(&mut self, record: Vec<Bv>) -> bool {
         // The row limit counts records here too, also those holding only nodes already seen.
-        if self.graph_records >= self.max_rows {
-            self.graph.cut_at_rows(self.max_rows);
+        if self.graph_records >= self.graph_rows {
+            self.graph.cut_at_rows(self.graph_rows);
             return false;
         }
         self.graph_records += 1;
