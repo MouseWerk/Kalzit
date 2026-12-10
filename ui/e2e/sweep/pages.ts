@@ -54,7 +54,7 @@ async function created(
 }
 
 /** A team, a role, an alert rule with its routing, a saved analysis, a playlist and a report. */
-export async function seedExtras(world: World): Promise<Extras> {
+export async function seedExtras(world: Pick<World, "sourceId" | "dashboardId">): Promise<Extras> {
   const owner = await Api.owner();
   const org = (path: string) => `/api/orgs/${owner.orgId}${path}`;
   try {

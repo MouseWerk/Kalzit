@@ -558,9 +558,11 @@ fn to_result(items: Vec<Value>, cut: bool, req: &SourceQuery, settings: &Value, 
         }
         return QueryResult::Graph { graph: g.finish() };
     }
+    // In a stream more may have been read for a graph (`read_limits`); documents keep the row limit.
+    let cut = cut || items.len() > req.limits.max_rows;
     let mut docs = DocumentsBuilder::new(req.limits.max_rows, req.limits.budget.clone());
     docs.executed_query(executed);
-    for item in items {
+    for item in items.into_iter().take(req.limits.max_rows) {
         if !docs.push(json_api::as_document(json_api::safe_numbers(item))) {
             break;
         }
@@ -696,11 +698,12 @@ impl DataSourcePlugin for ArangoDb {
         let bind = bind_vars(&checked, &req)?;
         let c = client(conn).await?;
         c.parse_check(&q.aql).await?;
-        let max_rows = req.limits.max_rows.max(1);
-        let mut charge = req.limits.budget.charge();
+        let (max_rows, budget) = super::graph::read_limits(&req.limits);
+        let max_rows = max_rows.max(1);
+        let mut charge = budget.charge();
         let mut items = Vec::new();
         let mut cut = false;
-        c.run(&q.aql, bind, req.limits.timeout, req.limits.budget.remaining(), Some(&mut charge), |item| {
+        c.run(&q.aql, bind, req.limits.timeout, budget.remaining(), Some(&mut charge), |item| {
             if items.len() >= max_rows {
                 cut = true;
                 return false;

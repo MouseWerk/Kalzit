@@ -532,7 +532,11 @@ function TreeRow({
       <span className="doc-tree__indent" aria-hidden="true" />
       <span className="doc-tree__toggle" aria-hidden="true">
         {row.expandable ? (
-          <Icon name={row.expanded ? "chevronDown" : "chevron"} className="icon--inline" />
+          <Icon
+            name={row.expanded ? "chevronDown" : "chevron"}
+            size="small"
+            className="icon--inline"
+          />
         ) : null}
       </span>
       <span className="doc-tree__key">{row.name}</span>

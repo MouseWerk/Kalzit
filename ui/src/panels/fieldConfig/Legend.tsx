@@ -138,6 +138,7 @@ export function Legend({
                         {active ? (
                           <Icon
                             name={sort.descending ? "chevronDown" : "chevronUp"}
+                            size="small"
                             className="icon--inline"
                           />
                         ) : null}

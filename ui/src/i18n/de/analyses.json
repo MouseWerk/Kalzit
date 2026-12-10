@@ -1,5 +1,4 @@
 {
-  "analyses.nav": "Gespeichert",
   "analyses.justNow": "gerade eben",
   "analyses.queriesOne": "{count} Abfrage",
   "analyses.queriesMany": "{count} Abfragen",
@@ -88,7 +87,6 @@
   "analyses.change.stepCount": "Schritte: {to} statt {from}",
   "analyses.change.visualization": "Darstellung: {to} statt {from}",
   "analyses.change.options": "Optionen der Darstellung geändert",
-  "analyses.list.title": "Gespeicherte Auswertungen",
   "analyses.list.lead": "Abfragen aus Explore mit Schritten und Darstellung. Du siehst alles aus den Ordnern und Team-Bereichen, die du lesen darfst.",
   "analyses.list.all": "Alle Auswertungen",
   "analyses.list.newInExplore": "Neue Abfrage in Explore",
@@ -247,7 +245,6 @@
   "analyses.view.place": "Liegt in {place}",
   "analyses.view.run": "Erneut ausführen",
   "analyses.view.readOnly": "Nur ansehen: Die Abfrage läuft so, wie sie gespeichert ist. Ändern kann sie, wer ihre Datenquelle abfragen darf.",
-  "analyses.navReaders": "Auswertungen",
   "analyses.leave.title": "Änderungen verwerfen?",
   "analyses.leave.text": "„{title}“ hat Änderungen, die noch nicht gespeichert sind. Verwirfst du sie, bleiben nur ausgeführte Abfragen im Explore-Verlauf.",
   "analyses.leave.discard": "Verwerfen",

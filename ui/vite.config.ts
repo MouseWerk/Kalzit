@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { i18nCatalogs, i18nGates } from "./scripts/i18n-split.mjs";
 import { releaseNotes } from "./src/features/settings/releaseNotes/plugin.ts";
 import { handbook } from "./src/handbook/build/plugin.ts";
 import { sigmaSpread } from "./src/panels/graph/build/sigmaSpread.ts";
@@ -30,6 +31,8 @@ const proxy = {
 // transform. The e2e runs test the compiled build (GraphPanelBody.tsx says more).
 const NOT_COMPILED_IN_TESTS = /[\\/]src[\\/]panels[\\/]graph[\\/]GraphPanelBody\.tsx$/;
 const compiler = reactCompilerPreset();
+// An area's catalog file (src/i18n/<lang>/<area>.json), not the start catalogs in <lang>/start/.
+const CATALOG_FILE = /[\\/]src[\\/]i18n[\\/](de|en)[\\/](\w+)\.json$/;
 if (process.env.VITEST !== undefined) {
   compiler.rolldown.filter = {
     ...compiler.rolldown.filter,
@@ -49,6 +52,12 @@ export default defineConfig({
     // The release notes on the About page, offline, one JSON file per version; the build fails without
     // the notes of this version (src/features/settings/releaseNotes).
     releaseNotes(fileURLToPath(new URL(".", import.meta.url)), version),
+    // The texts of a lazy module load before it runs: each import() of a module that needs an
+    // area's catalog waits for it (src/i18n/gates.json, scripts/i18n-split.mjs). Unit tests load
+    // every area up front (vitest.setup.ts).
+    ...(process.env.VITEST === undefined ? [i18nGates()] : []),
+    // Each catalog file as a tree of its key segments, about a tenth smaller (src/i18n/flatten.ts).
+    i18nCatalogs(),
     // Sigma's object spreads with the browser's own (src/panels/graph/build/sigmaSpread.ts).
     sigmaSpread(),
   ],
@@ -78,6 +87,18 @@ export default defineConfig({
       // are cached as immutable and route preloading on hover starts the import early.
       resolveDependencies: (_filename, deps, { hostType }) =>
         hostType === "html" ? deps : deps.filter((dep) => dep.endsWith(".css")),
+    },
+    rolldownOptions: {
+      output: {
+        // An area's catalog is `i18n-<lang>-<area>`, so each has its own line in the bundle
+        // budget (bundle-budget.json, `catalogs`); the files of both languages share a name.
+        chunkFileNames: (chunk) => {
+          const catalog = CATALOG_FILE.exec(chunk.facadeModuleId ?? "");
+          return catalog === null
+            ? "assets/[name]-[hash].js"
+            : `assets/i18n-${catalog[1]}-${catalog[2]}-[hash].js`;
+        },
+      },
     },
   },
   test: {

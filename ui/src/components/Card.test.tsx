@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Badge, BadgeItem, BadgeList } from "./Badge";
 import { Card, CardBody, CardGrid } from "./Card";
 import { Hint } from "./Hint";
+import { iconPath } from "./Icon";
 import { Notice } from "./Notice";
 
 describe("Card", () => {
@@ -94,7 +95,7 @@ describe("Badge", () => {
       <>
         <Badge>Dieser Browser</Badge>
         <Badge tone="quiet">3</Badge>
-        <Badge tone="outlined" icon="check">
+        <Badge tone="outlined" icon="plus">
           Aktiv
         </Badge>
       </>,
@@ -123,6 +124,23 @@ describe("Notice", () => {
     expect(danger?.querySelector("svg")).not.toBeNull();
     expect(plain?.querySelector("svg")).toBeNull();
     expect(info?.querySelector(".notice__body")?.textContent).toBe("Gespeichert.");
+  });
+
+  it("draws a note, a warning and an error each with its own icon", () => {
+    const { container } = render(
+      <>
+        <Notice>Gespeichert.</Notice>
+        <Notice tone="warning">Zertifikat wird nicht geprüft.</Notice>
+        <Notice tone="danger">Fehlgeschlagen.</Notice>
+      </>,
+    );
+    const [info, warning, danger] = container.querySelectorAll(".notice");
+    expect(warning?.className).toBe("notice notice--warning");
+    const drawing = (notice: Element | undefined) =>
+      notice?.querySelector("svg path:not(.icon__facet)")?.getAttribute("d");
+    expect(drawing(info)).toBe(iconPath("info"));
+    expect(drawing(warning)).toBe(iconPath("warning"));
+    expect(drawing(danger)).toBe(iconPath("alert"));
   });
 
   it("puts its actions at the end and passes a live role through", () => {

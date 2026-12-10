@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadAllPieces } from "../../../components/LazyPiece";
 import { SHOP_SCHEMA, t } from "../../graphPatterns/test/fixtures";
 
 const api = vi.hoisted(() => ({ parse: vi.fn(), compile: vi.fn() }));
@@ -21,6 +22,12 @@ vi.mock("../../graphPatterns/api", () => ({
 }));
 
 const { GraphModes } = await import("./GraphModes");
+
+// The builder, the mode notes and "Was der Baukasten kann" are lazy pieces that import the pattern
+// builder with its texts (GraphModes.tsx). Loaded here, before the tests, as renderApp does for
+// the app (src/components/LazyPiece.tsx): drawn inside a test, the note's first mount waited on a
+// cold import of the builder, and under load that ran past the one second of `findByText`.
+await loadAllPieces();
 
 function renderModes(query: unknown, onChange = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
