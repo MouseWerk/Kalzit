@@ -210,9 +210,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   const { measure, width } = useBoxSize();
   const narrow = width > 0 && width < NARROW_PX;
   // The result read before this one, for "Neu gelesen" (frame 17, D22).
-  const [shown, setShown] = useState<{ resultId: string; nodes: number; at: number } | null>(
-    null,
-  );
+  const [shown, setShown] = useState<{ resultId: string; nodes: number; at: number } | null>(null);
   // Phones draw less (D13): 5,000 nodes and 25,000 edges.
   const phone = usePhone();
   const limit = Math.max(1, Math.min(nodeLimit, MAX_NODE_LIMIT, phone ? PHONE_NODES : Infinity));
@@ -438,6 +436,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
     }
     setShown({ resultId: held.resultId, nodes: held.nodes, at: now });
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per result read, the effect event reads the rest
   useEffect(() => {
     onResult();
   }, [held.resultId]);
@@ -693,9 +692,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
     <div className={narrow ? "graph-held graph-held--narrow" : "graph-held"} ref={measure}>
       <div className="graph-held__bar">
         <p className="graph-held__status">
-          {narrow ? null : (
-            <>{t("graphCanvas.held.grouped", { levels: levelsText })} </>
-          )}
+          {narrow ? null : <>{t("graphCanvas.held.grouped", { levels: levelsText })} </>}
           {t("graphCanvas.held.drawn", {
             groups: groupsText,
             nodes: countText(t, language, "node", data?.totals.nodes ?? held.nodes),
@@ -958,7 +955,11 @@ function NoteLine({
 }) {
   return (
     <p
-      className={[className, "graph-held__line", tone === "danger" ? "graph-held__line--danger" : ""]
+      className={[
+        className,
+        "graph-held__line",
+        tone === "danger" ? "graph-held__line--danger" : "",
+      ]
         .filter((part) => part !== undefined && part !== "")
         .join(" ")}
     >

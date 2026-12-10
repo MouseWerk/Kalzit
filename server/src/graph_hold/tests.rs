@@ -308,7 +308,8 @@ fn between_two_groups_answers_only_the_edges_that_join_them() {
     assert_eq!((all.edges.len(), all.edges_of), (6, 6), "the six KAUFT edges, not EMPFAHL inside Kunde");
     let back = open(OpenRequest { between: pair("g:Produkt", "g:Kunde"), ..Default::default() }).unwrap();
     assert_eq!(back.edges_of, 6, "both directions count, whichever group comes first");
-    let cut = open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), max_edges: Some(2), ..Default::default() }).unwrap();
+    let cut =
+        open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), max_edges: Some(2), ..Default::default() }).unwrap();
     assert_eq!((cut.edges.len(), cut.edges_of), (2, 6));
     let supply = open(OpenRequest { between: pair("g:Lieferant", "g:Produkt"), ..Default::default() }).unwrap();
     let ids: Vec<&str> = supply.edges.iter().map(|e| e.id.as_str()).collect();

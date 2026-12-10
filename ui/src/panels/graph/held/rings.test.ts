@@ -43,7 +43,11 @@ describe("open groups drawn as rings", () => {
     expect(ring?.reach).toBeCloseTo(20);
     expect(rings.size).toBe(1);
     // Hidden nodes do not count.
-    const some = placeRings(view, Float32Array.from([0, 0, 0, 0, 10, 0, 5, 30, 400, 400]), (i) => i !== 3);
+    const some = placeRings(
+      view,
+      Float32Array.from([0, 0, 0, 0, 10, 0, 5, 30, 400, 400]),
+      (i) => i !== 3,
+    );
     expect(some.get(0)?.x).toBeCloseTo(5);
     expect(some.get(0)?.y).toBeCloseTo(0);
   });

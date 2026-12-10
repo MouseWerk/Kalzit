@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ElkUnavailable, elkLayout } from "./elkLayout";
-import { ForceLayout, forceIterations, seedPositions } from "./layoutEngine";
 import { discPlace } from "./held/rings";
+import { ForceLayout, forceIterations, seedPositions } from "./layoutEngine";
 import type { LayoutGuide, LayoutMessage, LayoutMode, LayoutRequest } from "./layoutProtocol";
 import type { LayoutInput } from "./layouts/inputs";
 import { placeLayout } from "./layouts/place";

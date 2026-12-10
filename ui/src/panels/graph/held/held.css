@@ -268,19 +268,48 @@
    */
   .graph-reading--discs {
     position: relative;
+    isolation: isolate;
     place-items: start;
-  }
-
-  .graph-reading--discs > .graph-reading__card {
-    position: relative;
-    z-index: 1;
   }
 
   .graph-reading__discs {
     position: absolute;
     inset: 0;
+    z-index: var(--z-below);
     inline-size: 100%;
     block-size: 100%;
+  }
+
+  .graph-reading__disc--1 {
+    color: var(--chart-1);
+  }
+
+  .graph-reading__disc--2 {
+    color: var(--chart-2);
+  }
+
+  .graph-reading__disc--3 {
+    color: var(--chart-3);
+  }
+
+  .graph-reading__disc--4 {
+    color: var(--chart-4);
+  }
+
+  .graph-reading__disc--5 {
+    color: var(--chart-5);
+  }
+
+  .graph-reading__disc--6 {
+    color: var(--chart-6);
+  }
+
+  .graph-reading__disc--7 {
+    color: var(--chart-7);
+  }
+
+  .graph-reading__disc--8 {
+    color: var(--chart-8);
   }
 
   .graph-reading__disc > circle {
@@ -342,7 +371,6 @@
 
   .graph-detail {
     pointer-events: auto;
-    background: var(--bg-surface);
   }
 
   @container graph-canvas (max-width: 40rem) {
@@ -353,7 +381,7 @@
   }
 
   /* The frame-rate hint (frame 9): once per session, top left over the canvas. */
-  .graph-detail__slow {
+  .graph-detail__dock {
     position: absolute;
     inset-block-start: var(--space-2);
     inset-inline-start: var(--space-2);

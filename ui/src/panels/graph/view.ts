@@ -183,8 +183,8 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
   if (members !== undefined && members.size > 0) {
     for (const view of nodes) {
       if (view.node < 0) continue;
-      const group = members.get(model.nodes[view.node]?.id ?? "");
-      const ring = group === undefined ? undefined : heldAt.get(group);
+      const group: string | undefined = members.get(model.nodes[view.node]?.id ?? "");
+      const ring: number | undefined = group === undefined ? undefined : heldAt.get(group);
       if (ring !== undefined && nodes[ring]?.heldOpen === true) view.within = ring;
     }
   }

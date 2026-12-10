@@ -1,5 +1,7 @@
 import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
 import { type GraphPalette, hex, mix, type RampName, toRgb } from "./colors";
+import { type DetailLevel, DOT_PX } from "./held/detail";
+import { RING_TINT } from "./held/rings";
 import { LABEL_PAD } from "./labelCollisions";
 import type { LabelMode, ShowWhen } from "./options";
 import { SHAPE_SCALE } from "./shapes";
@@ -17,8 +19,6 @@ import {
   ICON_COLOR_ATTRIBUTE,
 } from "./style/attributes";
 import { ruleColor } from "./style/colors";
-import { DOT_PX, type DetailLevel } from "./held/detail";
-import { RING_TINT } from "./held/rings";
 import { iconRect, NO_ICON } from "./style/iconAtlas";
 import type { StyleColor } from "./style/schema";
 import { type GraphView, LABEL_BUDGET, labelAllowed, rampStep, type Visibility } from "./view";
@@ -241,12 +241,15 @@ export function nodeDisplay(
   // rest (frame 10). What is selected or held up keeps everything.
   const level = node.node >= 0 && !singledOut(index, p) ? (p.detail ?? "full") : "full";
   if (level === "overview") {
-    return {
-      ...data,
+    const bare = {
       [BORDER_ATTRIBUTE]: BORDER_CODE.none,
       [BORDER_COLOR_ATTRIBUTE]: CLEAR,
       [ICON_ATTRIBUTE]: NO_ICON,
       [ICON_COLOR_ATTRIBUTE]: CLEAR,
+    };
+    return {
+      ...data,
+      ...bare,
       color: nodeColor(node.group, lit, p),
       shape: "circle",
       size: DOT_PX,
@@ -318,12 +321,15 @@ export function ringDisplay(
   const tone = nodeColor(group, lit, p);
   const rgb = rgbOf(tone);
   const forced = p.palette.forced === true;
-  return {
-    ...data,
+  const layers = {
     [BORDER_ATTRIBUTE]: BORDER_CODE.solid,
     [BORDER_COLOR_ATTRIBUTE]: forced ? p.palette.text : tone,
     [ICON_ATTRIBUTE]: NO_ICON,
     [ICON_COLOR_ATTRIBUTE]: CLEAR,
+  };
+  return {
+    ...data,
+    ...layers,
     color:
       forced || rgb === null
         ? CLEAR
@@ -401,8 +407,7 @@ export function edgeDisplay(
   const level = edge.edge >= 0 && !kept ? (p.detail ?? "full") : "full";
   if (level === "overview") return { ...data, visibility: "hidden" };
   const plain = level === "dots";
-  const shows = (when: ShowWhen) =>
-    !plain && (when === "always" || (when === "selection" && near));
+  const shows = (when: ShowWhen) => !plain && (when === "always" || (when === "selection" && near));
   // What a rule set wins over the panel's options: its arrow and its text show always.
   const look = p.styled?.edges[index];
   const color = edgeColor(edge, p, index, look?.color);

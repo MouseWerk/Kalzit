@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/i18n";
 import type { AreaMode } from "./canvas/selection";
 import { type GraphPalette, prefersReducedMotion } from "./colors";
 import type { DrawStyle, Emphasis } from "./drawing";
+import type { DetailLevel } from "./held/detail";
 import type { LayoutMode } from "./layoutProtocol";
 import { createFrameSource, GuideLayer } from "./layouts/GuideLayer";
 import { LayoutWork } from "./layouts/LayoutNotes";
@@ -21,7 +22,6 @@ import { labelGroupOf, propertyPaint } from "./paint";
 import type { CanvasHandle, CanvasTarget, CanvasTool, NodeMove } from "./SigmaCanvas";
 import { labelShapeOf } from "./shapes";
 import type { KeepOut } from "./spread";
-import type { DetailLevel } from "./held/detail";
 import type { StyledView } from "./style/apply";
 import {
   ELK_NODE_LIMIT,

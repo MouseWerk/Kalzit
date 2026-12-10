@@ -48,7 +48,11 @@ const node = (id: string, label: string, name: string) => ({
   labels: [label],
   properties: { name },
 });
-const CUSTOMERS = [node("c1", "Customer", "Ada"), node("c2", "Customer", "Bo"), node("c3", "Customer", "Cy")];
+const CUSTOMERS = [
+  node("c1", "Customer", "Ada"),
+  node("c2", "Customer", "Bo"),
+  node("c3", "Customer", "Cy"),
+];
 const PRODUCTS = [node("p1", "Product", "Lamp"), node("p2", "Product", "Desk")];
 const BOUGHT = [
   { id: "b1", type: "BOUGHT", from: "c1", to: "p1", properties: {} },
@@ -94,7 +98,16 @@ async function run(page: Page, sourceId: string): Promise<void> {
     route.fulfill({ json: FAKE_GRAPH_SCHEMA }),
   );
   await page.route(/\/api\/orgs\/[^/]+\/datasources\/[^/]+\/graph-schema(\?.*)?$/, (route) =>
-    route.fulfill({ json: { source: "procedures", labels: [], edgeTypes: [], links: [], truncated: false, readAt: 0 } }),
+    route.fulfill({
+      json: {
+        source: "procedures",
+        labels: [],
+        edgeTypes: [],
+        links: [],
+        truncated: false,
+        readAt: 0,
+      },
+    }),
   );
   await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
   await fillQuery(page, QUERY);

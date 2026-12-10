@@ -4,6 +4,7 @@ import { buildGraphModel } from "../model";
 import { buildView } from "../view";
 import {
   ancestry,
+  betweenPairs,
   closeBelow,
   closeGroup,
   compose,
@@ -12,7 +13,6 @@ import {
   groupNodeId,
   initialHeld,
   isBelow,
-  betweenPairs,
   missingGroups,
   pendingDraw,
   planOpen,

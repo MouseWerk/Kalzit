@@ -842,7 +842,7 @@
   "graphCanvas.held.levels.arcs": "Bundle edges between open groups from {count} edges",
   "graphCanvas.held.noBundles": "No bundles in the picture.",
   "graphCanvas.detail.label": "Level of detail",
-  "graphCanvas.detail.button": "Detail: {level}",
+  "graphCanvas.detail.button": "Level of detail: {level}",
   "graphCanvas.detail.auto": "Automatic",
   "graphCanvas.detail.overview": "Overview",
   "graphCanvas.detail.dots": "Dots",

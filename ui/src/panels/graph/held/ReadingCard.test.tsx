@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Reading } from "../../../features/datasources/reading";
 import { QUIET_MS, ReadingCardBody } from "./ReadingCard";
@@ -44,7 +44,7 @@ describe("the reading card", () => {
     ).toBeTruthy();
     // At most four groups; one without a label is named as such.
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
-    expect(screen.getByText("graphCanvas.held.noLabel")).toBeTruthy();
+    expect(within(screen.getByRole("list")).getByText("graphCanvas.held.noLabel")).toBeTruthy();
     expect(screen.queryByText("graphCanvas.reading.quiet")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "graphCanvas.reading.stop" }));
     expect(read.stop).toHaveBeenCalledTimes(1);
@@ -52,6 +52,38 @@ describe("the reading card", () => {
       key: "Escape",
     });
     expect(read.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws the groups as discs that keep their places, joined by their bundles", () => {
+    const groups = [
+      { id: "g:Kunde", caption: "Kunde", nodes: 29_950, inner: 1_200 },
+      { id: "g:Produkt", caption: "Produkt", nodes: 7_340 },
+    ];
+    const bundles = [{ from: "g:Kunde", to: "g:Produkt", edges: 40_000 }];
+    const first = reading({ progress: { nodes: 1, edges: 1, ms: 1, groups, bundles } });
+    const { container, rerender } = render(<ReadingCardBody reading={first} now={1_000} />);
+    const discs = screen.getByRole("img", { name: /graphCanvas.reading.discs/ });
+    expect(discs.querySelectorAll("circle")).toHaveLength(2);
+    expect(discs.querySelectorAll("line")).toHaveLength(1);
+    expect(within(discs).getByText(/graphCanvas.reading.inside/)).toBeTruthy();
+    const kundeAt = container.querySelector(".graph-reading__disc--1 circle")?.getAttribute("cx");
+    // Produkt grows past Kunde: Kunde keeps its place and its colour.
+    const later = reading({
+      progress: {
+        nodes: 2,
+        edges: 2,
+        ms: 2,
+        groups: [
+          { id: "g:Produkt", caption: "Produkt", nodes: 90_000 },
+          groups[0] as (typeof groups)[0],
+        ],
+        bundles,
+      },
+    });
+    rerender(<ReadingCardBody reading={later} now={1_200} />);
+    const kunde = container.querySelector(".graph-reading__disc--1");
+    expect(kunde?.textContent).toContain("Kunde");
+    expect(kunde?.querySelector("circle")?.getAttribute("cx")).toBe(kundeAt);
   });
 
   it("says when no line came for a while and when it is stopping", () => {

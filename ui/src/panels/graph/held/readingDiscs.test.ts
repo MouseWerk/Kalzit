@@ -3,10 +3,13 @@ import { bundleWidth, discOrder, discRadius, MAX_DISCS, readingDiscs } from "./r
 
 describe("groups growing while a read streams", () => {
   it("keeps each group at the place it first took", () => {
-    const first = discOrder([], [
-      { id: "g:Kunde", caption: "Kunde", nodes: 10 },
-      { id: "g:Produkt", caption: "Produkt", nodes: 2 },
-    ]);
+    const first = discOrder(
+      [],
+      [
+        { id: "g:Kunde", caption: "Kunde", nodes: 10 },
+        { id: "g:Produkt", caption: "Produkt", nodes: 2 },
+      ],
+    );
     expect(first).toEqual(["g:Kunde", "g:Produkt"]);
     // Produkt grows past Kunde and a new group comes: the places stay.
     const next = discOrder(first, [

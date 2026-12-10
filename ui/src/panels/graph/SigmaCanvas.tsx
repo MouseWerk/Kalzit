@@ -40,12 +40,7 @@ import {
 import { readScene } from "./export/readScene";
 import type { Scene } from "./export/scene";
 import { handOver } from "./handover";
-import {
-  type DetailLevel,
-  detailFor,
-  FrameWatch,
-  nodeSizeOnScreen,
-} from "./held/detail";
+import { type DetailLevel, detailFor, FrameWatch, nodeSizeOnScreen } from "./held/detail";
 import { arcCurvature, placeRings, type Ring, ringRadiusPx } from "./held/rings";
 import { installLabelPickingFix } from "./labelPicking";
 import { drawnFrame, installLabelRoom, type LabelFrame, shownLabelsStamp } from "./labelRoom";
@@ -420,11 +415,18 @@ function ringSize(renderer: Sigma, ring: Ring, nodeScale: number): number {
 }
 
 /** The bend of an edge between two open groups through their common waist (frame 11). */
-function curvatureOf(graph: Graph, edge: { source: number; target: number }, arc: readonly [number, number]): number | undefined {
+function curvatureOf(
+  graph: Graph,
+  edge: { source: number; target: number },
+  arc: readonly [number, number],
+): number | undefined {
   const at = (i: number) => {
     const key = String(i);
     if (!graph.hasNode(key)) return null;
-    return { x: graph.getNodeAttribute(key, "x") as number, y: graph.getNodeAttribute(key, "y") as number };
+    return {
+      x: graph.getNodeAttribute(key, "x") as number,
+      y: graph.getNodeAttribute(key, "y") as number,
+    };
   };
   const s = at(edge.source);
   const t = at(edge.target);
@@ -438,7 +440,11 @@ function curvatureOf(graph: Graph, edge: { source: number; target: number }, arc
  * The detail level the zoom gives (held/detail.ts): how large a node is on screen, from the
  * middle size of the opened nodes, no larger than the room each node in the picture has.
  */
-function measureDetail(renderer: Sigma, p: SigmaCanvasProps, nodeScale: number): { level: DetailLevel; inView: number } {
+function measureDetail(
+  renderer: Sigma,
+  p: SigmaCanvasProps,
+  nodeScale: number,
+): { level: DetailLevel; inView: number } {
   const { width, height } = renderer.getDimensions();
   const sizes: number[] = [];
   let inView = 0;
@@ -606,8 +612,7 @@ export function createRenderer(
       const index = Number(key.slice(1));
       const p = live.current.props;
       const edge = p.view.edges[index];
-      const bend =
-        edge?.arc === undefined ? undefined : curvatureOf(graph, edge, edge.arc);
+      const bend = edge?.arc === undefined ? undefined : curvatureOf(graph, edge, edge.arc);
       return edgeDisplay(index, data, p, bend);
     },
   });
@@ -855,7 +860,8 @@ export function createRenderer(
     p.onDetail(measureDetail(renderer, p, live.current.placed?.nodeScale ?? 1));
   };
   const onCameraRest = () => {
-    if ((live.current.rings?.size ?? 0) > 0) refreshRings(renderer, renderer.getGraph(), live.current.props);
+    if ((live.current.rings?.size ?? 0) > 0)
+      refreshRings(renderer, renderer.getGraph(), live.current.props);
     if (live.current.props.onDetail === undefined) return;
     clearTimeout(detailTimer);
     detailTimer = setTimeout(detailNow, DETAIL_SETTLE_MS);

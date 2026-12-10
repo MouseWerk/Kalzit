@@ -111,14 +111,15 @@ export function DetailMenu({ detail }: { detail: HeldDetail }) {
     },
   ];
   return (
-    <ToolbarMenu
-      className="graph-detail"
-      appearance="button"
-      icon="zoomIn"
-      label={t("graphCanvas.detail.label")}
-      text={t("graphCanvas.detail.button", { level: t(LEVEL_KEYS[detail.level]) })}
-      entries={entries}
-    />
+    <div className="graph-detail">
+      <ToolbarMenu
+        appearance="button"
+        icon="zoomIn"
+        label={t("graphCanvas.detail.label")}
+        text={t("graphCanvas.detail.button", { level: t(LEVEL_KEYS[detail.level]) })}
+        entries={entries}
+      />
+    </div>
   );
 }
 
@@ -149,8 +150,10 @@ export function SlowHint({ detail, narrow }: { detail: HeldDetail; narrow: boole
     );
   }
   return (
-    <Notice className="graph-detail__slow" role="status" actions={actions}>
-      <strong>{t("graphCanvas.detail.slowTitle")}</strong> {t("graphCanvas.detail.slow")}
-    </Notice>
+    <div className="graph-detail__dock">
+      <Notice role="status" actions={actions}>
+        <strong>{t("graphCanvas.detail.slowTitle")}</strong> {t("graphCanvas.detail.slow")}
+      </Notice>
+    </div>
   );
 }

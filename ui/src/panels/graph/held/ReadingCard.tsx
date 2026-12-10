@@ -133,7 +133,10 @@ export function ReadingCardBody({ reading, now }: { reading: Reading; now: numbe
         role="img"
         aria-label={t("graphCanvas.reading.discs", {
           groups: drawn.discs
-            .map((disc) => `${disc.caption === "" ? noLabel : disc.caption} ${number.format(disc.nodes)}`)
+            .map(
+              (disc) =>
+                `${disc.caption === "" ? noLabel : disc.caption} ${number.format(disc.nodes)}`,
+            )
             .join(", "),
         })}
       >
@@ -151,8 +154,7 @@ export function ReadingCardBody({ reading, now }: { reading: Reading; now: numbe
         {drawn.discs.map((disc) => (
           <g
             key={disc.id}
-            className="graph-reading__disc"
-            style={{ color: `var(--chart-${(disc.slot % DISC_COLOURS) + 1})` }}
+            className={`graph-reading__disc graph-reading__disc--${(disc.slot % DISC_COLOURS) + 1}`}
           >
             <circle cx={disc.x} cy={disc.y} r={disc.r} />
             <text className="graph-reading__disc-name" x={disc.x} y={disc.y - disc.r - 3}>
