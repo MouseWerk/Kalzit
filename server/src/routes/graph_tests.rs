@@ -895,3 +895,7 @@ async fn a_public_result_goes_with_a_changed_dashboard() {
     assert_eq!(t.state.graph_results.usage().1, 0, "released");
     t.finish().await;
 }
+
+// Tables, saved options and view state, and shared holds of held results.
+#[path = "graph_panel_tests.rs"]
+mod panel_tests;

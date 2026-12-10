@@ -1,6 +1,7 @@
 import { isRecord } from "../../../api/client";
 import type { Edge, GraphSet, Node } from "../../../api/generated/shapes";
 import type { Direction } from "../adapter";
+import { readSavedHeld, type SavedHeld } from "../held/saved";
 import type { PanelViewState } from "../viewState";
 
 /**
@@ -56,6 +57,11 @@ export interface ExplorationView {
   hidden?: string[];
   hiddenEdges?: HiddenEdge[];
   camera?: ExplorationCamera;
+  /**
+   * A held result's levels, open and divided groups (their ids name labels and values) and
+   * pulled-out nodes, by the ids of `nodes` (board Graph087, frame 16).
+   */
+  held?: SavedHeld;
 }
 
 /** A camera as the server keeps it: finite coordinates and a positive ratio; else none. */
@@ -251,6 +257,14 @@ export function captureExploration(input: {
   if (hiddenEdges.length > 0) view.hiddenEdges = hiddenEdges;
   const camera = cameraOf(input.camera);
   if (camera !== undefined) view.camera = camera;
+  const held = input.view.held;
+  if (held !== null && held !== undefined) {
+    // Pulled-out nodes go by their key values like every other node; one without is left out.
+    const kept: SavedHeld = { ...held, pulled: keepIds(held.pulled) };
+    if (kept.levels.length + kept.open.length + kept.expand.length + kept.pulled.length > 0) {
+      view.held = kept;
+    }
+  }
   return { datasourceId: input.datasourceId, keys, nodes: [...refs.values()], steps, view };
 }
 
@@ -326,6 +340,8 @@ export function readExploration(value: unknown): Exploration | null {
   if (hiddenEdges !== undefined) out.hiddenEdges = hiddenEdges;
   const camera = cameraOf(view.camera);
   if (camera !== undefined) out.camera = camera;
+  const held = readSavedHeld(view.held);
+  if (held !== null) out.held = held;
   return { datasourceId: value.datasourceId, keys, nodes, steps, view: out };
 }
 
@@ -411,7 +427,28 @@ export function viewStateOf(
     released: [],
     filters: null,
     timeBar: null,
+    // A held result's pulled-out nodes are found by their keys (`heldKeys`), not in the graph.
+    held: null,
   };
+}
+
+/**
+ * A held result's stored state (frame 16) and the key values its pulled-out nodes are found again
+ * by in the held result; null when the exploration keeps none.
+ */
+export function heldOfExploration(
+  exploration: Exploration,
+): { saved: SavedHeld; keys: { label: string; key: string; value: unknown }[] } | null {
+  const held = exploration.view.held;
+  if (held === undefined) return null;
+  const keys = held.pulled.flatMap((id) => {
+    const ref = exploration.nodes.find((node) => node.id === id);
+    const key = ref === undefined ? null : (exploration.keys[ref.label] ?? null);
+    return ref === undefined || key === null || ref.value === undefined
+      ? []
+      : [{ label: ref.label, key, value: ref.value }];
+  });
+  return { saved: { ...held, pulled: [] }, keys };
 }
 
 /** How many edges, steps and notes go missing with the nodes that are (frame 13's warning). */

@@ -2,7 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { isRecord } from "../../api/client";
 import { orgPath, send } from "../../features/datasources/api";
 import { type GraphFilterSet, readFilterSet, writeFilterSet } from "./filters/model";
+import {
+  ids,
+  keepable,
+  MAX_ID_CHARS,
+  MAX_VIEW_IDS,
+  readSavedHeld,
+  type SavedHeld,
+  writeSavedHeld,
+} from "./held/saved";
 import { readTimeBar, type TimeBarSettings, writeTimeBar } from "./timebar/model";
+
+export { MAX_ID_CHARS, MAX_VIEW_IDS, type SavedHeld };
 
 /** Where a pinned node was dragged to, in the drawing's own units. */
 export interface KeptPosition {
@@ -27,6 +38,8 @@ export interface PanelViewState {
   released: string[];
   filters: GraphFilterSet | null;
   timeBar: TimeBarSettings | null;
+  /** What they opened in a held result (0.8.7); null: as the panel opens it. */
+  held: SavedHeld | null;
 }
 
 export const EMPTY_VIEW_STATE: PanelViewState = {
@@ -38,12 +51,9 @@ export const EMPTY_VIEW_STATE: PanelViewState = {
   released: [],
   filters: null,
   timeBar: null,
+  held: null,
 };
 
-/** Ids per list, as the server keeps them (`MAX_IDS`). */
-export const MAX_VIEW_IDS = 200;
-/** Longest node id the server keeps (`MAX_ID_CHARS`); longer ones are not kept. */
-export const MAX_ID_CHARS = 512;
 /** Largest coordinate the server keeps, either way from zero (`MAX_COORDINATE`). */
 export const MAX_COORDINATE = 1e9;
 /** A change is sent once the viewer pauses this long, not on every click. */
@@ -56,21 +66,6 @@ export interface PanelView {
 
 function viewPath(orgId: string, view: PanelView): string {
   return orgPath(orgId, "dashboards", view.dashboardId, "panels", view.panelId, "view-state");
-}
-
-/** Ids as the server keeps them: text of 1 to MAX_ID_CHARS characters, each once, at most MAX_VIEW_IDS. */
-function keepable(list: readonly unknown[]): string[] {
-  return [
-    ...new Set(
-      list.filter(
-        (v): v is string => typeof v === "string" && v.length > 0 && [...v].length <= MAX_ID_CHARS,
-      ),
-    ),
-  ].slice(0, MAX_VIEW_IDS);
-}
-
-function ids(value: unknown): string[] {
-  return Array.isArray(value) ? keepable(value) : [];
 }
 
 function coordinate(value: unknown): value is number {
@@ -108,6 +103,7 @@ export function readViewState(body: unknown): PanelViewState {
     released: ids(body.released),
     filters: readFilterSet(body.filters),
     timeBar: readTimeBar(body.timeBar),
+    held: readSavedHeld(body.held),
   };
 }
 
@@ -129,6 +125,10 @@ export function writeViewState(state: PanelViewState): Record<string, unknown> {
   // The viewer's own filters (0.8.4) only when they set some, so the panel's apply otherwise.
   if (state.filters !== null) body.filters = writeFilterSet(state.filters);
   if (state.timeBar !== null) body.timeBar = writeTimeBar(state.timeBar);
+  if (state.held !== null) {
+    const held = writeSavedHeld(state.held);
+    if (Object.keys(held).length > 0) body.held = held;
+  }
   return body;
 }
 

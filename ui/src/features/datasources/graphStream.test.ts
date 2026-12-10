@@ -452,6 +452,53 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_b1", "/api/orgs/o1/graph/results/r_a3"]);
   });
 
+  it("shares a result between panels: sent with the run, released only when no panel holds it", async () => {
+    const requests: { path: string; method: string }[] = [];
+    let answer: Record<string, string> = { A: "r_shared" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({ path: String(input), method: init?.method ?? "GET" });
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        return heldLines(answer);
+      }),
+    );
+    const panel = (id: string) => (options: Parameters<typeof runPanelQueryStreamed>[4]) =>
+      runPanelQueryStreamed(
+        "o1",
+        "d1",
+        id,
+        { timeRange: body.timeRange, variables: {}, cursors: {} },
+        {
+          ...options,
+          share: "page:3",
+        },
+      );
+    await readGraphs("card-1", "panel-1", "o1", panel("p1"), undefined);
+    await readGraphs("card-2", "panel-2", "o1", panel("p2"), undefined);
+    expect(requests[0]?.path).toBe(
+      "/api/orgs/o1/dashboards/d1/panels/p1/query/stream?share=page%3A3",
+    );
+    // The first panel's next run neither replaces nor releases what the second still shows.
+    answer = { A: "r_next" };
+    await readGraphs("card-1", "panel-1", "o1", panel("p1"), undefined);
+    expect(requests.at(-1)?.path).toBe(
+      "/api/orgs/o1/dashboards/d1/panels/p1/query/stream?share=page%3A3",
+    );
+    releaseOwner("panel-1");
+    await flush();
+    expect(requests.filter((r) => r.method === "DELETE").map((r) => r.path)).toEqual([
+      "/api/orgs/o1/graph/results/r_next",
+    ]);
+    // The last panel to let go releases it.
+    releaseOwner("panel-2");
+    await flush();
+    expect(requests.filter((r) => r.method === "DELETE").map((r) => r.path)).toEqual([
+      "/api/orgs/o1/graph/results/r_next",
+      "/api/orgs/o1/graph/results/r_shared",
+    ]);
+  });
+
   it("keeps the overview a held answer ended with, so the canvas need not ask again", () => {
     const stream = new GraphStream("o1");
     const overview = {

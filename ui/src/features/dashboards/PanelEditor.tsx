@@ -84,6 +84,7 @@ import { PanelCopyPicker, type PanelStart, PanelStartChoice } from "../analyses/
 import { datasourcesQuery, kindsQuery, preferredSource, sourceAccess } from "../datasources/api";
 import type { PreviewRun } from "../datasources/editors/MongoQueryEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
+import { heldOf } from "../datasources/heldResults";
 import { addMatch, isMongoQuery, parseMongoQuery } from "../datasources/mongoQuery";
 import { emptyQuery, familyOf, queryText } from "../datasources/queryKinds";
 import type { LinkedAnalysis } from "./api";
@@ -515,14 +516,32 @@ export function PanelEditor({
   // Node labels of the graph results with their counts, for the graph panels' colors per label.
   const graphLabels = useMemo(() => {
     const counts = new Map<string, number>();
+    const keys = new Map<string, Set<string>>();
     for (const o of outcomes) {
       if (!("result" in o) || o.result.shape !== "graph") continue;
-      for (const node of o.result.graph.nodes) {
+      const graph = o.result.graph;
+      // A held result has no nodes here: its groups by label count them (board Graph087).
+      const held = heldOf(graph)?.summary;
+      for (const group of held?.groups ?? []) {
+        if (group.depth !== 0 || group.kind !== "label") continue;
+        counts.set(group.caption, (counts.get(group.caption) ?? 0) + group.nodes);
+      }
+      for (const node of held === undefined ? graph.nodes : []) {
         const label = node.labels[0] ?? "";
         counts.set(label, (counts.get(label) ?? 0) + 1);
       }
+      // The property keys per label, for the levels of large results.
+      for (const [label, list] of Object.entries(graph.schema?.propertyKeys ?? {})) {
+        const set = keys.get(label) ?? new Set<string>();
+        for (const key of list) set.add(key);
+        keys.set(label, set);
+      }
     }
-    return [...counts].map(([label, count]) => ({ label, count }));
+    return [...counts].map(([label, count]) => ({
+      label,
+      count,
+      keys: [...(keys.get(label) ?? [])].sort(),
+    }));
   }, [outcomes]);
   // The keys the other panels pass on or take, for the interplay group (Graph084, frame 20).
   const interplayKeys = useMemo(() => dashboardKeys(otherPanels), [otherPanels]);

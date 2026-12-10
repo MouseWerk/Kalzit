@@ -43,6 +43,7 @@ import { hasBackGuard } from "../../lib/useBackGuard";
 import { liveClient } from "../../live/client";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { CrosshairContext, createCrosshair } from "../../panels/crosshair";
+import { addHeldParams } from "../../panels/graph/held/linkState";
 import { PanelHostContext } from "../../panels/host";
 import { InterplayChip } from "../../panels/interplay/InterplayChip";
 import { dashboardKeys } from "../../panels/interplay/model";
@@ -2283,6 +2284,7 @@ function DashboardView({
     const url = new URL(withBase(`/dashboards/${dashboard.id}`), window.location.origin);
     url.searchParams.set("from", textRange.from);
     url.searchParams.set("to", textRange.to);
+    addHeldParams(url, dashboard.id);
     try {
       await navigator.clipboard.writeText(url.toString());
       showToast({ message: t("toolbar.share.linkCopied") });

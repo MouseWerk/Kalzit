@@ -1,7 +1,9 @@
 import { type ReactNode, useId, useState } from "react";
+import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
-import { Input } from "../../components/Field";
+import { Field, Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
+import type { GroupLevel } from "../../features/datasources/heldResults";
 import { useI18n } from "../../i18n/i18n";
 import { usePanelHost } from "../host";
 import type { PanelEditorProps } from "../types";
@@ -9,6 +11,7 @@ import { ClickVariableOptions } from "../variableClick";
 import { ActionsEditor } from "./ActionViews";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import { InfoCardOptions } from "./canvas/InfoCardOptions";
+import { labelGroupId } from "./held/heldView";
 import { COMMUNITY_LIMIT } from "./metrics";
 import {
   CLICK_ACTIONS,
@@ -24,8 +27,10 @@ import {
   HIERARCHY_LAYOUTS,
   LABEL_MODES,
   LABEL_TONES,
+  MAX_GROUP_LEVELS,
   MAX_LABEL_TOP,
   MAX_NODE_LIMIT,
+  MAX_OPEN_ON_LOAD,
   MAX_SIZE,
   MIN_SIZE,
   NODE_SHAPES,
@@ -207,6 +212,161 @@ function OptionalNumber({
           else if (Number.isFinite(Number(next))) onChange(Number(next));
         }}
       />
+    </OptionField>
+  );
+}
+
+/**
+ * "Ebenen" (frame 15): up to three levels a held result is grouped by, from outside in; the first
+ * by label or a property of all nodes, the next by a property, of one label's nodes if chosen.
+ */
+function LevelsOption({
+  levels,
+  labels,
+  onChange,
+}: {
+  levels: readonly GroupLevel[];
+  labels: readonly { label: string; keys?: readonly string[] }[];
+  onChange: (levels: GroupLevel[]) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const shown: GroupLevel[] = levels.length === 0 ? [{ by: "label" }] : [...levels];
+  const allKeys = [...new Set(labels.flatMap((l) => l.keys ?? []))].sort();
+  const keysOf = (label: string | undefined) =>
+    label === undefined ? allKeys : [...(labels.find((l) => l.label === label)?.keys ?? [])];
+  const set = (at: number, level: GroupLevel) =>
+    onChange(shown.map((l, i) => (i === at ? level : l)));
+  const text = shown
+    .map((level) =>
+      level.by === "label"
+        ? t("graphCanvas.held.level.label")
+        : level.label === undefined
+          ? level.key
+          : t("graphCanvas.held.levelFor", { key: level.key, label: level.label }),
+    )
+    .join(" › ");
+  return (
+    <OptionField label={t("graphCanvas.options.levels")} value={text}>
+      <Field label={t("graphCanvas.options.levels")} hint={text} id={id} readOnlyValue>
+        <ol className="graph-options__levels" aria-labelledby={`${id}-label`}>
+          {shown.map((level, at) => {
+            const scope = level.by === "property" ? level.label : undefined;
+            const keys = keysOf(scope);
+            const current = level.by === "property" ? level.key : "";
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a level is its place
+              <li key={at} className="graph-options__level">
+                <Select
+                  aria-label={t("graphCanvas.held.levels.by", { n: at + 1 })}
+                  value={level.by === "label" ? "label" : `p:${level.key}`}
+                  onChange={(value) =>
+                    set(
+                      at,
+                      value === "label"
+                        ? { by: "label" }
+                        : {
+                            by: "property",
+                            key: value.slice(2),
+                            ...(scope === undefined ? {} : { label: scope }),
+                          },
+                    )
+                  }
+                >
+                  {at === 0 ? (
+                    <option value="label">{t("graphCanvas.held.level.label")}</option>
+                  ) : null}
+                  {[...new Set(current === "" ? keys : [current, ...keys])].map((key) => (
+                    <option key={key} value={`p:${key}`}>
+                      {key}
+                    </option>
+                  ))}
+                </Select>
+                {at === 0 || level.by !== "property" ? null : (
+                  <Select
+                    aria-label={t("graphCanvas.held.levels.only", { n: at + 1 })}
+                    value={scope ?? ""}
+                    onChange={(value) => {
+                      const { label: _label, ...rest } = level;
+                      set(at, value === "" ? rest : { ...rest, label: value });
+                    }}
+                  >
+                    <option value="">{t("graphCanvas.held.levels.allNodes")}</option>
+                    {labels.map(({ label }) => (
+                      <option key={label} value={label}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                {at === 0 ? null : (
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    onClick={() => onChange(shown.filter((_, i) => i !== at))}
+                  >
+                    {t("graphCanvas.held.levels.remove", { n: at + 1 })}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <Button
+          size="small"
+          disabled={shown.length >= MAX_GROUP_LEVELS || allKeys.length === 0}
+          onClick={() => {
+            const key = allKeys[0];
+            if (key !== undefined) onChange([...shown, { by: "property", key }]);
+          }}
+        >
+          {t("graphCanvas.held.levels.add")}
+        </Button>
+      </Field>
+    </OptionField>
+  );
+}
+
+/** "Offen beim Laden" (frame 15): the label groups a held result opens for everyone. */
+function OpenOnLoadOption({
+  value,
+  labels,
+  onChange,
+}: {
+  value: readonly string[];
+  labels: readonly string[];
+  onChange: (value: string[]) => void;
+}) {
+  const { t } = useI18n();
+  const chosen = new Set(value);
+  return (
+    <OptionField label={t("graphCanvas.options.openOnLoad")} value={value.join(" ")}>
+      <Field
+        label={t("graphCanvas.options.openOnLoad")}
+        hint={t("graphCanvas.options.openOnLoadHint", { max: MAX_OPEN_ON_LOAD })}
+        readOnlyValue
+      >
+        <div className="graph-options__labels">
+          {labels.map((label) => {
+            const group = labelGroupId(label);
+            return (
+              <Checkbox
+                key={label}
+                label={label}
+                checked={chosen.has(group)}
+                disabled={!chosen.has(group) && value.length >= MAX_OPEN_ON_LOAD}
+                onChange={(event) =>
+                  onChange(
+                    event.currentTarget.checked
+                      ? [...value, group]
+                      : value.filter((g) => g !== group),
+                  )
+                }
+              />
+            );
+          })}
+        </div>
+      </Field>
     </OptionField>
   );
 }
@@ -519,7 +679,33 @@ export function GraphEditor({
           ) : null}
         </Group>
       )}
-      <Group title={t("graphCanvas.options.group.limits")}>
+      <Group
+        title={t(network ? "graphCanvas.options.group.large" : "graphCanvas.options.group.limits")}
+      >
+        {network ? (
+          <ChoiceOption
+            label={t("graphCanvas.options.cluster")}
+            hint={t("graphCanvas.options.clusterHint")}
+            value={options.cluster}
+            choices={CLUSTER_MODES}
+            text={(mode) => t(`graphCanvas.options.cluster.${mode}`)}
+            onChange={(cluster) => set({ cluster })}
+          />
+        ) : null}
+        {network ? (
+          <LevelsOption
+            levels={options.groupLevels}
+            labels={labels}
+            onChange={(groupLevels) => set({ groupLevels })}
+          />
+        ) : null}
+        {network && labels.length > 0 ? (
+          <OpenOnLoadOption
+            value={options.openOnLoad}
+            labels={labels.map((l) => l.label)}
+            onChange={(openOnLoad) => set({ openOnLoad })}
+          />
+        ) : null}
         <NumberOption
           label={t("graphCanvas.options.nodeLimit")}
           hint={t("graphCanvas.options.nodeLimitHint", { max: number.format(MAX_NODE_LIMIT) })}
@@ -528,13 +714,14 @@ export function GraphEditor({
           onChange={(nodeLimit) => set({ nodeLimit })}
         />
         {network ? (
-          <ChoiceOption
-            label={t("graphCanvas.options.cluster")}
-            value={options.cluster}
-            choices={CLUSTER_MODES}
-            text={(mode) => t(`graphCanvas.options.cluster.${mode}`)}
-            onChange={(cluster) => set({ cluster })}
-          />
+          <OptionField label={t("graphCanvas.options.bundleEdges")} value={options.bundleEdges}>
+            <Checkbox
+              label={t("graphCanvas.options.bundleEdges")}
+              description={t("graphCanvas.options.bundleEdgesHint")}
+              checked={options.bundleEdges}
+              onChange={(event) => set({ bundleEdges: event.currentTarget.checked })}
+            />
+          </OptionField>
         ) : null}
       </Group>
       <Group title={t("graphCanvas.options.group.time")}>

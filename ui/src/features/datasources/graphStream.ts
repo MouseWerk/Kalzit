@@ -58,6 +58,11 @@ export interface StreamOptions {
   replaces?: string | undefined;
   /** Whether the server keeps what a stopped read read (a free query without steps). */
   keeps?: boolean | undefined;
+  /**
+   * A panel's run of its dashboard on this page (`?share=`): panels with the same stored queries
+   * and values share one read and one held result within it (board Graph087, frame 15).
+   */
+  share?: string | undefined;
 }
 
 interface Building {
@@ -396,7 +401,7 @@ async function streamed(
   options: StreamOptions,
 ): Promise<QueryResponse> {
   const stream = new GraphStream(orgId);
-  const { signal, stop, onProgress, replaces, keeps = false } = options;
+  const { signal, stop, onProgress, replaces, keeps = false, share } = options;
   // Stopping closes the request like cancelling does, but the answer resolves with what was kept.
   const reading = new AbortController();
   const forward = () => reading.abort(signal?.reason);
@@ -404,10 +409,15 @@ async function streamed(
   signal?.addEventListener("abort", forward, { once: true });
   stop?.addEventListener("abort", halt, { once: true });
   if (signal?.aborted) forward();
-  const query = replaces === undefined ? "" : `?replaces=${encodeURIComponent(replaces)}`;
+  const params = new URLSearchParams();
+  if (replaces !== undefined) params.set("replaces", replaces);
+  if (share !== undefined) params.set("share", share);
+  const query = params.size === 0 ? "" : `?${params.toString()}`;
   // What the server may hold of an answer nobody takes: a free query without steps keeps what
-  // it read; any query keeps what already ended held.
-  const unclaimed = () => (keeps ? stream.openIds() : stream.heldIds());
+  // it read; any query keeps what already ended held. A result another view shows (one panel
+  // shares it with another) stays.
+  const unclaimed = () =>
+    (keeps ? stream.openIds() : stream.heldIds()).filter((id) => !claimed(id));
   try {
     await requestLines(
       `${path}${query}`,
@@ -495,12 +505,21 @@ const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
 /** Entries gone from the cache whose results a view still shows (as a placeholder). */
 const waiting = new Set<string>();
 
-/** Releases what an entry holds (the entry left the cache). */
+/** Whether an entry other than `except` holds `id` (panels sharing one held result). */
+function claimed(id: string, except?: string): boolean {
+  for (const [owner, held] of lastHeld) {
+    if (owner !== except && held.ids.includes(id)) return true;
+  }
+  return false;
+}
+
+/** Releases what an entry holds (the entry left the cache), unless another entry holds it too. */
 export function releaseOwner(owner: string): void {
   const held = lastHeld.get(owner);
   if (held === undefined) return;
   lastHeld.delete(owner);
-  releaseHeld(held.orgId, held.ids, 1);
+  const free = held.ids.filter((id) => !claimed(id));
+  if (free.length > 0) releaseHeld(held.orgId, free, 1);
 }
 
 /** Query clients whose cache releases held results when an entry goes. */
@@ -598,7 +617,9 @@ export async function readGraphs(
 ): Promise<QueryResponse> {
   const reading = startReading(key);
   const before = lastHeld.get(owner);
-  const [replaces, ...others] = before?.ids ?? [];
+  // Results another entry shows too (a panel sharing them) are neither replaced nor released.
+  const own = (before?.ids ?? []).filter((id) => !claimed(id, owner));
+  const [replaces, ...others] = own;
   try {
     const response = await run({
       signal,
@@ -606,9 +627,11 @@ export async function readGraphs(
       onProgress: reading.update,
       replaces,
     });
-    // The server released the first with the new read; the others go now.
-    if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
     const held = heldIdsOf(response);
+    // The server released the first with the new read; the others go now, unless the new
+    // answer is the same result again.
+    const gone = others.filter((id) => !held.includes(id));
+    if (before !== undefined && gone.length > 0) releaseHeld(before.orgId, gone, 1);
     if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
     else lastHeld.delete(owner);
     return response;

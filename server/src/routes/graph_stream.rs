@@ -35,7 +35,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use super::graph_results::blocking;
 use super::support::QueryParams;
@@ -44,6 +44,7 @@ use crate::app::AppState;
 use crate::authz::{Access, OrgCtx};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
+use crate::graph_hold::share::{Done, Found};
 use crate::graph_hold::tap::{RefTap, StreamTap};
 use crate::graph_hold::{self, HOLD_FROM_EDGES, HOLD_FROM_NODES, Held, HoldLimits, Origin, Owner, groups};
 use crate::routes::query::{self, AllRights, readable_model, wants_refresh};
@@ -92,7 +93,15 @@ pub fn routes() -> Vec<RouteDef> {
 pub(crate) struct StreamParams {
     #[serde(default)]
     pub replaces: Option<String>,
+    /// `?share=<token>` on a panel's stream: the page's run of the dashboard (a refresh changes
+    /// it). Panels with the same stored queries, values and range share one read and one held
+    /// result within it (`graph_hold::share`).
+    #[serde(default)]
+    pub share: Option<String>,
 }
+
+/// Longest share token.
+const MAX_SHARE_TOKEN: usize = 100;
 
 /// Where each query's held result comes from, for the checks of every later request.
 pub(crate) enum Origins {
@@ -137,6 +146,8 @@ pub(crate) struct Hold {
     /// partial `summary` from the raw reads, which may belong to queries visitors do not see;
     /// only a neutral keep-alive. Every other line comes from the trimmed answer.
     pub quiet: bool,
+    /// The key of a read other panels may share (`graph_hold::share`).
+    pub share: Option<String>,
 }
 
 /// The run behind a stream: it answers like the route it streams.
@@ -175,7 +186,7 @@ async fn free(
         let state = state.clone();
         Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
     };
-    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false };
+    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false, share: None };
     Ok(respond(state, hold, job))
 }
 
@@ -192,12 +203,44 @@ async fn panel(
     // A library panel's queries are its own; the dashboard showing it authorizes them.
     let linked = crate::dashboards::linked_content(&state.db, &ctx.org_id, &stored).await?;
     let shown = linked.unwrap_or(stored);
+    // What decides the answer, for panels that share a read: the person, the dashboard as
+    // stored, the panel's queries and query options, and the request (a refresh reads the same).
+    let share =
+        params.share.as_deref().filter(|t| !t.is_empty() && t.chars().count() <= MAX_SHARE_TOKEN).map(|token| {
+            let request = PanelQueryRequest { refresh: None, ..req.clone() };
+            let content = (
+                &shown.targets,
+                &shown.transformations,
+                &shown.time_from,
+                &shown.time_shift,
+                &shown.max_data_points,
+                &shown.min_interval,
+                &shown.cache_timeout,
+                &shown.library_panel_id,
+                &shown.analysis_id,
+                &shown.template_inputs,
+                &shown.template_parameters,
+            );
+            graph_hold::share::key(&(&ctx.org_id, &ctx.user.id, &dashboard_id, token, &model, content, request))
+        });
     req.refresh = Some(wants_refresh(&headers, req.refresh));
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
     release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let found = share.as_deref().and_then(|key| state.graph_results.shares.find(key));
+    if let (Some(Found::Held(ids)), Some(key)) = (&found, &share) {
+        match shared_results(&state, &owner, ids) {
+            Some(helds) => {
+                for h in &helds {
+                    h.add_view(&panel_id);
+                }
+                return Ok(replay_all(&state, helds).await);
+            }
+            None => state.graph_results.shares.forget(key),
+        }
+    }
     let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
+    let viewer = panel_id.clone();
     let job: Job = {
         let state = state.clone();
         Box::pin(async move {
@@ -212,8 +255,89 @@ async fn panel(
         })
     };
     // The panel's steps and its trimming for readers run on complete answers only (M4).
-    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false };
+    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, share };
+    if let Some(Found::Reading { tap, done }) = found {
+        return Ok(follow(state, hold, job, tap, done, viewer));
+    }
+    check_room(&state, &limits)?;
     Ok(respond(state, hold, job))
+}
+
+/// The held results `ids` when all are still there for `owner`.
+fn shared_results(state: &AppState, owner: &Owner, ids: &[String]) -> Option<Vec<Arc<Held>>> {
+    let now = state.clock.monotonic_ms();
+    ids.iter().map(|id| state.graph_results.get(id, now, |o| o == owner).ok()).collect()
+}
+
+/// A panel that asks while another panel's same read is under way: it shows that read's counts
+/// and then answers with its held results. When the read ends with nothing to share (an error,
+/// a small answer, a cancel), it reads for itself.
+fn follow(
+    state: AppState,
+    hold: Hold,
+    job: Job,
+    tap: Arc<StreamTap>,
+    mut done: watch::Receiver<Done>,
+    panel_id: String,
+) -> Response {
+    let (tx, rx) = mpsc::channel::<Bytes>(QUEUED_LINES);
+    tokio::spawn(crate::audit::carry(async move {
+        let started = Instant::now();
+        let mut tick = tokio::time::interval(PROGRESS_EVERY);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut seen: HashMap<String, (usize, usize)> = HashMap::new();
+        let ended = loop {
+            let now = done.borrow().clone();
+            if now != Done::Reading {
+                break now;
+            }
+            tokio::select! {
+                () = tx.closed() => return,
+                changed = done.changed() => {
+                    if changed.is_err() {
+                        break Done::Nothing;
+                    }
+                }
+                _ = tick.tick() => {
+                    for (ref_id, rt) in tap.refs() {
+                        let counts = rt.counts();
+                        if seen.get(&ref_id) == Some(&counts) {
+                            continue;
+                        }
+                        seen.insert(ref_id.clone(), counts);
+                        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                        let progress = json!({
+                            "type": "progress", "refId": ref_id, "nodes": counts.0, "edges": counts.1, "ms": ms,
+                        });
+                        if let Err(mpsc::error::TrySendError::Closed(_)) = tx.try_send(line(&progress)) {
+                            return;
+                        }
+                    }
+                }
+            }
+        };
+        if let Done::Held(ids) = ended
+            && let Some(helds) = shared_results(&state, &hold.owner, &ids)
+        {
+            for h in &helds {
+                h.add_view(&panel_id);
+            }
+            for l in replay_lines(&state, helds).await {
+                if tx.send(l).await.is_err() {
+                    return;
+                }
+            }
+            let _ = tx.send(line(&json!({ "type": "done" }))).await;
+            return;
+        }
+        if let Err(e) = check_room(&state, &hold.limits) {
+            let error = crate::datasources::api_error_body(e);
+            let _ = tx.send(line(&json!({ "type": "error", "error": error }))).await;
+            return;
+        }
+        drive(state, hold, job, tx).await;
+    }));
+    body_of(rx)
 }
 
 /// One NDJSON line.
@@ -266,6 +390,8 @@ struct Driver {
     alive: Instant,
     /// The client closed the request or stopped reading for `SEND_WAIT`.
     gone: bool,
+    /// The results held for this run, in the order of its answers.
+    held: Vec<String>,
 }
 
 impl Driver {
@@ -432,6 +558,7 @@ impl Driver {
                 return;
             }
         };
+        self.held.push(held.id.clone());
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
         self.extras(ref_id, &held).await;
@@ -492,38 +619,53 @@ pub(crate) fn summary_line(ref_id: &str, partial: bool, summary: &groups::GraphS
 
 /// The answer for a result a public link's panel already holds (D18): its lines without a read.
 pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
-    let ref_id = held.ref_id.clone();
-    let expires = held.expires_in_ms(state.clock.monotonic_ms()) / 1000;
-    let mut lines = vec![
-        line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })),
-        line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })),
-    ];
-    lines.extend(extra_lines(&ref_id, &held).iter().map(line));
-    let mut end = json!({
-        "type": "end",
-        "refId": ref_id,
-        "nodes": held.graph.nodes.len(),
-        "edges": held.graph.edges.len(),
-        "ms": held.read_ms,
-        "complete": held.complete,
-        "schema": held.graph.schema,
-        "held": true,
-        "resultId": held.id,
-    });
-    if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
-        end["truncated"] = t;
-    }
-    if let Ok(summary) = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await {
-        lines.push(line(&summary_line(&ref_id, false, &summary)));
-    }
-    lines.push(line(&end));
+    replay_all(state, vec![held]).await
+}
+
+/// The answer of held results without a read: each one's lines, then `done`.
+async fn replay_all(state: &AppState, helds: Vec<Arc<Held>>) -> Response {
+    let mut lines = replay_lines(state, helds).await;
     lines.push(line(&json!({ "type": "done" })));
     let stream = futures_util::stream::iter(lines.into_iter().map(Ok::<_, std::convert::Infallible>));
     ndjson(Body::from_stream(stream))
 }
 
+/// The lines of held results as their read sent them, without `done`.
+async fn replay_lines(state: &AppState, helds: Vec<Arc<Held>>) -> Vec<Bytes> {
+    let mut lines = Vec::new();
+    for held in helds {
+        let ref_id = held.ref_id.clone();
+        let expires = held.expires_in_ms(state.clock.monotonic_ms()) / 1000;
+        lines.push(line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })));
+        lines.push(line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })));
+        lines.extend(extra_lines(&ref_id, &held).iter().map(line));
+        let mut end = json!({
+            "type": "end",
+            "refId": ref_id,
+            "nodes": held.graph.nodes.len(),
+            "edges": held.graph.edges.len(),
+            "ms": held.read_ms,
+            "complete": held.complete,
+            "schema": held.graph.schema,
+            "held": true,
+            "resultId": held.id,
+        });
+        if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
+            end["truncated"] = t;
+        }
+        if let Ok(summary) = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await {
+            lines.push(line(&summary_line(&ref_id, false, &summary)));
+        }
+        lines.push(line(&end));
+    }
+    lines
+}
+
 async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
     let tap = StreamTap::new(hold.limits.caps());
+    // Other panels with the same read follow this one (`graph_hold::share`); a run that ends
+    // early drops the leader, which tells them to read for themselves.
+    let leader = hold.share.clone().map(|key| state.graph_results.shares.begin(key, tap.clone()));
     let mut driver = Driver {
         state,
         hold,
@@ -532,6 +674,7 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         announced: HashMap::new(),
         alive: Instant::now(),
         gone: false,
+        held: Vec::new(),
     };
     let mut job = Box::pin(crate::graph_hold::tap::run(tap.clone(), job));
     let mut tick = tokio::time::interval(PROGRESS_EVERY);
@@ -565,6 +708,7 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
     match out {
         Ok(response) => {
             let taps: HashMap<String, Arc<RefTap>> = tap.refs().into_iter().collect();
+            let answers = response.results.len();
             for (ref_id, outcome) in response.results {
                 if driver.gone {
                     // The client stopped reading: nothing more is sent or held.
@@ -572,6 +716,11 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
                 }
                 let rt = taps.get(&ref_id).cloned();
                 driver.emit(&ref_id, outcome, rt).await;
+            }
+            // Shared only when every answer is held: the others would need what went whole.
+            if let Some(leader) = leader {
+                let all_held = answers > 0 && driver.held.len() == answers;
+                leader.finish(all_held.then(|| driver.held.clone()));
             }
         }
         Err(e) => {

@@ -156,6 +156,10 @@ pub struct View {
     pub hidden_edges: Vec<EdgeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<Camera>,
+    /// A held result's levels, open and divided groups (by their readable ids) and pulled-out
+    /// nodes (ids of `nodes`, found again by their key), Graph087 frame 16.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<crate::graph_hold::saved::HeldView>,
 }
 
 impl View {
@@ -184,6 +188,9 @@ impl View {
             && !camera_within(c)
         {
             return Err("view.camera takes finite coordinates and a positive ratio".into());
+        }
+        if let Some(held) = &self.held {
+            held.check("view.held")?;
         }
         Ok(())
     }
@@ -378,6 +385,10 @@ impl Exploration {
         {
             return Err("model.exploration.view.camera takes finite coordinates and a positive ratio".into());
         }
+        if let Some(held) = &v.held {
+            held.check("model.exploration.view.held")?;
+            known("held.pulled", &held.pulled)?;
+        }
         Ok(())
     }
 }
@@ -554,6 +565,10 @@ impl View {
                 .filter_map(|e| Some(EdgeRef { from: id(&e.from)?, to: id(&e.to)?, edge_type: e.edge_type.clone() }))
                 .collect(),
             camera: self.camera.clone(),
+            held: self.held.as_ref().map(|h| crate::graph_hold::saved::HeldView {
+                pulled: h.pulled.iter().filter_map(id).collect(),
+                ..h.clone()
+            }),
         }
     }
 

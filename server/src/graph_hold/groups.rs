@@ -240,7 +240,7 @@ pub struct Opened<'a> {
     pub missing: usize,
 }
 
-fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>) -> ApiError {
+pub(super) fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>) -> ApiError {
     ApiError::validation(message).with_field(field).because(reason)
 }
 
@@ -249,7 +249,7 @@ fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>
 
 /// A scalar read as the filter bar reads it (`ui/src/panels/graph/filters/evaluate.ts`).
 #[derive(Clone, Debug, PartialEq)]
-enum Read {
+pub(super) enum Read {
     Number(f64),
     Time(f64),
     Text(String),
@@ -283,7 +283,7 @@ fn parse_time(text: &str) -> Option<f64> {
         .map(|t| t.and_utc().timestamp_millis() as f64)
 }
 
-fn read_scalar(value: &Value) -> Option<Read> {
+pub(super) fn read_scalar(value: &Value) -> Option<Read> {
     match value {
         Value::Null | Value::Array(_) => None,
         Value::Number(n) => n.as_f64().filter(|f| f.is_finite()).map(Read::Number),
@@ -317,7 +317,7 @@ fn read_scalar(value: &Value) -> Option<Read> {
 }
 
 /// The text of a scalar, for search and text groups.
-fn text_of(value: &Value) -> Option<String> {
+pub(super) fn text_of(value: &Value) -> Option<String> {
     match value {
         Value::Null | Value::Array(_) => None,
         Value::String(s) => Some(s.clone()),
@@ -615,18 +615,18 @@ fn levels_of(view: View<'_>) -> ApiResult<Vec<Level>> {
 }
 
 /// The nodes of a held result divided by a view's levels: each kept node's steps, top first.
-struct Grouped {
-    levels: Vec<Level>,
+pub(super) struct Grouped {
+    pub(super) levels: Vec<Level>,
     dividers: Vec<Divider>,
-    keep: Vec<bool>,
+    pub(super) keep: Vec<bool>,
     /// Per node, its group id at each depth it reaches (empty for nodes left out).
-    paths: Vec<Vec<String>>,
+    pub(super) paths: Vec<Vec<String>>,
     /// Per group id, how it is shown.
     steps: HashMap<String, (usize, Step)>,
 }
 
 impl Grouped {
-    fn of(held: &Held, view: View<'_>) -> ApiResult<Self> {
+    pub(super) fn of(held: &Held, view: View<'_>) -> ApiResult<Self> {
         if let Some(f) = view.filters {
             check_filters(f)?;
         }
@@ -667,6 +667,30 @@ impl Grouped {
             at = next;
         }
         Some(at)
+    }
+
+    /// The depth of group `id`, if the result has it.
+    pub(super) fn depth_of(&self, id: &str) -> Option<usize> {
+        self.steps.get(id).map(|(d, _)| *d)
+    }
+
+    /// Group `id` as a summary shows it, with its counts.
+    pub(super) fn group_out(&self, id: &str, nodes: usize, inner_edges: usize, has_next: bool) -> Option<GroupOut> {
+        let (depth, step) = self.steps.get(id)?;
+        Some(GroupOut {
+            id: id.to_string(),
+            parent: id.rfind('/').filter(|_| *depth > 0).map(|at| id[..at].to_string()),
+            depth: *depth,
+            kind: step.kind,
+            caption: step.caption.clone(),
+            key: self.dividers[*depth].key().map(str::to_string),
+            min: step.min,
+            max: step.max,
+            values: if step.kind == GroupKind::Other { self.dividers[*depth].others() } else { None },
+            nodes,
+            inner_edges,
+            has_next,
+        })
     }
 }
 
@@ -718,26 +742,8 @@ pub fn summary(held: &Held, req: &SummaryRequest) -> ApiResult<GraphSummary> {
             *bundle.types.entry(e.edge_type.clone()).or_default() += 1;
         }
     }
-    let mut groups: Vec<GroupOut> = counts
-        .into_iter()
-        .map(|(id, c)| {
-            let (depth, step) = &g.steps[id];
-            GroupOut {
-                id: id.to_string(),
-                parent: id.rfind('/').filter(|_| *depth > 0).map(|at| id[..at].to_string()),
-                depth: *depth,
-                kind: step.kind,
-                caption: step.caption.clone(),
-                key: g.dividers[*depth].key().map(str::to_string),
-                min: step.min,
-                max: step.max,
-                values: if step.kind == GroupKind::Other { g.dividers[*depth].others() } else { None },
-                nodes: c.nodes,
-                inner_edges: c.inner,
-                has_next: c.next,
-            }
-        })
-        .collect();
+    let mut groups: Vec<GroupOut> =
+        counts.into_iter().filter_map(|(id, c)| g.group_out(id, c.nodes, c.inner, c.next)).collect();
     groups.sort_by(|a, b| b.nodes.cmp(&a.nodes).then_with(|| a.id.cmp(&b.id)));
     let mut bundles: Vec<Bundle> = bundles.into_values().collect();
     bundles.sort_by(|a, b| b.edges.cmp(&a.edges).then_with(|| (&a.from, &a.to).cmp(&(&b.from, &b.to))));

@@ -24,6 +24,7 @@ use crate::authz::{Access, DatasourceAccess, OrgCtx, Permission};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::graph_hold::groups::{self, GraphSummary, OpenRequest, SearchAnswer, SearchRequest, SummaryRequest};
+use crate::graph_hold::rows::{Rows, RowsRequest};
 use crate::graph_hold::{Gone, Held, Origin, Owner};
 use crate::routes::query::readable_model;
 use crate::shapes::{GraphSchema, Notice, Truncated};
@@ -37,6 +38,7 @@ pub fn routes() -> Vec<RouteDef> {
             .long_running(),
         route(Method::POST, "/orgs/{orgId}/graph/results/{resultId}/open", Access::OrgMember, open).long_running(),
         route(Method::POST, "/orgs/{orgId}/graph/results/{resultId}/search", Access::OrgMember, search).long_running(),
+        route(Method::POST, "/orgs/{orgId}/graph/results/{resultId}/rows", Access::OrgMember, rows).long_running(),
     ]
 }
 
@@ -90,7 +92,11 @@ pub(crate) async fn owned(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult
             !sources.is_empty() && sources.iter().all(|s| access.check(Permission::DatasourcesQuery, s).is_ok())
         }
         Origin::Panel { dashboard_id, panel_id } => match readable_model(state, ctx, dashboard_id).await {
-            Ok(model) => model.panels.iter().any(|p| p.id == *panel_id),
+            // The panel that read it, or another one it is shared with (`graph_hold::share`).
+            Ok(model) => {
+                let views = held.views();
+                model.panels.iter().any(|p| p.id == *panel_id || views.contains(&p.id))
+            }
             Err(e) if e.status == StatusCode::NOT_FOUND || e.status == StatusCode::FORBIDDEN => false,
             Err(e) => return Err(e),
         },
@@ -193,4 +199,15 @@ async fn search(
 ) -> ApiResult<Json<SearchAnswer>> {
     let held = owned(&state, &ctx, &id).await?;
     Ok(Json(blocking(held, move |h| groups::search(h, &req)).await?))
+}
+
+/// A page of one of the four tables of a held result (frame 14).
+async fn rows(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<OrgCtx>,
+    Path((_, id)): Path<(String, String)>,
+    JsonBody(req): JsonBody<RowsRequest>,
+) -> ApiResult<Json<Rows>> {
+    let held = owned(&state, &ctx, &id).await?;
+    Ok(Json(blocking(held, move |h| crate::graph_hold::rows::rows(h, &req)).await?))
 }

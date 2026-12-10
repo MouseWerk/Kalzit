@@ -10,12 +10,15 @@ import { Select } from "../../../components/Select";
 import { Skeleton } from "../../../components/Skeleton";
 import {
   drawBudgetOf,
+  fetchRows,
   fetchSummary,
   type GroupLevel,
   goneCauseOf,
   type HeldGroup,
   type HeldHit,
+  type HeldKeyMatch,
   type HeldRef,
+  type HeldSummary,
   heldOf,
   openHeld,
   searchHeld,
@@ -23,16 +26,19 @@ import {
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
 import { isComposingKey } from "../../../lib/ime";
+import { usePanelHost } from "../../host";
 import "../../panels.css";
 import type { PanelGraph } from "../../types";
 import { nodeCaption } from "../adapter";
-import { MAX_NODE_LIMIT } from "../options";
+import { type ClusterMode, MAX_NODE_LIMIT } from "../options";
 import { countText } from "../plural";
+import { HeldTable } from "./HeldTable";
 import {
   ancestry,
   closeBelow,
   closeGroup,
   compose,
+  DEFAULT_LEVELS,
   type GroupWords,
   groupName,
   type HeldCanvas,
@@ -44,7 +50,9 @@ import {
   prune,
   rootLabel,
 } from "./heldView";
+import { heldFromLink, showHeld } from "./linkState";
 import "./held.css";
+import type { SavedHeld } from "../viewState";
 
 /** At most this many levels (D8). */
 export const MAX_LEVELS = 3;
@@ -93,7 +101,28 @@ type Message =
   | { kind: "expired" }
   | { kind: "rights" }
   | { kind: "narrowed" }
+  | { kind: "missing"; count: number }
+  | { kind: "offOver"; nodes: number }
   | { kind: "error"; text: string };
+
+/**
+ * What waits for the first overview of the levels on screen: the groups to open and the nodes to
+ * pull out, as the panel opens them (`auto`), as a person kept them, or as a link carries them.
+ */
+interface Pending {
+  open: readonly string[];
+  pulled: readonly string[];
+  keys: readonly HeldKeyMatch[];
+  /** As the panel opens it: its groups open on load, and all of it when it fits ("Automatisch"). */
+  auto: boolean;
+}
+
+/** Pulled-out nodes found again in one request (the server's page). */
+const MAX_FOUND = 200;
+
+function sameLevels(a: readonly GroupLevel[], b: readonly GroupLevel[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 /** Asks the views that read `resultId` to read again (an expired or released result, frame 17). */
 export function rereadHeld(client: QueryClient, resultId: string): Promise<void> {
@@ -126,6 +155,19 @@ export interface HeldPanelProps {
   nodeLimit: number;
   /** The property node captions come from (the panel's option). */
   caption: string;
+  /** The panel's title, for its tables. */
+  title?: string;
+  /**
+   * "Gruppieren" (frame 15): `auto` groups only what is over the draw limit, `label` ("Immer")
+   * always, `off` asks the question of frame 9 when it is over.
+   */
+  grouping?: ClusterMode;
+  /** The levels saved with the panel; by label without. */
+  levels?: readonly GroupLevel[];
+  /** Groups the panel opens on load. */
+  openOnLoad?: readonly string[];
+  /** Edges between groups drawn as one bundle each ("Kanten bündeln"); without, none are drawn. */
+  bundleEdges?: boolean;
   /** Draws the canvas with the composed graphs and the handles for the held result's groups. */
   children: (graphs: readonly PanelGraph[], held: HeldCanvas) => React.ReactNode;
 }
@@ -136,15 +178,50 @@ export interface HeldPanelProps {
  * search over the whole result, the grouping levels, and the states of frames 9 and 17. The
  * canvas itself is the graph panel's; this asks the server and composes what it draws.
  */
-export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }: HeldPanelProps) {
+export function HeldGraphPanel({
+  graphs,
+  heldAt,
+  nodeLimit,
+  caption,
+  title = "",
+  grouping = "auto",
+  levels: savedLevels,
+  openOnLoad,
+  bundleEdges = true,
+  children,
+}: HeldPanelProps) {
   const { t, language } = useI18n();
   const client = useQueryClient();
+  const host = usePanelHost();
   const panelGraph = graphs[heldAt] as PanelGraph;
   const held = heldOf(panelGraph.graph) as HeldRef;
   // One held result is drawn per panel (the first); the others are said, and released with the
   // panel's next read like it.
   const moreHeld = graphs.filter((g, i) => i !== heldAt && heldOf(g.graph) !== undefined).length;
-  const [state, setState] = useState<HeldState>(initialHeld);
+  // The panel's own levels and open groups (frame 15), as saved with it.
+  const levelsText = JSON.stringify(savedLevels ?? []);
+  const panelLevels = useMemo<GroupLevel[]>(() => {
+    const levels = JSON.parse(levelsText) as GroupLevel[];
+    return levels.length > 0 ? levels : DEFAULT_LEVELS;
+  }, [levelsText]);
+  const openText = JSON.stringify(openOnLoad ?? []);
+  const panelId = host.view?.panelId;
+  const dashboardId = host.view?.dashboardId;
+  // A link in the organization carries what was open (frame 16); it wins over the person's own
+  // state on this visit.
+  const [linked] = useState(() =>
+    panelId === undefined ? null : heldFromLink(window.location.search, panelId),
+  );
+  // A link's divided groups go in with its levels.
+  const [state, setState] = useState<HeldState>(() => ({
+    ...initialHeld(linked !== null && linked.levels.length > 0 ? linked.levels : panelLevels),
+    expand: [...(linked?.expand ?? [])],
+  }));
+  const [waiting, setPending] = useState<Pending | null>(() =>
+    linked === null
+      ? { open: JSON.parse(openText) as string[], pulled: [], keys: [], auto: true }
+      : { open: linked.open, pulled: linked.pulled, keys: [], auto: false },
+  );
   const [message, setMessage] = useState<Message | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [levelsOpen, setLevelsOpen] = useState(false);
@@ -330,7 +407,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
       data === undefined
         ? null
         : compose(
-            data,
+            bundleEdges ? data : { ...data, bundles: [] },
             opened.data,
             state,
             {
@@ -339,7 +416,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
             },
             words,
           ),
-    [data, opened.data, state, panelGraph.graph, words],
+    [data, opened.data, state, panelGraph.graph, words, bundleEdges],
   );
   // The limit holds for everything together: opens still on their way count before they arrive.
   const pending = pendingDraw(
@@ -368,6 +445,145 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   useEffect(() => {
     if (overStep >= 0) onOver();
   }, [overStep]);
+
+  // What waits for the overview (frame 15 and 16): opened once the overview of these levels is
+  // there; groups it no longer has are said in one line.
+  const settledData = summary.isPlaceholderData ? undefined : data;
+  const onSettled = useEffectEvent((overview: HeldSummary, wait: Pending) => {
+    setPending(null);
+    const known = new Set(overview.groups.map((g) => g.id));
+    const fits = held.nodes <= limit && held.edges <= edgeLimit;
+    let wanted = [...wait.open];
+    if (wait.auto && grouping !== "label" && fits) {
+      // "Automatisch" and "Aus" draw a result within the limit whole: every group open.
+      wanted = [
+        ...new Set([...wanted, ...overview.groups.filter((g) => g.depth === 0).map((g) => g.id)]),
+      ];
+    } else if (wait.auto && grouping === "off") {
+      setMessage({ kind: "offOver", nodes: held.nodes });
+    }
+    const missing = wanted.filter((id) => !known.has(id)).length;
+    if (!wait.auto && missing > 0) setMessage({ kind: "missing", count: missing });
+    openMany(
+      overview,
+      wanted.filter((id) => known.has(id)),
+    );
+    if (wait.pulled.length > 0 || wait.keys.length > 0) void findPulled(wait);
+  });
+  useEffect(() => {
+    if (waiting !== null && settledData !== undefined) onSettled(settledData, waiting);
+  }, [waiting, settledData]);
+
+  /** Opens several groups in one step, each as far as the places left allow (or divided). */
+  function openMany(overview: HeldSummary, ids: readonly string[]) {
+    if (ids.length === 0) return;
+    let room = taken;
+    const opens: { group: string; max: number }[] = [];
+    const divide: string[] = [];
+    for (const id of ids) {
+      const group = overview.groups.find((g) => g.id === id);
+      if (group === undefined) continue;
+      const plan = planOpen(group, limit, room);
+      if (plan.kind === "open") {
+        opens.push({ group: id, max: plan.max });
+        room += group.nodes - 1;
+      } else if (plan.kind === "divide") divide.push(id);
+    }
+    const nodes = opens.reduce((sum, o) => sum + (groupOf(o.group)?.nodes ?? 0), 0) || 1;
+    setState((s) => ({
+      ...s,
+      expand: [...new Set([...s.expand, ...divide])],
+      open: [
+        ...s.open,
+        ...opens.map((o) => ({
+          ...o,
+          partial: false,
+          edges: Math.floor((freeEdges * (groupOf(o.group)?.nodes ?? 0)) / nodes),
+        })),
+      ],
+    }));
+  }
+
+  /** Finds kept pulled-out nodes again, by id or by key value, with their groups. */
+  async function findPulled(wait: Pending) {
+    const asks = [
+      wait.pulled.length === 0 ? null : { ids: wait.pulled.slice(0, MAX_FOUND) },
+      wait.keys.length === 0 ? null : { keys: wait.keys.slice(0, MAX_FOUND) },
+    ].filter((ask) => ask !== null);
+    const found: { id: string; path: string[] }[] = [];
+    for (const ask of asks) {
+      try {
+        const page = await fetchRows(held, {
+          table: "nodes",
+          levels: state.levels,
+          ...ask,
+          limit: MAX_FOUND,
+        });
+        if (page.table === "nodes") {
+          found.push(...page.rows.map((row) => ({ id: row.node.id, path: row.path })));
+        }
+      } catch {
+        // A node that cannot be found again is simply not pulled out.
+      }
+    }
+    const lacking = wait.pulled.length + wait.keys.length - found.length;
+    if (lacking > 0) setMessage({ kind: "missing", count: lacking });
+    if (found.length === 0) return;
+    setState((s) => {
+      const have = new Set(s.pulled.map((p) => p.id));
+      return {
+        ...s,
+        pulled: [...s.pulled, ...found.filter((f) => !have.has(f.id))].slice(0, MAX_PULLED),
+        pulledEdges: freeEdges,
+      };
+    });
+  }
+
+  /** The best connected nodes of every group within the limit, by each group's share (frame 9). */
+  function openBestOfAll() {
+    setMessage(null);
+    const top = data?.groups.filter((g) => g.depth === 0) ?? [];
+    const total = top.reduce((sum, g) => sum + g.nodes, 0) || 1;
+    const free = Math.max(1, limit - top.length);
+    setState((s) => ({
+      ...s,
+      open: top.map((g) => ({
+        group: g.id,
+        max: Math.max(1, Math.floor((free * g.nodes) / total)),
+        partial: true,
+        edges: Math.floor((freeEdges * g.nodes) / total),
+      })),
+    }));
+  }
+
+  /** Puts a kept state back: the person's own, an exploration's, or (null) the panel's. */
+  function restore(saved: SavedHeld | null, keys: readonly HeldKeyMatch[] = []) {
+    // A link's state wins on this visit.
+    if (linked !== null) return;
+    if (saved === null && keys.length === 0) return;
+    const levels = saved !== null && saved.levels.length > 0 ? saved.levels : panelLevels;
+    setMessage(null);
+    setState({ ...initialHeld(levels), expand: [...(saved?.expand ?? [])] });
+    setPending({ open: saved?.open ?? [], pulled: saved?.pulled ?? [], keys, auto: false });
+  }
+
+  // What the person opened: kept in their view state and carried by a link they copy.
+  const saved = useMemo<SavedHeld | null>(() => {
+    const kept: SavedHeld = {
+      levels: sameLevels(state.levels, panelLevels) ? [] : state.levels,
+      open: state.open.map((o) => o.group),
+      expand: state.expand,
+      pulled: state.pulled.map((p) => p.id),
+    };
+    const empty =
+      kept.levels.length + kept.open.length + kept.expand.length + kept.pulled.length === 0;
+    return empty ? null : kept;
+  }, [state.levels, state.open, state.expand, state.pulled, panelLevels]);
+  useEffect(() => {
+    if (dashboardId === undefined || panelId === undefined) return;
+    showHeld(dashboardId, panelId, saved);
+    return () => showHeld(dashboardId, panelId, null);
+  }, [dashboardId, panelId, saved]);
 
   function groupOf(id: string): HeldGroup | undefined {
     return data?.groups.find((g) => g.id === id);
@@ -488,6 +704,20 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           pullBack: (nodeId) =>
             setState((s) => ({ ...s, pulled: s.pulled.filter((p) => p.id !== nodeId) })),
           isPulled: (nodeId) => state.pulled.some((p) => p.id === nodeId),
+          saved,
+          restore,
+          table: () => (
+            <HeldTable
+              held={held}
+              levels={state.levels}
+              expand={[...state.expand, ...state.open.map((o) => o.group)]}
+              caption={caption}
+              words={words}
+              title={title}
+              name={nameOf}
+              onLost={setSearchLost}
+            />
+          ),
         };
 
   const drawnGraphs = useMemo(
@@ -499,7 +729,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   );
 
   const trail = state.trail === null ? [] : ancestry(state.trail);
-  const levelsText = state.levels
+  const levelsShown = state.levels
     .map((level) =>
       level.by === "label"
         ? t("graphCanvas.held.level.label")
@@ -518,7 +748,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
     <div className="graph-held">
       <div className="graph-held__bar">
         <p className="graph-held__status">
-          {t("graphCanvas.held.grouped", { levels: levelsText })}{" "}
+          {t("graphCanvas.held.grouped", { levels: levelsShown })}{" "}
           {t("graphCanvas.held.drawn", {
             groups: groupsText,
             nodes: countText(t, language, "node", data?.totals.nodes ?? held.nodes),
@@ -603,6 +833,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           message={message}
           limit={limit}
           onBest={openBest}
+          onBestOfAll={openBestOfAll}
           onDivide={() => {
             setMessage(null);
             setLevelsOpen(true);
@@ -656,6 +887,7 @@ function HeldMessage({
   message,
   limit,
   onBest,
+  onBestOfAll,
   onDivide,
   onCloseAll,
   onReread,
@@ -663,6 +895,7 @@ function HeldMessage({
   message: Message;
   limit: number;
   onBest: (group: string, free: number) => void;
+  onBestOfAll: () => void;
   onDivide: () => void;
   onCloseAll: () => void;
   onReread: () => void;
@@ -718,6 +951,33 @@ function HeldMessage({
       return (
         <Notice className="graph-held__message">
           {t("graphCanvas.held.narrowed", { limit: number.format(limit) })}
+        </Notice>
+      );
+    case "missing":
+      return (
+        <Notice className="graph-held__message">
+          {t("graphCanvas.held.missing", { count: number.format(message.count) })}
+        </Notice>
+      );
+    case "offOver":
+      return (
+        <Notice
+          className="graph-held__message"
+          actions={
+            <span className="graph-held__actions">
+              <Button size="small" onClick={onDivide}>
+                {t("graphCanvas.held.divide")}
+              </Button>
+              <Button size="small" onClick={onBestOfAll}>
+                {t("graphCanvas.held.showBest", { count: number.format(limit) })}
+              </Button>
+            </span>
+          }
+        >
+          {t("graphCanvas.held.offOver", {
+            nodes: number.format(message.nodes),
+            limit: number.format(limit),
+          })}
         </Notice>
       );
     case "rights":

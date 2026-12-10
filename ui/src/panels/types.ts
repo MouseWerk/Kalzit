@@ -182,7 +182,7 @@ export interface PanelEditorProps<Options> {
    * The node labels of the preview's graph results with their counts, for options set per label
    * (a graph panel's colors). Absent where there is no preview.
    */
-  graphLabels?: readonly { label: string; count: number }[];
+  graphLabels?: readonly { label: string; count: number; keys?: readonly string[] }[];
   /**
    * The fields of the preview's frames after the steps, each name once, for options that name a
    * field (the XY chart's X and Y). Absent where there is no preview.

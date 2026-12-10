@@ -2429,7 +2429,14 @@ may go up to the same read limit here instead of `datasources.max_rows`. `POST /
 limits.
 
 Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
-query again).
+query again). On a panel's stream, `share=<token>` (1 to 100 characters; the UI sends its page and
+the dashboard's run, which a refresh changes) lets panels of one dashboard share a read: when the
+same person asks with the same token for a panel with the same stored queries, query options,
+dashboard version and request, they get the held results of the first panel's read instead of a
+read of their own. A panel that asks while that read runs follows its `progress` lines and then
+gets its result; when the read ends with something not held (a small or failed answer, a cancel),
+the panel reads itself. A shared result stays readable through any of the panels that showed it,
+with the read right on the dashboard.
 
 Lines, each with `type` and the `refId` of its query:
 
@@ -2498,6 +2505,21 @@ asks a data source.
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`.
+- `POST …/rows` `{"table", "levels", "filters", "expand", "group", "between", "text", "keys",
+  "ids", "sort", "offset", "limit"}`: one page (default 50, at most 200 rows; `next` is the offset
+  of the following page) of a table of the result (board Graph087, frame 14). `table` `groups`:
+  the groups as a tree, the top level and below each group in `expand` its next level; each row is
+  a group as in `/summary` with `share` (of the row above, or of all nodes at the top),
+  `outerEdges` (an edge between two groups counts at both) and `expanded`; plus `nodes` in all.
+  `nodes`: `node`, `path`, `degree`, within one `group`, with `text` in the label or a value,
+  found by `keys` (`label`, `key`, `value`: a node of that label whose key property has the
+  value; at most 1,000) or by `ids` (at most 1,000). `edges`: `edge`, `fromPath`, `toPath`,
+  with an end in `group` or from the first to the second group of `between`, and `ends`, the
+  end nodes of the page. `bundles`: the bundles as `/summary` draws them with `expand`.
+  `sort` is `{"by", "desc"}` with `by` `degree`, `label`, `group`, `id` (nodes), `type`,
+  `from`, `to` (edges) or `p:<key>` for a property; values that are missing sort last. An
+  unknown `group` answers `422` with `graph.group_unknown`, other invalid fields
+  `graph.rows_invalid`. Answer `table`, `rows`, `total`, `next`.
 
 `filters` are the panel's graph filters (`docs/api/dashboards.md`); edge filters and time
 filters with a format are not supported here yet (`graph.filter_unsupported`).
@@ -2505,9 +2527,9 @@ filters with a format are not supported here yet (`graph.filter_unsupported`).
 Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
 panel; a large answer is held once per link and panel for every visitor until the dashboard, the
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
-`/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
-panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`). While a public stream reads it sends no `start`, `progress` or
+`/summary`, `/open`, `/search` and `/rows` work on it under the link's checks; once the
+dashboard, the panel or the variables changed it is released (`404`). Visitors group by label or
+by the levels saved with the panel (`groupLevels`); other `levels` answer `403`. While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
 

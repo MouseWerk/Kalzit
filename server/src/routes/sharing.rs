@@ -89,6 +89,8 @@ pub fn routes() -> Vec<RouteDef> {
             .long_running(),
         route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/search", Public, public_result_search)
             .long_running(),
+        route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/rows", Public, public_result_rows)
+            .long_running(),
         route(Method::GET, "/public/snapshots/{token}", Public, public_snapshot),
     ]
 }
@@ -161,7 +163,7 @@ async fn panel_stream(
             Ok(public_response(answer))
         })
     };
-    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true };
+    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true, share: None };
     Ok(graph_stream::respond(state.clone(), hold, job))
 }
 
@@ -171,7 +173,7 @@ async fn link_result(
     info: &RequestInfo,
     token: &str,
     id: &str,
-) -> ApiResult<std::sync::Arc<crate::graph_hold::Held>> {
+) -> ApiResult<(std::sync::Arc<crate::graph_hold::Held>, Vec<crate::graph_hold::groups::Level>)> {
     use crate::graph_hold::{Gone, Origin, Owner};
     let (row, link) = open_link(state, info, token).await?;
     let now = state.clock.monotonic_ms();
@@ -181,9 +183,13 @@ async fn link_result(
         .map_err(Gone::error)?;
     // It must still be what the panel shows: the same stored content and values (M7). A changed
     // dashboard, panel or variable releases it; the next visitor reads again.
+    let mut levels = Vec::new();
     let current = match &held.owner {
         Owner::Link { panel_id, .. } => match link.panels.iter().position(|p| p.panel.id == *panel_id) {
-            Some(at) => Some(content_hash(&link, at, &current_variables(&link.model, &row.variables()?))?),
+            Some(at) => {
+                levels = crate::dashboards::panel_options::graph_levels(&link.panels[at].panel.options);
+                Some(content_hash(&link, at, &current_variables(&link.model, &row.variables()?))?)
+            }
             None => None,
         },
         Owner::Person { .. } => None,
@@ -194,7 +200,7 @@ async fn link_result(
         state.graph_results.remove(id);
         return Err(Gone::Gone.error());
     }
-    Ok(held)
+    Ok((held, levels))
 }
 
 /// A hash of what a public link's panel `at` shows: the stored dashboard, the panel and the
@@ -204,10 +210,15 @@ fn content_hash(link: &OpenLink, at: usize, variables: &BTreeMap<String, Value>)
     Ok(hex::encode(sha2::Sha256::digest(&content)))
 }
 
-/// Visitors see the groups as the panel shows them: by label (D18, "Gruppieren ändern: nein").
-fn visitor_levels(levels: &[crate::graph_hold::groups::Level]) -> ApiResult<()> {
+/// Visitors see the groups as the panel shows them (D18, "Gruppieren ändern: nein"): by label,
+/// or by the levels saved with the panel (frame 15).
+fn visitor_levels(
+    levels: &[crate::graph_hold::groups::Level],
+    saved: &[crate::graph_hold::groups::Level],
+) -> ApiResult<()> {
     use crate::graph_hold::groups::Level;
-    if levels.iter().all(|l| *l == Level::Label) && levels.len() <= 1 {
+    let by_label = levels.iter().all(|l| *l == Level::Label) && levels.len() <= 1;
+    if by_label || (!saved.is_empty() && levels == saved) {
         Ok(())
     } else {
         Err(ApiError::forbidden("visitors of a public link see the groups as the panel shows them"))
@@ -220,7 +231,7 @@ async fn public_result_status(
     Path((token, id)): Path<(String, String)>,
 ) -> Response {
     let answer = async {
-        let held = link_result(&state, &info, &token, &id).await?;
+        let (held, _) = link_result(&state, &info, &token, &id).await?;
         Ok::<_, ApiError>(Json(super::graph_results::status_of(&state, &held)))
     };
     public(answer.await)
@@ -234,8 +245,8 @@ async fn public_result_summary(
 ) -> Response {
     let answer = async {
         let JsonBody(req) = body?;
-        visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
+        let (held, saved) = link_result(&state, &info, &token, &id).await?;
+        visitor_levels(&req.levels, &saved)?;
         let summary =
             super::graph_results::blocking(held, move |h| crate::graph_hold::groups::summary(h, &req)).await?;
         Ok::<_, ApiError>(Json(summary))
@@ -251,8 +262,8 @@ async fn public_result_open(
 ) -> Response {
     let answer = async {
         let JsonBody(req) = body?;
-        visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
+        let (held, saved) = link_result(&state, &info, &token, &id).await?;
+        visitor_levels(&req.levels, &saved)?;
         let lines = super::graph_results::blocking(held, move |h| super::graph_results::opened_body(h, &req)).await?;
         Ok::<_, ApiError>(super::graph_results::lines_response(lines))
     };
@@ -267,10 +278,28 @@ async fn public_result_search(
 ) -> Response {
     let answer = async {
         let JsonBody(req) = body?;
-        visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
+        let (held, saved) = link_result(&state, &info, &token, &id).await?;
+        visitor_levels(&req.levels, &saved)?;
         let found = super::graph_results::blocking(held, move |h| crate::graph_hold::groups::search(h, &req)).await?;
         Ok::<_, ApiError>(Json(found))
+    };
+    public(answer.await)
+}
+
+/// A page of the held result's tables for a visitor (D18): the tables of the groups as the panel
+/// shows them.
+async fn public_result_rows(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+    body: Result<JsonBody<crate::graph_hold::rows::RowsRequest>, ApiError>,
+) -> Response {
+    let answer = async {
+        let JsonBody(req) = body?;
+        let (held, saved) = link_result(&state, &info, &token, &id).await?;
+        visitor_levels(&req.levels, &saved)?;
+        let rows = super::graph_results::blocking(held, move |h| crate::graph_hold::rows::rows(h, &req)).await?;
+        Ok::<_, ApiError>(Json(rows))
     };
     public(answer.await)
 }

@@ -4,12 +4,13 @@ import type { Edge, TimeRange } from "../../../api/generated/shapes";
 import type { ExplorationHost, ShownExploration } from "../../host";
 import type { GraphModel } from "../model";
 import type { Explorer, ExplorerStep } from "../useExplorer";
-import type { PanelViewState } from "../viewState";
+import type { PanelViewState, SavedHeld } from "../viewState";
 import { runStoredStep } from "./api";
 import {
   captureExploration,
   type Exploration,
   type ExplorationCamera,
+  heldOfExploration,
   type NodeRef,
   readExploration,
   resolveNodes,
@@ -96,6 +97,15 @@ export function useExploration(input: {
    * drawn, put back once the nodes are there. No steps run.
    */
   shown?: ShownExploration | undefined;
+  /** The source of the panel's results, for a view without the explorer (a held result). */
+  datasourceId?: string | undefined;
+  /**
+   * Puts a held result's stored state back (board Graph087, frame 16): its levels and groups,
+   * and its pulled-out nodes found by their key values. No steps run on a held result.
+   */
+  restoreHeld?:
+    | ((saved: SavedHeld, keys: { label: string; key: string; value: unknown }[]) => void)
+    | undefined;
 }): ExplorationState {
   const { host, explorer, timeRange, model } = input;
   const storedText = host?.stored === undefined ? "" : JSON.stringify(host.stored);
@@ -124,7 +134,7 @@ export function useExploration(input: {
       capture: (keys) => {
         const { input: now, model: shown } = latest.current;
         return captureExploration({
-          datasourceId: now.explorer?.datasourceId ?? "",
+          datasourceId: now.explorer?.datasourceId ?? now.datasourceId ?? "",
           keys,
           steps: (now.explorer?.steps ?? []).map((step) => ({
             nodeId: step.nodeId,
@@ -242,6 +252,16 @@ export function useExploration(input: {
   // analysis and results. What was just saved on this screen is drawn already.
   const results = explorer?.results;
   const start = useEffectEvent(() => {
+    const restoreHeld = input.restoreHeld;
+    if (stored !== null && analysisId !== null && explorer === null && restoreHeld !== undefined) {
+      // A held result: no steps, its state goes back once per opened analysis.
+      if (replayed.current?.id === analysisId || host?.fresh === true) return;
+      replayed.current = { id: analysisId, results: stored };
+      const held = heldOfExploration(stored);
+      if (held !== null) restoreHeld(held.saved, held.keys);
+      if (stored.view.camera !== undefined) input.setCamera(stored.view.camera);
+      return;
+    }
     if (stored === null || analysisId === null || explorer === null || results === undefined) {
       return;
     }
@@ -276,8 +296,9 @@ export function useExploration(input: {
     );
   });
   const unavailable = explorer?.unavailable;
+  const restoresHeld = input.restoreHeld !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `start` reads the rest when it runs
-  useEffect(() => start(), [stored, analysisId, unavailable, results]);
+  useEffect(() => start(), [stored, analysisId, unavailable, results, restoresHeld]);
   // Steps of other results must not be added to these.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `results` stands for the results
   useEffect(() => () => running.current?.abort(), [results]);

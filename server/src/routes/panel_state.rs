@@ -20,6 +20,7 @@ use crate::dashboards::graph_filters::{GraphFilters, Limits};
 use crate::dashboards::graph_timebar::{TimeBar, TimeLimits};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
+use crate::graph_hold::saved::HeldView;
 
 /// Ids kept per list (pinned, selected, positions, hidden, hidden edges, released).
 pub const MAX_IDS: usize = 200;
@@ -78,6 +79,10 @@ pub struct ViewState {
     /// The viewer's own time bar settings (0.8.4); absent, the panel's apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_bar: Option<TimeBar>,
+    /// What the viewer opened in a held result (0.8.7, Graph087 frame 15): levels, open and
+    /// divided groups, pulled-out nodes; absent, the panel's saved levels and groups apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<HeldView>,
 }
 
 impl ViewState {
@@ -90,6 +95,7 @@ impl ViewState {
             && self.released.is_empty()
             && self.filters.is_none()
             && self.time_bar.is_none()
+            && self.held.is_none()
     }
 
     /// Every list within its bounds, the filters within `limits`; the error names the list.
@@ -105,6 +111,9 @@ impl ViewState {
         }
         if let Some(time_bar) = &self.time_bar {
             time_bar.check("timeBar").map_err(|e| ApiError::validation(e).with_field("timeBar"))?;
+        }
+        if let Some(held) = &self.held {
+            held.check("held").map_err(|e| ApiError::validation(e).with_field("held"))?;
         }
         Ok(())
     }

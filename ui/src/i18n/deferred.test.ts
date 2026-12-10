@@ -243,9 +243,11 @@ describe("keys of a deferred area", () => {
       "panels/graph/exploration/pieces.ts",
       "panels/graph/exploration/errors.ts",
       "features/sharing/ExplorationShareDialog.tsx",
-      // Large results (board Graph087): the reading card and the held result's groups.
+      // Large results (board Graph087): the reading card, the held result's groups and its
+      // tables, which only the held panel loads.
       "panels/graph/held/ReadingCard.tsx",
       "panels/graph/held/HeldGraphPanel.tsx",
+      "panels/graph/held/HeldTable.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",

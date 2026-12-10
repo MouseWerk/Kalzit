@@ -34,6 +34,11 @@ const ALLOWED = new Set([
   "panels/path/index.tsx",
   // The reading card's piece, which the panel card loads behind the canvas texts' gate (Graph087).
   "panels/graph/held/pieces.ts",
+  // The stored form of what someone opened in a held result, which the graph options parse
+  // ("Große Ergebnisse", Graph087).
+  "panels/graph/held/saved.ts",
+  // That state in a dashboard link, which the dashboard and its share dialog add (Graph087).
+  "panels/graph/held/linkState.ts",
 ]);
 const GRAPH_AREA = /^panels\/(graph|network|hierarchy|path)\//;
 const GRAPH_PACKAGES = /^(sigma|graphology|elkjs)(\/|-|$)/;

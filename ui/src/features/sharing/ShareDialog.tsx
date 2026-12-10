@@ -26,6 +26,7 @@ import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { withBase } from "../../lib/basePath";
 import { showErrorToast, showToast } from "../../lib/toasts";
 import { useOrgPermissions } from "../../org/useOrg";
+import { addHeldParams } from "../../panels/graph/held/linkState";
 import { operatorSign } from "../dashboards/AdhocFilters";
 import type { AdhocFilter } from "../dashboards/adhoc";
 import { VARIABLE_PARAM } from "../dashboards/links";
@@ -481,6 +482,8 @@ function OrgLinkTab({
   if (onlyPanel && panelId !== "") {
     url.searchParams.set("viewPanel", panelId);
   }
+  // What is open in held graph results goes along, as it is on screen (board Graph087, frame 16).
+  addHeldParams(url, dashboard.id, onlyPanel && panelId !== "" ? panelId : undefined);
   const label = rangeLabel(t, dateLocale, textRange, timeZone);
   const summary =
     links === 0 && snapshots === 0
