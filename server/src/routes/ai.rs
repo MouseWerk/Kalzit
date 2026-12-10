@@ -423,7 +423,7 @@ async fn create(state: &AppState, actor: Actor<'_>, body: CreateBody) -> ApiResu
     let tested = if body.verify != Some(false) {
         let key = body.api_key.as_ref().map(|key| std::sync::Arc::new(key.clone()));
         let field = token_field.and_then(TokenLimitField::parse).unwrap_or_default();
-        let provider = service::build_from(state, kind, url.clone(), model.clone(), key, field).await?;
+        let provider = service::build_from(state, None, kind, url.clone(), model.clone(), key, field).await?;
         let answer = probe(state, &actor, provider.as_ref()).await?;
         if !answer.ok {
             let now = state.clock.now_ms();
@@ -543,7 +543,7 @@ async fn update(state: &AppState, actor: Actor<'_>, id: &str, body: PatchBody) -
         let key = key_for(state, id, body.api_key.as_ref()).await?;
         let field = token_limit_field.as_deref().and_then(TokenLimitField::parse).unwrap_or_default();
         let url = url::Url::parse(&base_url).map_err(|e| bad_url(format!("baseUrl is not a URL: {e}")))?;
-        let provider = service::build_from(state, kind, url, model.clone(), key, field).await?;
+        let provider = service::build_from(state, Some(id), kind, url, model.clone(), key, field).await?;
         let answer = probe(state, &actor, provider.as_ref()).await?;
         if !answer.ok {
             let now = state.clock.now_ms();
@@ -831,7 +831,8 @@ async fn test_draft(state: &AppState, actor: Actor<'_>, body: DraftBody) -> ApiR
     if key.is_none() && kind.key_required() {
         return Err(key_required(kind));
     }
-    let provider = service::build_from(state, kind, url, model.clone(), key, token_field).await?;
+    let provider =
+        service::build_from(state, body.provider_id.as_deref(), kind, url, model.clone(), key, token_field).await?;
     let answer = probe(state, &actor, provider.as_ref()).await?;
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;

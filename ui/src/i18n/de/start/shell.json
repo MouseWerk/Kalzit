@@ -255,5 +255,9 @@
   "shell.start.changeAny.provisioning.unlocked": "{actor} hat die Sperre einer provisionierten Ressource gelöst",
   "shell.nav.reports": "Berichte",
   "shell.apps.title": "Apps",
-  "shell.start.changeOf.datasource.ai_access_changed": "{actor} hat den KI-Zugriff der Datenquelle „{target}“ geändert"
+  "shell.start.changeOf.datasource.ai_access_changed": "{actor} hat den KI-Zugriff der Datenquelle „{target}“ geändert",
+  "shell.start.changeOf.alert_contact_point.tls_pin_set": "{actor} hat für „{target}“ einem Zertifikat vertraut",
+  "shell.start.changeOf.alert_contact_point.tls_pin_removed": "{actor} hat das vertraute Zertifikat von „{target}“ entfernt",
+  "shell.start.changeAny.alert_contact_point.tls_pin_set": "{actor} hat für einen Kontaktpunkt einem Zertifikat vertraut",
+  "shell.start.changeAny.alert_contact_point.tls_pin_removed": "{actor} hat das vertraute Zertifikat eines Kontaktpunkts entfernt"
 }

@@ -6,10 +6,12 @@ import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Button, buttonClass } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
+import { Input } from "../../components/Field";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
+import { Tag } from "../../components/Tag";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { showToast } from "../../lib/toasts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -371,9 +373,8 @@ function RuleEditor({
             aria-label={t("alerting.editor.general")}
           >
             <Field id={`${ids}-name`} label={t("alerting.editor.name")} error={fieldError("name")}>
-              <input
+              <Input
                 id={`${ids}-name`}
-                className="input"
                 value={draft.name}
                 maxLength={200}
                 readOnly={readOnly}
@@ -382,9 +383,8 @@ function RuleEditor({
               />
             </Field>
             <Field id={`${ids}-description`} label={t("alerting.editor.description")}>
-              <input
+              <Input
                 id={`${ids}-description`}
-                className="input"
                 value={draft.description}
                 readOnly={readOnly}
                 onChange={(event) => update({ description: event.target.value })}
@@ -496,9 +496,9 @@ function RuleEditor({
               <p className="alert-muted">
                 {t("alerting.editor.variables")}{" "}
                 {Object.entries(draft.variables).map(([name, value]) => (
-                  <span key={name} className="alert-chip alert-chip--mono">
+                  <Tag key={name} mono>
                     ${name} = {Array.isArray(value) ? value.join(", ") : String(value)}
-                  </span>
+                  </Tag>
                 ))}
               </p>
             )}
@@ -528,22 +528,21 @@ function RuleEditor({
                 <span className="alert-muted">
                   {t("alerting.editor.steps", { count: draft.steps.length })}
                 </span>
-                {draft.steps.map((step, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: steps are in order and only removed
-                  <span key={index} className="alert-chip alert-chip--mono">
-                    {stepName(step)}
-                    {readOnly ? null : (
-                      <button
-                        type="button"
-                        className="alert-chip__remove target-pad"
-                        aria-label={t("alerting.editor.removeStep", { name: stepName(step) })}
-                        onClick={() => update({ steps: draft.steps.filter((_, i) => i !== index) })}
-                      >
-                        <Icon name="close" />
-                      </button>
-                    )}
-                  </span>
-                ))}
+                {draft.steps.map((step, index) => {
+                  const remove = readOnly
+                    ? {}
+                    : {
+                        removeLabel: t("alerting.editor.removeStep", { name: stepName(step) }),
+                        onRemove: () =>
+                          update({ steps: draft.steps.filter((_, i) => i !== index) }),
+                      };
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: steps are in order and only removed
+                    <Tag key={index} mono {...remove}>
+                      {stepName(step)}
+                    </Tag>
+                  );
+                })}
               </div>
             )}
             {source === undefined ? null : (
@@ -604,9 +603,9 @@ function RuleEditor({
                       label={t("alerting.editor.path")}
                       error={fieldError("documentsPath")}
                     >
-                      <input
+                      <Input
                         id={`${ids}-documentsPath`}
-                        className="input input--mono"
+                        mono
                         value={draft.documentsPath}
                         placeholder="$.queue.depth"
                         spellCheck={false}
@@ -660,9 +659,9 @@ function RuleEditor({
                     label={t("alerting.editor.graphLabel")}
                     error={fieldError("graphLabel")}
                   >
-                    <input
+                    <Input
                       id={`${ids}-graphLabel`}
-                      className="input input--mono"
+                      mono
                       value={draft.graphLabel}
                       placeholder={t("alerting.editor.graphLabelAll")}
                       readOnly={readOnly}
@@ -804,8 +803,8 @@ function RuleEditor({
               {draft.labels.map((row, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place
                 <div key={index} className="alert-label-row">
-                  <input
-                    className="input input--mono"
+                  <Input
+                    mono
                     value={row.key}
                     placeholder={t("alerting.editor.labelKey")}
                     aria-label={t("alerting.editor.labelKeyNamed", { index: index + 1 })}
@@ -818,8 +817,8 @@ function RuleEditor({
                       })
                     }
                   />
-                  <input
-                    className="input input--mono"
+                  <Input
+                    mono
                     value={row.value}
                     placeholder={t("alerting.editor.labelValue")}
                     aria-label={t("alerting.editor.labelValueNamed", { index: index + 1 })}
@@ -976,9 +975,8 @@ function RuleEditor({
                 label={t("alerting.editor.runbook")}
                 error={fieldError("runbookUrl")}
               >
-                <input
+                <Input
                   id={`${ids}-runbookUrl`}
-                  className="input"
                   type="url"
                   value={draft.runbookUrl}
                   placeholder="https://"
@@ -1136,9 +1134,8 @@ function NumberField({
 }) {
   return (
     <Field id={id} label={label} error={error}>
-      <input
+      <Input
         id={id}
-        className="input"
         inputMode="decimal"
         value={value}
         readOnly={readOnly}

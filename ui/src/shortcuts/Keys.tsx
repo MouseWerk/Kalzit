@@ -1,9 +1,9 @@
 import { Fragment } from "react";
 import { Icon, type SmallIconName } from "../components/Icon";
+import { Kbd } from "../components/Kbd";
 import { useI18n } from "../i18n/i18n";
 import { type Binding, isArrow, isModifier, keyName, orderKeys, type Platform } from "./keyNames";
 import { bindingsOf, currentPlatform, type ShortcutId, shortcutSpoken } from "./registry";
-import "../components/kbd.css";
 
 const ARROW_ICON: Record<string, SmallIconName> = {
   ArrowLeft: "arrowLeft",
@@ -101,12 +101,12 @@ function Cap({ name, platform }: { name: string; platform: Platform }) {
   const { language } = useI18n();
   if (isArrow(name)) {
     return (
-      <kbd className="kbd">
+      <Kbd>
         <Icon name={ARROW_ICON[name] ?? "arrowRight"} size="small" />
-      </kbd>
+      </Kbd>
     );
   }
-  return <kbd className="kbd">{keyName(name, language, platform).text}</kbd>;
+  return <Kbd>{keyName(name, language, platform).text}</Kbd>;
 }
 
 /** The character around a slot: one that never stands in a translated text. */

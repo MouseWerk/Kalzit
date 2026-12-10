@@ -710,5 +710,15 @@
   "admin.settings.graph.hold_max_per_person.label": "Gehaltene Ergebnisse pro Person",
   "admin.settings.graph.hold_max_per_person.description": "So viele große Ergebnisse hält der Server pro Person. Ein weiteres ersetzt das älteste.",
   "admin.settings.graph.hold_idle_minutes.label": "Freigabe nach Minuten ohne Zugriff",
-  "admin.settings.graph.hold_idle_minutes.description": "Ohne Zugriff gibt der Server ein Ergebnis nach dieser Zeit frei. Es liegt nur im Arbeitsspeicher, nie auf der Festplatte."
+  "admin.settings.graph.hold_idle_minutes.description": "Ohne Zugriff gibt der Server ein Ergebnis nach dieser Zeit frei. Es liegt nur im Arbeitsspeicher, nie auf der Festplatte.",
+  "admin.auditAction.network.profile.created": "Netzwerkprofil angelegt",
+  "admin.auditAction.network.profile.updated": "Netzwerkprofil geändert",
+  "admin.auditAction.network.profile.deleted": "Netzwerkprofil gelöscht",
+  "admin.auditAction.network.profile.released": "Freigabe eines Netzwerkprofils für Organisationen geändert",
+  "admin.auditAction.network.profile.resolve_by_proxy": "Netzwerkprofil lässt Namen vom Proxy auflösen",
+  "admin.auditAction.network.route.changed": "Netzwerkprofil eines Dienstes geändert",
+  "admin.auditAction.alert_contact_point.tls_pin_set": "Vertrautes Zertifikat eines Kontaktpunkts gesetzt",
+  "admin.auditAction.alert_contact_point.tls_pin_removed": "Vertrautes Zertifikat eines Kontaktpunkts entfernt",
+  "admin.auditAction.datasource.tls_pin_set": "Vertrautes Zertifikat einer Datenquelle gesetzt",
+  "admin.auditAction.datasource.tls_pin_removed": "Vertrautes Zertifikat einer Datenquelle entfernt"
 }

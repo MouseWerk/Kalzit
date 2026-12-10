@@ -1,0 +1,27 @@
+/*
+ * Popovers (Popover.tsx): a small raised box next to the button that opened it, fixed to the
+ * window and placed by the component. The one place their look is defined (kit.test.ts, "keeps
+ * the kit in its own files").
+ */
+@layer kit.parts {
+  .popover {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: var(--z-toast);
+    display: grid;
+    width: min(var(--size-popover), calc(100vw - var(--space-4)));
+    max-height: calc(100dvh - var(--space-4));
+    overflow-y: auto;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .popover__title {
+    font-size: var(--font-size-md);
+  }
+}

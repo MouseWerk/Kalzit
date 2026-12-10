@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { Button } from "../components/Button";
 import { NativeSelect } from "../components/Field";
+import { focusables } from "../components/focus";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { type Language, useI18n } from "../i18n/i18n";
@@ -34,9 +35,6 @@ import "../components/iconButton.css";
 import "./shellUx.css";
 
 type Translate = ReturnType<typeof useI18n>["t"];
-
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** The words a row is found by: its text, its area and the names of its keys. */
 function haystack(
@@ -331,7 +329,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
     if (dialog === null || event.key !== "Tab") {
       return;
     }
-    const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    const items = focusables(dialog).filter(
       (element) => element.offsetParent !== null || element === document.activeElement,
     );
     const first = items[0];

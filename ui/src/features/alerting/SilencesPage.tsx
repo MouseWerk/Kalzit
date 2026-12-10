@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
+import { Field, Input } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
@@ -461,8 +462,8 @@ function SilenceDialog({
           {matchers.map((matcher, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place
             <div key={index} className="alert-matcher-row">
-              <input
-                className="input input--mono"
+              <Input
+                mono
                 value={matcher.label}
                 placeholder={t("alerting.silences.label")}
                 aria-label={t("alerting.silences.labelNamed", { index: index + 1 })}
@@ -488,8 +489,8 @@ function SilenceDialog({
                 <option value="!=">≠</option>
                 <option value="=~">=~</option>
               </Select>
-              <input
-                className="input input--mono"
+              <Input
+                mono
                 value={matcher.value}
                 placeholder={t("alerting.silences.value")}
                 aria-label={t("alerting.silences.valueNamed", { index: index + 1 })}
@@ -534,9 +535,8 @@ function SilenceDialog({
             onChange={setDuration}
           />
           {duration === "until" ? (
-            <input
+            <Input
               type="datetime-local"
-              className="input"
               value={until}
               aria-label={t("alerting.silences.untilLabel")}
               onChange={(event) => setUntil(event.target.value)}
@@ -548,19 +548,13 @@ function SilenceDialog({
               : t("alerting.reason.alerts.silence_window_invalid")}
           </p>
         </div>
-        <div className="field">
-          <label className="field__label" htmlFor={`${ids}-comment`}>
-            {t("alerting.silences.comment")}
-          </label>
-          <input
-            id={`${ids}-comment`}
-            className="input"
+        <Field id={`${ids}-comment`} label={t("alerting.silences.comment")} required>
+          <Input
             value={comment}
             maxLength={MAX_COMMENT}
-            aria-required="true"
             onChange={(event) => setComment(event.target.value)}
           />
-        </div>
+        </Field>
         <div className="alert-note" aria-live="polite">
           {valid.length === 0 ? (
             t("alerting.silences.affectedNone")

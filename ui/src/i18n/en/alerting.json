@@ -272,6 +272,7 @@
   "alerting.contact.tlsSkipHint": "For a self-signed certificate. Better: one the server trusts.",
   "alerting.contact.tlsSkipHintChat": "To change it, enter the webhook URL again.",
   "alerting.contact.tlsSkipWarning": "Encrypted, but Kalzit does not check who answers: whoever takes over the address reads the messages.",
+  "alerting.contact.trustSaved": "“{name}” now trusts this certificate. Test it again.",
   "alerting.contact.tlsSkipBadge": "Certificate not verified",
   "alerting.contact.tlsSkipBadgeTitle": "Encrypted, but the receiver is not verified.",
   "alerting.contact.secret": "Signing secret",
@@ -729,7 +730,7 @@
   "alerting.reason.alerts.chat_url_resend": "Enter the webhook URL again to change it.",
   "alerting.reason.alerts.tls_skip_unsupported": "Mail goes through the server’s mail settings.",
   "alerting.reason.alerts.tls_skip_needs_https": "Only for https:// addresses; nothing is encrypted over http://.",
-  "alerting.reason.alerts.tls_skip_https_proxy": "Not through an https:// proxy. Keep the check or add the receiver to the proxy exceptions.",
+  "alerting.reason.alerts.tls_pin_invalid": "A fingerprint has 64 hex digits.",
   "alerting.reason.alerts.routing_invalid": "Choose “Through policies” or “Directly to contact points”; only direct rules name contact points.",
   "alerting.reason.alerts.policy_name_invalid": "Give the policy a name; “Standard” keeps its name.",
   "alerting.reason.alerts.policy_matchers_invalid": "At most {max} conditions, each with a label name and a value; “Standard” has none.",
@@ -803,5 +804,12 @@
   "alerting.reason.jira.rejected": "Jira refused the request.",
   "alerting.reason.jira.http_error": "Jira answered with HTTP {status}.",
   "alerting.reason.jira.not_jira": "The address does not answer like Jira.",
-  "alerting.reason.jira.url_invalid": "Enter the Jira site’s address."
+  "alerting.reason.jira.url_invalid": "Enter the Jira site’s address.",
+  "alerting.contact.network": "Connect via",
+  "alerting.contact.networkLikeAlerting": "Same as Alerting ({name})",
+  "alerting.contact.networkDirect": "Direct",
+  "alerting.contact.networkStandard": "Standard",
+  "alerting.contact.networkServerDefault": "Server default",
+  "alerting.contact.networkHint": "The network profile for this contact point. Default: same as Alerting on the server.",
+  "alerting.reason.alerts.network_profile_unsupported": "Mail always goes directly through the mail server; it takes no network profile."
 }

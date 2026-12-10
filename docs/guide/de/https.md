@@ -112,7 +112,7 @@ dem Standard ersetzt `proxy_set_header X-Forwarded-For $remote_addr;` den Wert d
 
 ## Einrichten
 
-Öffne als Server-Admin **Einstellungen** > **Netzwerk, HTTPS und Proxy**. Unter den Adressen stehen
+Öffne als Server-Admin **Einstellungen** > **Netzwerk und HTTPS**. Unter den Adressen stehen
 zwei Karten: das verwendete Zertifikat und **Automatische Zertifikate (ACME)**. Die Felder hängen
 voneinander ab, daher gelten sie erst mit **Speichern**, nie einzeln:
 

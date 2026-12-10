@@ -30,7 +30,7 @@ import "./settings.css";
 import "./acme.css";
 
 /**
- * Automatic certificates over ACME, below the network rows of "Network, HTTPS and proxy": the
+ * Automatic certificates over ACME, below the network rows of "Network and HTTPS": the
  * certificate in use with its renewal, then the settings. They depend on each other (a directory
  * and its CA, names and a challenge the listeners can answer), so they apply with one explicit
  * Save after the server's check, which names the field of the first problem; "Test connection"

@@ -67,7 +67,7 @@ pub async fn send(
     secrets: &[impl AsRef<str>],
     delivery_id: &str,
     event: &str,
-    skip_verify: bool,
+    way: Way<'_>,
 ) -> (bool, String) {
     let t = state.clock.now_ms().div_euclid(1000);
     let mut headers = HeaderMap::new();
@@ -83,7 +83,7 @@ pub async fn send(
         };
         headers.insert(HeaderName::from_static(name), value);
     }
-    let posted = post(state, url, headers, body, delivery_id, skip_verify).await;
+    let posted = post(state, url, headers, body, delivery_id, way).await;
     (posted.ok, posted.result)
 }
 
@@ -97,17 +97,53 @@ pub struct Posted {
     pub retry_after_secs: Option<u64>,
 }
 
+/// How a contact point's messages leave: its organization and network profile (none: the route
+/// of alerting), and whether any certificate of the receiver is accepted ("Don't verify
+/// certificate").
+#[derive(Clone, Copy, Debug)]
+pub struct Way<'a> {
+    pub org_id: &'a str,
+    /// The contact point, for the log line of each request; `None` for a probe of an unsaved form.
+    pub item: Option<&'a str>,
+    pub profile: Option<&'a str>,
+    pub skip_verify: bool,
+    /// The one certificate of the receiver that is trusted (`network::trust`).
+    pub pin: Option<[u8; 32]>,
+}
+
+impl<'a> Way<'a> {
+    /// The way of a contact point's stored settings.
+    pub fn of(org_id: &'a str, contact_point_id: &'a str, settings: &'a super::contact_points::Settings) -> Self {
+        Self {
+            org_id,
+            item: Some(contact_point_id),
+            profile: settings.network_profile.as_deref(),
+            skip_verify: settings.tls_skip_verify,
+            pin: crate::network::trust::parse(settings.tls_pin_sha256.as_deref()).ok().flatten(),
+        }
+    }
+
+    /// The proxy of this way; an error when its profile cannot be used (never a direct request
+    /// instead).
+    pub async fn proxy(
+        &self,
+        state: &AppState,
+    ) -> crate::error::ApiResult<Option<std::sync::Arc<crate::outbound::OutboundProxy>>> {
+        crate::network::proxy_for_item(state, self.org_id, self.profile, Some("alerting")).await
+    }
+}
+
 /// `POST`s a JSON `body` to `url` once, as webhooks, Slack and Teams send: Kalzit itself is
-/// refused, the target rules of data sources and the outbound proxy apply, redirects are not
-/// followed and the answer's body is not read. The cause of a failure goes to the server log only.
-/// With `skip_verify` (the contact point's "Don't verify certificate") any certificate is accepted.
+/// refused, the target rules of data sources and the contact point's network profile apply,
+/// redirects are not followed and the answer's body is not read. The cause of a failure goes to
+/// the server log only.
 pub async fn post(
     state: &AppState,
     url: &str,
     mut headers: HeaderMap,
     body: Vec<u8>,
     delivery_id: &str,
-    skip_verify: bool,
+    way: Way<'_>,
 ) -> Posted {
     let failed = |result: &str| Posted { ok: false, result: result.to_string(), retry_after_secs: None };
     let Ok(url) = url::Url::parse(url) else { return failed("failed") };
@@ -121,19 +157,21 @@ pub async fn post(
             return failed("failed");
         }
     };
-    // Fails closed: when the proxy setting cannot be read, nothing goes out directly instead.
-    let proxy = match crate::outbound::current(state).await {
+    // Fails closed: when the network profile cannot be used, nothing goes out directly instead.
+    let proxy = match way.proxy(state).await {
         Ok(proxy) => proxy,
         Err(e) => {
-            tracing::warn!("alert delivery: the outbound proxy setting cannot be read: {}", e.message);
+            tracing::warn!("alert delivery: {}", e.message);
             return failed("failed");
         }
     };
-    let client = crate::http::client_proxied(
-        HttpOptions { timeout: TIMEOUT, extra_root_pem: None, skip_tls_verify: skip_verify, policy },
+    let client = crate::http::client_pinned(
+        HttpOptions { timeout: TIMEOUT, extra_root_pem: None, skip_tls_verify: way.skip_verify, policy },
         local_guard(state, &url),
         proxy,
-    );
+        way.pin,
+    )
+    .map(|c| c.labelled("alerting", way.item));
     let client = match client {
         Ok(client) => client,
         Err(e) => {

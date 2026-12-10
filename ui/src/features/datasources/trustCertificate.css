@@ -1,0 +1,72 @@
+@layer features {
+  /*
+   * "Diesem Zertifikat vertrauen" (board Network086, D12): the certificate's facts in the dialog,
+   * and the calm row of a trusted certificate in the forms of sources and contact points. Neutral
+   * text only; the fingerprint breaks anywhere in the monospace font.
+   */
+  .trust-cert {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .trust-cert p {
+    margin: 0;
+  }
+
+  .trust-cert__facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+  }
+
+  .trust-cert__facts dt {
+    color: var(--text-muted);
+  }
+
+  .trust-cert__facts dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .trust-cert__mono {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-variant-ligatures: none;
+    overflow-wrap: anywhere;
+  }
+
+  .trust-cert-row {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .trust-cert-row__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .trust-cert-row__note {
+    color: var(--text-muted);
+  }
+
+  .trust-cert-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  @media (width < 30rem) {
+    .trust-cert__facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
