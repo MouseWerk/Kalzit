@@ -150,7 +150,7 @@ test.describe("Large graph results on shared pages", () => {
     await hits.getByRole("button", { name: t("graphCanvas.held.search.show") }).click();
     await expect
       .poll(() => asked.find((a) => a.path.endsWith("/open"))?.body, { timeout: STEP_MS })
-      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1 });
+      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 100_000 });
     expect(paths.filter((p) => p.startsWith("/api/orgs/"))).toEqual([]);
   });
 
