@@ -330,8 +330,9 @@ fn row_values(
             out.push(Value::Null);
             continue;
         }
-        let storage = raw.type_info().name().to_string();
-        let natural = match storage.as_str() {
+        // The storage class of this one value, read without copying its name (once per cell).
+        let storage = raw.type_info();
+        let natural = match storage.name() {
             "INTEGER" => row.try_get_unchecked::<i64, _>(i).map(Natural::Int).ok(),
             "REAL" => row.try_get_unchecked::<f64, _>(i).map(Natural::Real).ok(),
             "TEXT" => row.try_get_unchecked::<String, _>(i).map(Natural::Text).ok(),
