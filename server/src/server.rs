@@ -359,6 +359,7 @@ pub async fn start(config: Config, setup_code: Option<String>) -> Result<Running
     crate::backups::spawn(state.clone());
     crate::sharing::spawn_cleanup(state.clone());
     crate::sharing::spawn_views_flusher(state.clone());
+    crate::graph_hold::spawn_sweeper(state.clone());
     match listen(&config, &state).await {
         Ok(mut running) => {
             // Orders and renews certificates once the listeners can answer the challenges.

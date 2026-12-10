@@ -1,0 +1,5 @@
+{
+  "alerting.nav": "Alerting",
+  "alerting.nav.firing": "{count} Regeln feuern",
+  "alerting.nav.firingOne": "1 Regel feuert"
+}

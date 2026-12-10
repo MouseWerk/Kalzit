@@ -414,3 +414,16 @@ fn access_levels_are_read_from_the_full_answer() {
     assert_eq!(writes_from(&json!({ "result": { "db": "rw" } }), "db"), Some(vec!["database".to_string()]));
     assert_eq!(writes_from(&json!({ "result": {} }), "db"), None);
 }
+
+#[test]
+fn documents_keep_the_row_limit_when_more_was_read_for_a_graph() {
+    // In a stream the reader reads up to the graph's rows (`read_limits`); documents are cut back.
+    let items: Vec<Value> = (0..5).map(|i| json!({ "nummer": i })).collect();
+    let r = req("FOR d IN kunden RETURN d", json!({}), 2);
+    let QueryResult::Documents { documents } = to_result(items, false, &r, &json!({}), "FOR d IN kunden RETURN d")
+    else {
+        panic!("documents expected");
+    };
+    assert_eq!(documents.documents.len(), 2);
+    assert!(serde_json::to_string(&documents).unwrap().contains("documents.limit"));
+}

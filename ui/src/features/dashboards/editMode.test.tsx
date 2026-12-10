@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { shortcutsOf } from "../../shortcuts/registry";
 import { installFakeServer, TEST_USER } from "../../test/fakeServer";
@@ -20,15 +20,17 @@ const panel = (id: string, title: string, extra: Partial<PanelModel> = {}): Pane
   ...extra,
 });
 
-function setup() {
+function setup(
+  panels: PanelModel[] = [
+    panel("p1", "Orders"),
+    panel("p2", "Stock", { grid: { x: 12, y: 0, w: 12, h: 8 } }),
+  ],
+) {
   const server = installFakeServer({
     signedIn: true,
     user: { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role: "editor" }] },
   });
-  addDashboard(server.areas.dashboards, "d-main", {
-    ...emptyModel("Main"),
-    panels: [panel("p1", "Orders"), panel("p2", "Stock", { grid: { x: 12, y: 0, w: 12, h: 8 } })],
-  });
+  addDashboard(server.areas.dashboards, "d-main", { ...emptyModel("Main"), panels });
   return server;
 }
 
@@ -146,6 +148,127 @@ describe("edit mode after its board", () => {
     await screen.findByRole("article", { name: "Orders" });
     expect(screen.queryByRole("button", { name: "Add panel or row" })).toBeNull();
     expect(document.querySelector(".dashboard__tag")).toBeNull();
+  });
+});
+
+describe("making room while a panel is dragged", () => {
+  /** A card's row in the grid, as drawn. */
+  const rowOf = (name: string) =>
+    screen.getByRole("article", { name }).style.getPropertyValue("--row");
+
+  /** Presses on the header of Orders and moves right onto Stock's place, not letting go. */
+  async function dragOrdersOntoStock(card: HTMLElement) {
+    const header = card.querySelector(".panel-card__header") as HTMLElement;
+    fireEvent.pointerDown(header, { button: 0, buttons: 1, pointerId: 1, clientX: 10 });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 600 });
+    // Stock gives way below Orders while the button is still down.
+    await waitFor(() => expect(rowOf("Stock")).toBe("9"));
+  }
+
+  it("changes nothing when a drop lands the panel on its own cell, in a section with a gap", async () => {
+    // Stock stands six rows down, a gap above it as a loaded dashboard may have.
+    setup([
+      panel("p1", "Orders", { grid: { x: 0, y: 0, w: 12, h: 4 } }),
+      panel("p2", "Stock", { grid: { x: 12, y: 6, w: 12, h: 4 } }),
+    ]);
+    const { card } = await openEditing();
+    expect(rowOf("Stock")).toBe("7");
+    // Orders two rows down: nothing is below it, so it would float back to its own cell; the
+    // preview compacts the section meanwhile.
+    const header = card.querySelector(".panel-card__header") as HTMLElement;
+    fireEvent.pointerDown(header, {
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 10, clientY: 74 });
+    await waitFor(() => expect(rowOf("Stock")).toBe("1"));
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 10, clientY: 74 });
+    // The drop keeps nothing: what is shown is the stored layout, and there is nothing to save.
+    await waitFor(() => expect(rowOf("Stock")).toBe("7"));
+    expect(rowOf("Orders")).toBe("1");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(rowOf("Stock")).toBe("7");
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+  });
+
+  it("moves the neighbour before the drop, puts it back on Escape, and keeps it on a drop", async () => {
+    setup();
+    const { card } = await openEditing();
+    expect(rowOf("Stock")).toBe("1");
+    await dragOrdersOntoStock(card);
+    // Nothing is in the dashboard yet: the preview only.
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+
+    // Escape puts every panel back, and the release afterwards drops nothing.
+    const press = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    await waitFor(() => expect(rowOf("Stock")).toBe("1"));
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 600 });
+    expect(rowOf("Stock")).toBe("1");
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+    // Still editing: Escape ended the drag, nothing else.
+    expect(screen.getByRole("button", { name: "Finish editing" })).toBeTruthy();
+
+    // The same drag dropped keeps what the preview showed.
+    await dragOrdersOntoStock(screen.getByRole("article", { name: "Orders" }));
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 600 });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(rowOf("Stock")).toBe("9");
+    const orders = screen.getByRole("article", { name: "Orders" });
+    expect([
+      orders.style.getPropertyValue("--col"),
+      orders.style.getPropertyValue("--row"),
+    ]).toEqual(["13", "1"]);
+  });
+});
+
+describe("arranging that changes nothing or is cut short", () => {
+  const rowOf = (name: string) =>
+    screen.getByRole("article", { name }).style.getPropertyValue("--row");
+
+  it("puts every panel back when the window loses focus during a drag", async () => {
+    setup();
+    const { card } = await openEditing();
+    const header = card.querySelector(".panel-card__header") as HTMLElement;
+    fireEvent.pointerDown(header, { button: 0, buttons: 1, pointerId: 1, clientX: 10 });
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 600 });
+    await waitFor(() => expect(rowOf("Stock")).toBe("9"));
+    // Alt+Tab: the release never reaches the page.
+    fireEvent.blur(window);
+    await waitFor(() => expect(rowOf("Stock")).toBe("1"));
+    // The drag is over: a later move and release change nothing.
+    fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 620 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 620 });
+    expect(rowOf("Stock")).toBe("1");
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+  });
+
+  it("leaves the dashboard unchanged for a key that cannot move the panel", async () => {
+    setup();
+    const { user } = await openEditing();
+    const stock = screen.getByRole("article", { name: "Stock" });
+    within(stock).getByRole("button", { name: "Arrange “Stock”" }).focus();
+    // Stock stands in the last column with nothing below it.
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(screen.getByText("Stock: column 13, row 1, 12 columns wide, 8 rows high.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty("disabled", true);
+    // A key that does move it changes the dashboard.
+    await user.keyboard("{ArrowLeft}");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save dashboard" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
   });
 });
 

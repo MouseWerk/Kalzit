@@ -2,6 +2,7 @@ export interface Budget {
   start: number;
   language: number;
   languages: string[];
+  catalogs: Record<string, number>;
   lazy: string[];
   chunk: number;
   chunks: Record<string, number>;

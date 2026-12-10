@@ -1,6 +1,5 @@
 import { createRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { appRoute } from "../../app/baseRoutes";
-import { loadArea } from "../../i18n/i18n";
 import { keepHash } from "../settings/keepHash";
 
 // The admin area's pages: the administration with its sections. The user's own account and the
@@ -53,10 +52,7 @@ const serviceAccountsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/service-accounts",
   // The token's date field and the audit texts load with the server sections' catalog.
-  component: lazyRouteComponent(
-    () => loadArea("serverAdmin").then(() => import("./org/ServiceAccountsPage")),
-    "ServiceAccountsPage",
-  ),
+  component: lazyRouteComponent(() => import("./org/ServiceAccountsPage"), "ServiceAccountsPage"),
 });
 
 const orgSettingsRoute = createRoute({
@@ -76,10 +72,7 @@ const orgSettingsRoute = createRoute({
 const auditRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/audit",
-  component: lazyRouteComponent(
-    () => loadArea("serverAdmin").then(() => import("./org/AuditPage")),
-    "AuditPage",
-  ),
+  component: lazyRouteComponent(() => import("./org/AuditPage"), "AuditPage"),
 });
 
 // Usage insights, for organization admins and server administrators (features/usage).
@@ -93,10 +86,7 @@ const usageRoute = createRoute({
 const sharesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/shares",
-  component: lazyRouteComponent(
-    () => loadArea("sharing").then(() => import("../sharing/SharesPage")),
-    "SharesPage",
-  ),
+  component: lazyRouteComponent(() => import("../sharing/SharesPage"), "SharesPage"),
 });
 
 // What the organization's provisioning sets manage (features/provisioning).
@@ -104,7 +94,7 @@ const provisioningRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/provisioning",
   component: lazyRouteComponent(
-    () => loadArea("provisioning").then(() => import("../provisioning/ProvisioningPage")),
+    () => import("../provisioning/ProvisioningPage"),
     "ProvisioningPage",
   ),
 });
@@ -222,10 +212,7 @@ const serverAuditRoute = createRoute({
   // The action or area to filter by first (`plugins.` from the plugins page).
   validateSearch: (search: Record<string, unknown>): { action?: string } =>
     typeof search.action === "string" && search.action !== "" ? { action: search.action } : {},
-  component: lazyRouteComponent(
-    () => loadArea("serverAdmin").then(() => import("./server/ServerAuditPage")),
-    "ServerAuditPage",
-  ),
+  component: lazyRouteComponent(() => import("./server/ServerAuditPage"), "ServerAuditPage"),
 });
 
 // Members and Teams to read, outside the administration (board Access084, D6): for editors and

@@ -4,8 +4,11 @@
 //
 //   start      everything index.html loads before the first render: its module script, the
 //              chunks it preloads and its stylesheets
-//   language   each language catalog (src/i18n/en.ts, de.ts); none may be part of the start,
-//              since the page fetches only the language it shows (src/i18n/i18n.ts)
+//   language   each language's start catalog (src/i18n/en.ts, de.ts: the texts the first page
+//              load uses); none may be part of the start, since the page fetches only the
+//              language it shows (src/i18n/i18n.ts)
+//   catalogs   each area's catalog per language (`i18n-<lang>-<area>`, src/i18n/deferred.ts),
+//              each with its own limit; a catalog chunk without one fails, as does one on start
 //   lazy       chunks that must not be part of the start either (the time picker's popover)
 //   chunk      every other chunk outside the start (each lazy route chunk), unless `chunks` names
 //              its own limit (elk, loaded on demand): no single page may grow past it
@@ -20,6 +23,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+
+/** An area's catalog chunk is `i18n-<lang>-<area>` (vite.config.ts). */
+const CATALOG_PREFIX = "i18n-";
 
 /** A chunk's name without its content hash: "assets/en-CV4Xs72S.js" is "en". */
 export function chunkName(file) {
@@ -72,12 +78,26 @@ export function check(budget, sizes, start) {
   }
   const languages = new Set(budget.languages);
   const lazy = new Set(budget.lazy);
+  const catalogs = new Map(Object.entries(budget.catalogs));
   const seen = new Set();
   let total = 0;
   for (const [file, size] of sizes) {
     total += size;
     if (!file.endsWith(".js")) continue;
     const name = chunkName(file);
+    if (name.startsWith(CATALOG_PREFIX)) {
+      seen.add(name);
+      const limit = catalogs.get(name);
+      if (startSet.has(file)) {
+        problems.push(`the catalog ${name} is loaded on start; it must load with its area`);
+      }
+      if (limit === undefined) {
+        problems.push(`the catalog ${name} has no limit in bundle-budget.json (catalogs)`);
+      } else if (size > limit) {
+        problems.push(`the catalog ${name} is ${kb(size)} gzip, the budget is ${kb(limit)}`);
+      }
+      continue;
+    }
     if (languages.has(name)) {
       seen.add(name);
       if (startSet.has(file)) {
@@ -102,7 +122,7 @@ export function check(budget, sizes, start) {
       problems.push(`the chunk ${name} is ${kb(size)} gzip, the budget is ${kb(limit)}`);
     }
   }
-  for (const name of [...languages, ...lazy]) {
+  for (const name of [...languages, ...lazy, ...catalogs.keys()]) {
     if (!seen.has(name)) {
       problems.push(`no chunk ${name} in the bundle; the budget names it (bundle-budget.json)`);
     }

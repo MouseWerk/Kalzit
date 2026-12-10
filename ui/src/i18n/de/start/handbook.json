@@ -1,0 +1,21 @@
+{
+  "handbook.search.label": "Im Handbuch suchen",
+  "handbook.search.results": "Suchergebnisse",
+  "handbook.search.hits.one": "{count} Treffer",
+  "handbook.search.hits.other": "{count} Treffer",
+  "handbook.search.hitsIn.en.one": "{count} Treffer auf Englisch",
+  "handbook.search.hitsIn.en.other": "{count} Treffer auf Englisch",
+  "handbook.search.hitsIn.de.one": "{count} Treffer auf Deutsch",
+  "handbook.search.hitsIn.de.other": "{count} Treffer auf Deutsch",
+  "handbook.search.none.title": "Nichts gefunden zu „{query}“",
+  "handbook.search.none.text": "Prüf die Schreibweise oder such nach einem anderen Wort. Die Suche durchsucht das Handbuch auf Deutsch und Englisch, nicht deine Dashboards.",
+  "handbook.search.none.contents": "Inhaltsverzeichnis zeigen",
+  "handbook.search.none.glossary": "Glossar öffnen",
+  "handbook.search.none.kalzit": "In Kalzit suchen",
+  "handbook.search.recent": "Zuletzt gelesen",
+  "handbook.search.frequent": "Oft gebraucht",
+  "handbook.search.loading": "Die Suche lädt…",
+  "handbook.search.keys.select": "wählen",
+  "handbook.search.keys.open": "öffnen",
+  "handbook.search.keys.close": "schließen"
+}
