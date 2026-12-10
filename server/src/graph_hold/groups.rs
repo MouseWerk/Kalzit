@@ -695,6 +695,17 @@ enum Divider {
     },
 }
 
+/// The order of groups (board Graph087, frames 5 and 7): the largest first, and the collecting
+/// groups ("N weitere", then "ohne …") after the named ones, however large they are.
+fn group_order(a: &GroupOut, b: &GroupOut) -> std::cmp::Ordering {
+    let rank = |g: &GroupOut| match g.kind {
+        GroupKind::Other => 1,
+        GroupKind::None => 2,
+        _ => 0,
+    };
+    rank(a).cmp(&rank(b)).then_with(|| b.nodes.cmp(&a.nodes)).then_with(|| a.id.cmp(&b.id))
+}
+
 fn first_label(node: &Node) -> &str {
     node.labels.first().map_or(NO_LABEL, String::as_str)
 }
@@ -1061,7 +1072,7 @@ pub fn summary_with(held: &Held, req: &SummaryRequest, partitions: &Partitions) 
             }
         })
         .collect();
-    groups.sort_by(|a, b| b.nodes.cmp(&a.nodes).then_with(|| a.id.cmp(&b.id)));
+    groups.sort_by(group_order);
     let mut bundles: Vec<Bundle> = bundles.into_values().collect();
     bundles.sort_by(|a, b| b.edges.cmp(&a.edges).then_with(|| (&a.from, &a.to).cmp(&(&b.from, &b.to))));
     totals.groups = groups.len();
@@ -1107,7 +1118,7 @@ pub fn reading_summary(labels: &BTreeMap<String, usize>) -> GraphSummary {
             }
         })
         .collect();
-    groups.sort_by(|a, b| b.nodes.cmp(&a.nodes).then_with(|| a.id.cmp(&b.id)));
+    groups.sort_by(group_order);
     let nodes = groups.iter().map(|g| g.nodes).sum();
     let totals = Totals { nodes, groups: groups.len(), ..Totals::default() };
     GraphSummary {

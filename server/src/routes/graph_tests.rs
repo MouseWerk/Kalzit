@@ -920,12 +920,18 @@ async fn held_results_group_by_communities_filter_and_export_on_the_server() {
     assert_eq!(again.json()["groups"], summary["groups"], "kept with the result, the same groups again");
     let s = t.post(&path("/summary"), json!({ "levels": [{ "by": "component" }] }), &editor).await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.text());
-    // Groups come by size: the many small components share one "other" group, which may lead.
+    // The fixture's edges i -> 7i+1 (i < 3,000) over 6,000 nodes make 3,000 components. The 12
+    // largest are groups by size, "k=1" first; the other 2,988 share one collecting group of
+    // 5,875 nodes, which comes last although it is the largest (board Graph087, frames 5 and 7).
     let components = s.json();
-    let kinds: Vec<&str> =
-        components["groups"].as_array().unwrap().iter().map(|g| g["kind"].as_str().unwrap()).collect();
-    assert!(kinds.contains(&"component"), "{kinds:?}");
-    assert!(kinds.iter().all(|k| *k == "component" || *k == "other"), "{kinds:?}");
+    let groups = components["groups"].as_array().unwrap();
+    let sizes: Vec<u64> = groups.iter().map(|g| g["nodes"].as_u64().unwrap()).collect();
+    assert_eq!(sizes, [11, 11, 11, 11, 11, 11, 10, 10, 10, 10, 10, 9, 5_875]);
+    let kinds: Vec<&str> = groups.iter().map(|g| g["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds[..12], ["component"; 12]);
+    assert_eq!(groups[0]["id"], "g:k=1");
+    let other = &groups[12];
+    assert_eq!((&other["kind"], &other["values"]), (&json!("other"), &json!(2_988)));
     let bad = t.post(&path("/summary"), json!({ "levels": [{ "by": "community", "label": "Kunde" }] }), &editor).await;
     assert!(bad.status.is_client_error(), "{}", bad.text());
     assert_eq!(bad.reason().0, "graph.level_invalid");
