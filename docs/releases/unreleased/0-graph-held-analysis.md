@@ -11,5 +11,5 @@
 - In Explore, run a Neo4j or Memgraph query with more than 5,000 nodes, open "Gruppen" and choose "Community nach Louvain" for level 1: the groups "Community 1", "Community 2", ... appear, and the line above the canvas says whether the database or Kalzit worked them out.
 - Open "Filter", add a filter on a property and switch between Abblenden and Ausblenden: the counts in the groups and "N von M Knoten passen" change; open a group and see the non-matching nodes faded.
 - Open "Zeit" on a result with a date property, click a bar and Shift-click another: the groups count only that span.
-- Open "Exportieren", save "Graph als GraphML" as "Ganzes Ergebnis" and "Knoten als CSV" as "Nur Gezeichnetes"; open both files.
+- Open "Daten exportieren", save "Graph als GraphML" as "Ganzes Ergebnis" and "Knoten als CSV" as "Nur Gezeichnetes"; open both files.
 - Open the panel's Inspect: the large result's facts appear; "Freigeben" releases it and "Neu lesen" reads it again.
