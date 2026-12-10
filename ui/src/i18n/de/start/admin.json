@@ -698,5 +698,17 @@
   "admin.auditAction.tls.acme_changed": "Automatische Zertifikate geändert",
   "admin.auditAction.tls.certificate_requested": "Zertifikat angefordert",
   "admin.auditAction.user.email_confirmed": "E-Mail-Adresse bestätigt",
-  "admin.auditAction.user.second_factor_enrolled": "Zweiten Faktor eingerichtet"
+  "admin.auditAction.user.second_factor_enrolled": "Zweiten Faktor eingerichtet",
+  "admin.settings.graph.hold_max_nodes.label": "Knoten pro gehaltenem Ergebnis",
+  "admin.settings.graph.hold_max_nodes.description": "Höchstens so viele Knoten liest und hält eine Graph-Abfrage. Quellen und Organisationen dürfen weniger festlegen.",
+  "admin.settings.graph.hold_max_edges.label": "Kanten pro gehaltenem Ergebnis",
+  "admin.settings.graph.hold_max_edges.description": "Höchstens so viele Kanten liest eine Graph-Abfrage. Organisationen dürfen weniger erlauben.",
+  "admin.settings.graph.hold_max_result_bytes.label": "Speicher pro gehaltenem Ergebnis",
+  "admin.settings.graph.hold_max_result_bytes.description": "So viel Arbeitsspeicher belegt ein gehaltenes Ergebnis höchstens.",
+  "admin.settings.graph.hold_max_server_bytes.label": "Speicher für alle gehaltenen Ergebnisse",
+  "admin.settings.graph.hold_max_server_bytes.description": "So viel Arbeitsspeicher belegen alle gehaltenen Ergebnisse zusammen. Ist er voll, wird das nächste abgelehnt.",
+  "admin.settings.graph.hold_max_per_person.label": "Gehaltene Ergebnisse pro Person",
+  "admin.settings.graph.hold_max_per_person.description": "So viele große Ergebnisse hält der Server pro Person. Ein weiteres ersetzt das älteste.",
+  "admin.settings.graph.hold_idle_minutes.label": "Freigabe nach Minuten ohne Zugriff",
+  "admin.settings.graph.hold_idle_minutes.description": "Ohne Zugriff gibt der Server ein Ergebnis nach dieser Zeit frei. Es liegt nur im Arbeitsspeicher, nie auf der Festplatte."
 }

@@ -2412,6 +2412,101 @@ paths that no longer fit are left out, with the notice `documents.schema_cut`.
 whole result (MongoDB, see below). For the other document sources the UI counts the documents it
 has loaded and says so.
 
+## Streamed graph queries: `POST /orgs/{orgId}/query/stream`
+
+The same request as `POST /orgs/{orgId}/query` (free queries, `datasources:query` on every
+source), and `POST /orgs/{orgId}/dashboards/{dashboardId}/panels/{panelId}/query/stream` for a
+panel's stored queries (read on the dashboard, as for the panel route). The answer is
+`application/x-ndjson`: one JSON object per line, written while the sources read. The request
+stays open until the last line; closing it cancels the read.
+
+Graph sources read up to the held-result limits instead of `maxNodes` (10,000) here:
+`graph.hold_max_nodes` (100,000) and `graph.hold_max_edges` (500,000) by default, up to 1,000,000
+and 5,000,000 when a server admin raises them; a source's own `maxNodes` and `maxEdges` only
+lower them. Only graphs read past the row limit: a table or documents from the same sources keep
+`datasources.max_rows` and the usual response size limit. `POST /query` keeps its limits.
+
+Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
+query again).
+
+Lines, each with `type` and the `refId` of its query:
+
+| `type` | fields | meaning |
+|---|---|---|
+| `start` | `resultId`, `limits` (`nodes`, `edges`) | a graph query begins; a large answer is held under this id |
+| `progress` | `nodes`, `edges`, `ms` | read so far, at most four times a second; left out when the client reads too slowly |
+| `summary` | `partial`, `levels`, `groups`, `bundles`, `totals`, `complete` | the groups of the result (as from `/summary`); `partial` while it is still read (by label only) |
+| `nodes`, `edges` | `items` | the graph of a small answer, in pieces of 2,000 nodes and 5,000 edges |
+| `paths`, `suggested` | `items` | as in the graph shape, also for a held answer |
+| `notice` | the notice | as in the graph shape |
+| `held` | `resultId`, `expiresInS` | the answer is held on the server instead of sent |
+| `end` | `nodes`, `edges`, `ms`, `complete`, `schema`, `held`, `truncated`, `steps`, `cache`, `elapsedMs`, `resultId` (held) | the query is done |
+| `result` | `outcome` | a query that answers no graph: the outcome as in `POST /query` |
+| `error` | `error` | the query failed (as in `POST /query`) or the whole request was refused (no `refId`) |
+| `done` | | the last line |
+
+An answer with more than 5,000 nodes or 20,000 edges is held: its nodes and edges stay on the
+server, the stream ends with its groups. A free query without steps that ends early (the request
+closed, the time limit) keeps what was read: `complete` is false and a `graph.incomplete` notice
+says so; a panel's queries and queries with steps keep nothing, since their steps run on complete
+answers only. A client that stops reading does not hold up the read: progress lines are left out,
+and a line that waits 30 seconds ends the run like a closed request. Held
+results live only in the memory of the server that read them, never on disk, and are released
+15 minutes after the last access (`graph.hold_idle_minutes`). A person holds at most 3
+(`graph.hold_max_per_person`; another one releases the oldest), one result at most 512 MB
+(`graph.hold_max_result_bytes`, reading stops like at the node limit) and all of a server at
+most 2 GB (`graph.hold_max_server_bytes`, held results and the reads of streams together; when
+full, the request answers `503 busy` with `graph.hold_busy`, and nothing older is released for
+it; public links hold at most a quarter of it together, beyond that their large answers answer
+`graph.hold_busy` too). Organizations may only lower these values; a source's own `maxNodes`, `maxEdges` and
+`maxRows` still lower them. Streams neither use nor fill the query cache.
+
+## Held graph results: `/orgs/{orgId}/graph/results/{resultId}`
+
+Only the person who read a result reaches it, in the organization they read it in; any other id
+answers `404` with `graph.result_gone` (`cause` `gone`). Every request checks again the right it
+was read with (`datasources:query` on every source, or read on the dashboard and the panel still
+in it); without it the result is released and the answer is `404` with `cause` `rights`. An id
+another Kalzit server holds answers `cause` `elsewhere`: run the query again here. Nothing here
+asks a data source.
+
+- `GET` the state: `id`, `nodes`, `edges`, `bytes`, `complete`, `readAt`, `readMs`,
+  `expiresInS`, `schema`, `truncated`, `notices`. Every request moves the expiry.
+- `DELETE` releases it (`204`).
+- `POST …/summary` `{"levels", "filters", "expand"}`: the groups. `levels` (at most 3, default
+  `[{"by": "label"}]`) are `{"by": "label"}` or `{"by": "property", "key", "label", "unit"}`;
+  the first level applies to every node (no `label`), later ones may name the label they divide.
+  Numbers divide into 5 classes, dates (`unit` `year`, `quarter` or `month`) into periods, text
+  into its 12 most frequent values plus one group of the rest; text with mostly distinct values
+  is refused (`graph.property_unsuitable`). `expand` lists group ids to show divided by the next
+  level (at most 500). Answer: `levels`, `groups` (`id`, `parent`, `depth`, `kind` `label`,
+  `value`, `range`, `period`, `other` or `none`, `caption`, `key`, `min`, `max`, `values`,
+  `nodes`, `innerEdges`, `hasNext`), `bundles` (`from`, `to`, `edges`, `types`: the edges between
+  two shown groups per direction), `totals`, `complete`. Group ids are paths such as
+  `g:Kunde/land=DE` with `%`, `/`, `=` and `~` percent-encoded (`~none` and `~other` name the
+  groups without a value and of the rest).
+- `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
+  nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
+  among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
+  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) or `maxEdges` (100,000)
+  answer `409 conflict` with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the
+  best connected nodes that fit are sent instead.
+- `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
+  value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
+  ids. Answer `hits`, `total`.
+
+`filters` are the panel's graph filters (`docs/api/dashboards.md`); edge filters and time
+filters with a format are not supported here yet (`graph.filter_unsupported`).
+
+Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
+panel; a large answer is held once per link and panel for every visitor until the dashboard, the
+variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
+`/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
+panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
+(other `levels` answer `403`). While a public stream reads it sends no `start`, `progress` or
+`summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
+from the answer as visitors see it, without hidden queries.
+
 ## Field distribution: `POST /orgs/{orgId}/query/distribution`
 
 How the values of one field path are spread over **all** documents of a query's result, computed
@@ -3714,6 +3809,16 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `trace.search_limit` | `limit` | notice: a search found as many traces as it asked for (`limit`); there may be more |
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
+| `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
+| `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
+| `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
+| `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |
+| `graph.group_unknown` | | the held result has no such group (with these levels and filters) |
+| `graph.level_invalid` | | the grouping levels, groups to divide or ids are not valid (too many, or the first level names a label) |
+| `graph.property_unsuitable` | `key` | the property has mostly distinct text values and divides into no useful groups |
+| `graph.filter_invalid` | | the filters of a held result request are not valid |
+| `graph.filter_unsupported` | | edge filters and formatted time filters do not work on a held result yet |
+| `graph.search_invalid` | | the search text is empty or too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
 | `jira.version_untested` | `version` | warning of a passed Jira test: a Data Center release older than 10.3 |

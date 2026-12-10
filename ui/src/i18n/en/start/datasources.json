@@ -1106,5 +1106,15 @@
   "datasources.reason.zabbix.http_error": "Zabbix answered with an error (HTTP {status}): {detail}",
   "datasources.reason.zabbix.no_items": "No item matched the query.",
   "datasources.reason.zabbix.items_capped": "Only the first {items} items are read.",
-  "datasources.reason.zabbix.binary_skipped": "Items of the binary type are not read ({items})."
+  "datasources.reason.zabbix.binary_skipped": "Items of the binary type are not read ({items}).",
+  "datasources.reason.graph.incomplete": "The read ended early. The graph holds what was read until then.",
+  "datasources.reason.graph.result_gone": "This result is no longer on the server. Run the query again.",
+  "datasources.reason.graph.hold_busy": "The memory for large graph results is full. Try again later.",
+  "datasources.reason.graph.draw_budget": "{nodes} nodes do not fit on the canvas, {max} places are free. Divide the group further.",
+  "datasources.reason.graph.group_unknown": "The result no longer has this group.",
+  "datasources.reason.graph.level_invalid": "This grouping does not work. Check the levels.",
+  "datasources.reason.graph.property_unsuitable": "“{key}” has almost only distinct values and makes no usable groups.",
+  "datasources.reason.graph.filter_invalid": "The filters are not valid.",
+  "datasources.reason.graph.filter_unsupported": "Edge filters and formatted time filters do not work here yet.",
+  "datasources.reason.graph.search_invalid": "Enter a search text that is not too long."
 }

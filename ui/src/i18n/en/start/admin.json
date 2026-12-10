@@ -698,5 +698,17 @@
   "admin.auditAction.tls.acme_changed": "Automatic certificates changed",
   "admin.auditAction.tls.certificate_requested": "Certificate requested",
   "admin.auditAction.user.email_confirmed": "Email address confirmed",
-  "admin.auditAction.user.second_factor_enrolled": "Second factor set up"
+  "admin.auditAction.user.second_factor_enrolled": "Second factor set up",
+  "admin.settings.graph.hold_max_nodes.label": "Nodes per held result",
+  "admin.settings.graph.hold_max_nodes.description": "The most nodes a graph query reads and holds. Data sources and organizations may set fewer.",
+  "admin.settings.graph.hold_max_edges.label": "Edges per held result",
+  "admin.settings.graph.hold_max_edges.description": "The most edges a graph query reads. Organizations may allow fewer.",
+  "admin.settings.graph.hold_max_result_bytes.label": "Memory per held result",
+  "admin.settings.graph.hold_max_result_bytes.description": "The most memory one held result takes.",
+  "admin.settings.graph.hold_max_server_bytes.label": "Memory for all held results",
+  "admin.settings.graph.hold_max_server_bytes.description": "The memory all held results take together. When it is full, the next one is refused.",
+  "admin.settings.graph.hold_max_per_person.label": "Held results per person",
+  "admin.settings.graph.hold_max_per_person.description": "How many large results the server holds per person. Another one replaces the oldest.",
+  "admin.settings.graph.hold_idle_minutes.label": "Release after minutes without access",
+  "admin.settings.graph.hold_idle_minutes.description": "Without access, the server releases a result after this time. It is kept in memory only, never on disk."
 }
