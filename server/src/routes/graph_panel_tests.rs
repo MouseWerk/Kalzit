@@ -91,7 +91,8 @@ async fn the_tables_of_a_held_result_come_a_page_at_a_time() {
     let group = rows(json!({ "table": "nodes", "levels": levels, "group": "g:Kunde/land=DE", "limit": 1 })).await;
     assert_eq!(group.json()["total"], 1_000, "{}", group.text());
     let text = rows(json!({ "table": "nodes", "text": "kunde 42" })).await.json();
-    assert_eq!(text["total"], 11, "Kunde 42 and Kunde 420 to 4298 that hold it");
+    // Kunde nodes have even numbers: Kunde 42, the five from 420 to 428, the fifty from 4200 to 4298.
+    assert_eq!(text["total"], 56, "every Kunde whose name holds the text");
     let keys = rows(json!({ "table": "nodes", "keys": [
         { "label": "Kunde", "key": "name", "value": "Kunde 42" },
         { "label": "Produkt", "key": "name", "value": "Kunde 42" },
@@ -154,8 +155,10 @@ async fn panels_save_their_levels_and_open_groups_and_visitors_may_use_them() {
     let source = t.source().await;
     t.setting("server", "sharing.public_enabled", json!(true)).await;
     let levels = json!([{ "by": "label" }, { "by": "property", "key": "land", "label": "Kunde" }]);
-    let options =
-        json!({ "cluster": "auto", "groupLevels": levels, "openOnLoad": ["g:Produkt"], "bundleEdges": false });
+    // A node limit above the result's size: a public answer holds only the nodes the panel draws
+    // (D2), and only a result over `HOLD_FROM_NODES` is held.
+    let options = json!({ "cluster": "auto", "groupLevels": levels, "openOnLoad": ["g:Produkt"],
+                          "bundleEdges": false, "nodeLimit": 20_000 });
     let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 }), &[("g1", options)]).await;
 
     // Refused: a fourth level, a first level for one label, ids that are not group ids.

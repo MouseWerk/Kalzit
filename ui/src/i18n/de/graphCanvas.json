@@ -828,6 +828,7 @@
   "graphCanvas.held.levels.month": "Monate",
   "graphCanvas.held.levels.remove": "Ebene {n} entfernen",
   "graphCanvas.held.levels.add": "Ebene hinzufügen",
+  "graphCanvas.held.levels.tooLong": "Dieser Eigenschaftsname hat mehr als {max} Zeichen und kann keine Ebene bilden. Wähle eine andere Eigenschaft.",
   "graphCanvas.held.levels.done": "Fertig",
   "graphCanvas.held.levels.max": "Höchstens 3 Ebenen.",
   "graphCanvas.options.group.large": "Große Ergebnisse",

@@ -828,6 +828,7 @@
   "graphCanvas.held.levels.month": "Months",
   "graphCanvas.held.levels.remove": "Remove level {n}",
   "graphCanvas.held.levels.add": "Add level",
+  "graphCanvas.held.levels.tooLong": "This property name has more than {max} characters, so it cannot group a level. Choose another property.",
   "graphCanvas.held.levels.done": "Done",
   "graphCanvas.held.levels.max": "At most 3 levels.",
   "graphCanvas.options.group.large": "Large results",

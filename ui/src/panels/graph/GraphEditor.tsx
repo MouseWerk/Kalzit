@@ -12,6 +12,7 @@ import { ActionsEditor } from "./ActionViews";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import { InfoCardOptions } from "./canvas/InfoCardOptions";
 import { labelGroupId } from "./held/heldView";
+import { levelTooLong, MAX_LEVEL_TEXT } from "./held/saved";
 import { COMMUNITY_LIMIT } from "./metrics";
 import {
   CLICK_ACTIONS,
@@ -235,8 +236,22 @@ function LevelsOption({
   const allKeys = [...new Set(labels.flatMap((l) => l.keys ?? []))].sort();
   const keysOf = (label: string | undefined) =>
     label === undefined ? allKeys : [...(labels.find((l) => l.label === label)?.keys ?? [])];
-  const set = (at: number, level: GroupLevel) =>
-    onChange(shown.map((l, i) => (i === at ? level : l)));
+  // A key or label the server would refuse is not taken: the levels stay as they were and the
+  // field says why, before saving fails.
+  const [refused, setRefused] = useState(false);
+  const apply = (next: GroupLevel[]) => {
+    if (next.some(levelTooLong)) {
+      setRefused(true);
+      return;
+    }
+    setRefused(false);
+    onChange(next);
+  };
+  const set = (at: number, level: GroupLevel) => apply(shown.map((l, i) => (i === at ? level : l)));
+  const error =
+    refused || shown.some(levelTooLong)
+      ? t("graphCanvas.held.levels.tooLong", { max: MAX_LEVEL_TEXT })
+      : undefined;
   const text = shown
     .map((level) =>
       level.by === "label"
@@ -248,7 +263,13 @@ function LevelsOption({
     .join(" › ");
   return (
     <OptionField label={t("graphCanvas.options.levels")} value={text}>
-      <Field label={t("graphCanvas.options.levels")} hint={text} id={id} readOnlyValue>
+      <Field
+        label={t("graphCanvas.options.levels")}
+        hint={text}
+        error={error}
+        id={id}
+        readOnlyValue
+      >
         <ol className="graph-options__levels" aria-labelledby={`${id}-label`}>
           {shown.map((level, at) => {
             const scope = level.by === "property" ? level.label : undefined;
@@ -303,7 +324,7 @@ function LevelsOption({
                   <Button
                     size="small"
                     variant="ghost"
-                    onClick={() => onChange(shown.filter((_, i) => i !== at))}
+                    onClick={() => apply(shown.filter((_, i) => i !== at))}
                   >
                     {t("graphCanvas.held.levels.remove", { n: at + 1 })}
                   </Button>
@@ -317,7 +338,7 @@ function LevelsOption({
           disabled={shown.length >= MAX_GROUP_LEVELS || allKeys.length === 0}
           onClick={() => {
             const key = allKeys[0];
-            if (key !== undefined) onChange([...shown, { by: "property", key }]);
+            if (key !== undefined) apply([...shown, { by: "property", key }]);
           }}
         >
           {t("graphCanvas.held.levels.add")}

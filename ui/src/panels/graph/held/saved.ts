@@ -40,6 +40,17 @@ export interface SavedHeld {
 /** At most this many levels (the server's `MAX_LEVELS`). */
 const MAX_SAVED_LEVELS = 3;
 
+/** Longest property key or label a level may name (the server's `MAX_GRAPH_TEXT_CHARS`). */
+export const MAX_LEVEL_TEXT = 100;
+
+/** A level the server refuses to save: its property key or label is longer than MAX_LEVEL_TEXT. */
+export function levelTooLong(level: GroupLevel): boolean {
+  if (level.by !== "property") return false;
+  const long = (text: string | undefined) =>
+    text !== undefined && [...text].length > MAX_LEVEL_TEXT;
+  return long(level.key) || long(level.label);
+}
+
 function hasControl(text: string): boolean {
   return [...text].some((c) => (c.codePointAt(0) ?? 0) < 0x20);
 }
