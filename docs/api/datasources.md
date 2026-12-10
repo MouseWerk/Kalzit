@@ -2433,7 +2433,9 @@ Query `replaces=<resultId>` names a held result of the caller that the new read 
 the rest is taken, at most its size, until it is released), and it goes first when the caller
 holds too many. It is released once the new read holds a result or ends with `done`; a read that
 fails or is stopped before either keeps it, so a view still showing it can work on. What a closed
-free read kept is held beside it, and the client releases the one it no longer shows. Another
+free read kept is held beside it, and the client releases the one it no longer shows; for room
+under `graph.hold_max_per_person` the caller's other results go first, and only when there are
+none does the caller hold one more for that while. Another
 person's id is left alone.
 
 Lines, each with `type` and the `refId` of its query:

@@ -709,6 +709,36 @@ async fn a_closed_free_reread_keeps_what_it_read_beside_the_result_it_was_to_rep
 }
 
 #[tokio::test]
+async fn a_held_answer_counts_its_memory_once_and_a_reread_borrows_what_it_replaces() {
+    let t = T::new().await;
+    let source = t.source().await;
+    // The size of a node with an edge here, from a sample read.
+    let sample = result_id(&t.stream(&source, json!({ "nodes": 10_000, "edges": 10_000 }), &t.owner).await.lines());
+    let unit = t.state.graph_results.usage().0 / 10_000;
+    assert!(t.state.graph_results.remove(&sample));
+    // A read of about 12 MB on a server with 16 MB for held results: counted twice (while read
+    // and once held) it would not fit.
+    let k = 12_000_000 / unit.max(1);
+    assert!((6_000..=100_000).contains(&k), "{unit} bytes per node and edge");
+    t.setting("server", "graph.hold_max_server_bytes", json!(16_000_000)).await;
+    let query = json!({ "nodes": k, "edges": k });
+    let r = t.stream(&source, query.clone(), &t.owner).await;
+    assert!(of_type(&r.lines(), "error").is_empty(), "{}", r.text());
+    let first = result_id(&r.lines());
+    let (bytes, count) = t.state.graph_results.usage();
+    assert_eq!(count, 1);
+    assert!(bytes > 8_000_000 && bytes < 16_000_000, "{bytes}");
+    // Run again: about 4 MB are free, the rest of the read comes from the result it replaces.
+    let r = t.post(&format!("~/query/stream?replaces={first}"), free(&source, query), &t.owner).await;
+    assert!(of_type(&r.lines(), "error").is_empty(), "{}", r.text());
+    let second = result_id(&r.lines());
+    assert_ne!(first, second);
+    assert_eq!(t.get(&format!("~/graph/results/{first}"), &t.owner).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.state.graph_results.usage(), (bytes, 1), "only the new result counts");
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn a_source_that_runs_out_of_time_keeps_what_it_read() {
     let t = T::new().await;
     let source = t.source().await;
