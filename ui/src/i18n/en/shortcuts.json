@@ -170,5 +170,8 @@
   "shortcuts.panel.view": "View the panel, or leave the view",
   "shortcuts.panel.inspect": "Inspect the panel",
   "shortcuts.panelEditor.save": "Save the panel",
-  "shortcuts.panelEditor.saveNote": "opened from the view"
+  "shortcuts.panelEditor.saveNote": "opened from the view",
+  "shortcuts.graph.groups": "Open groups (held result)",
+  "shortcuts.graph.bundles": "Go to the bundles",
+  "shortcuts.graph.closeGroup": "Close the open group"
 }

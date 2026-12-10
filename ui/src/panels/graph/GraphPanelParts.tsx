@@ -21,6 +21,7 @@ import { labelGroupOf, propertyPaint } from "./paint";
 import type { CanvasHandle, CanvasTarget, CanvasTool, NodeMove } from "./SigmaCanvas";
 import { labelShapeOf } from "./shapes";
 import type { KeepOut } from "./spread";
+import type { DetailLevel } from "./held/detail";
 import type { StyledView } from "./style/apply";
 import {
   ELK_NODE_LIMIT,
@@ -241,6 +242,11 @@ interface DrawnGraphProps {
   onGestureHint: (gesture: "wheel" | "touch") => void;
   onReady: (ready: boolean) => void;
   camera: { current: CameraState | null };
+  /** A held result's detail level and its reports (board Graph087, frames 9 and 10). */
+  detail?: DetailLevel | null | undefined;
+  onDetail?: ((auto: { level: DetailLevel; inView: number }) => void) | undefined;
+  onSlow?: (() => void) | undefined;
+  restEdges?: boolean | undefined;
   ref: Ref<CanvasHandle>;
 }
 

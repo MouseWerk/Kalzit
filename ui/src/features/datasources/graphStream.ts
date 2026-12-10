@@ -42,7 +42,17 @@ export interface ReadProgress {
   /** Milliseconds the server has read for. */
   ms: number;
   /** The label groups read so far, largest first (`summary` lines while reading). */
-  groups: { caption: string; nodes: number }[];
+  groups: ReadGroup[];
+  /** The bundles between them so far: how many edges join two groups (board Graph087, frame 14). */
+  bundles?: { from: string; to: string; edges: number }[];
+}
+
+/** A label group while it grows: its id, name, nodes and the edges inside it. */
+export interface ReadGroup {
+  id?: string;
+  caption: string;
+  nodes: number;
+  inner?: number;
 }
 
 export interface StreamOptions {
@@ -98,6 +108,7 @@ export class GraphStream {
   done = false;
   private readonly counts = new Map<string, { nodes: number; edges: number; ms: number }>();
   private groups: ReadProgress["groups"] = [];
+  private bundles: NonNullable<ReadProgress["bundles"]> = [];
 
   constructor(private readonly orgId = "") {}
 
@@ -120,7 +131,7 @@ export class GraphStream {
       edges += count.edges;
       ms = Math.max(ms, count.ms);
     }
-    return { nodes, edges, ms, groups: this.groups };
+    return { nodes, edges, ms, groups: this.groups, bundles: this.bundles };
   }
 
   /**
@@ -162,9 +173,19 @@ export class GraphStream {
           part.summary = summary as unknown as HeldSummary;
         }
         if (Array.isArray(line.groups)) {
-          this.groups = line.groups
-            .filter(isRecord)
-            .map((g) => ({ caption: String(g.caption ?? ""), nodes: Number(g.nodes) || 0 }));
+          this.groups = line.groups.filter(isRecord).map((g) => ({
+            id: String(g.id ?? g.caption ?? ""),
+            caption: String(g.caption ?? ""),
+            nodes: Number(g.nodes) || 0,
+            inner: Number(g.innerEdges) || 0,
+          }));
+          this.bundles = Array.isArray(line.bundles)
+            ? line.bundles.filter(isRecord).map((b) => ({
+                from: String(b.from ?? ""),
+                to: String(b.to ?? ""),
+                edges: Number(b.edges) || 0,
+              }))
+            : [];
           return true;
         }
         return false;

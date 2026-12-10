@@ -299,6 +299,32 @@ fn opening_fits_the_free_places_or_says_what_it_would_take() {
 }
 
 #[test]
+fn between_two_groups_answers_only_the_edges_that_join_them() {
+    let h = shop();
+    let open = |req: OpenRequest| groups::open(&h, &req);
+    let pair = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    let all = open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), ..Default::default() }).unwrap();
+    assert!(all.nodes.is_empty(), "no nodes: both groups are already drawn");
+    assert_eq!((all.edges.len(), all.edges_of), (6, 6), "the six KAUFT edges, not EMPFAHL inside Kunde");
+    let back = open(OpenRequest { between: pair("g:Produkt", "g:Kunde"), ..Default::default() }).unwrap();
+    assert_eq!(back.edges_of, 6, "both directions count, whichever group comes first");
+    let cut = open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), max_edges: Some(2), ..Default::default() }).unwrap();
+    assert_eq!((cut.edges.len(), cut.edges_of), (2, 6));
+    let supply = open(OpenRequest { between: pair("g:Lieferant", "g:Produkt"), ..Default::default() }).unwrap();
+    let ids: Vec<&str> = supply.edges.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["s0", "s1", "s2"]);
+    for wrong in [
+        OpenRequest { between: vec!["g:Kunde".into()], ..Default::default() },
+        OpenRequest { between: pair("g:Kunde", "g:Kunde"), ..Default::default() },
+        OpenRequest { between: pair("g:Kunde", "g:Produkt"), ids: vec!["p0".into()], ..Default::default() },
+    ] {
+        assert_eq!(open(wrong).unwrap_err().reason.unwrap().code, "graph.level_invalid");
+    }
+    let e = open(OpenRequest { between: pair("g:Kunde", "g:Nichts"), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.group_unknown");
+}
+
+#[test]
 fn search_finds_labels_and_values_with_their_group_path() {
     let h = shop();
     let levels = vec![Level::Label, Level::Property { key: "land".into(), label: Some("Kunde".into()), unit: None }];
