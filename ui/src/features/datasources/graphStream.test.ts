@@ -11,6 +11,7 @@ import {
 } from "./graphStream";
 import { heldOf } from "./heldResults";
 import { readingOf, startReading } from "./reading";
+import { errorReason } from "./reasons";
 
 const schema = { labels: ["Kunde"], edgeTypes: ["KAUFT"], propertyKeys: {} };
 const node = (id: string) => ({ id, labels: ["Kunde"], properties: {} });
@@ -354,6 +355,21 @@ describe("held results of stopped, cancelled and repeated reads", () => {
       throw new Error("no graph");
     }
     expect(heldOf(outcome.result.graph)?.nodes).toBe(7_000);
+  });
+
+  it("answers a read stopped before any query began as stopped", async () => {
+    const stop = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => openStream([], init)),
+    );
+    const read = runQueryStreamed("o1", body, { stop: stop.signal });
+    await flush();
+    stop.abort();
+    await expect(read).rejects.toMatchObject({ code: "query_rejected" });
+    await read.catch((error: unknown) => {
+      expect(errorReason(error)?.reason).toBe("graph.cancelled");
+    });
   });
 
   it("asks nothing after a stopped panel read: the server keeps none of it", async () => {

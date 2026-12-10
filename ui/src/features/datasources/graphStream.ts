@@ -226,6 +226,11 @@ export class GraphStream {
     }
   }
 
+  /** Whether no query of the answer has begun yet. */
+  get empty(): boolean {
+    return this.parts.size === 0;
+  }
+
   /** The held results of the answer, by refId. */
   heldIds(): string[] {
     return [...this.parts.values()].flatMap((part) =>
@@ -419,6 +424,12 @@ async function streamed(
     stop?.removeEventListener("abort", halt);
   }
   if (stop?.aborted === true && !stream.done) {
+    // Stopped before any query began: the whole read answers as stopped.
+    if (stream.empty) {
+      throw new ApiError("query_rejected", 422, "the read was stopped", undefined, {
+        error: cancelled(),
+      });
+    }
     await stream.salvage(signal, keeps);
   }
   if (!stream.done) {

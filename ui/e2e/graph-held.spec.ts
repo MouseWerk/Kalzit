@@ -165,7 +165,8 @@ test.describe("Large graph results on the canvas", () => {
     await hits.getByRole("button", { name: t("graphCanvas.held.search.show") }).click();
     await expect
       .poll(() => asked.find((a) => a.path.endsWith("/open"))?.body, { timeout: STEP_MS })
-      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1 });
+      // The pulled-out node takes one place; all edges are still free on the canvas.
+      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 100_000 });
 
     // "Gruppen" offers the levels, up to three (frame 5).
     await result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }).click();
@@ -328,7 +329,8 @@ test.describe("Large graph results on the canvas", () => {
       .toMatchObject({
         group: "g:Product",
         partial: false,
-        maxEdges: 100_000,
+        // The bundle between the two groups is drawn as one edge.
+        maxEdges: 99_999,
       });
     // The question of frame 9, with the server's numbers; the best connected open instead.
     const best = result.getByRole("button", {
