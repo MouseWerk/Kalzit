@@ -97,6 +97,12 @@ impl RefTap {
         self.read.lock_or_recover().clone()
     }
 
+    /// Drops what the query's builders may read, once it ended: its budget gives back what the
+    /// builders drew (`ResponseBudget`), before its answer is held and takes its bytes.
+    pub fn clear_read(&self) {
+        self.read.lock_or_recover().take();
+    }
+
     /// A new node with these labels (counted under its first label, as the groups count it).
     pub fn node_added(&self, labels: &[String]) {
         self.nodes.fetch_add(1, Ordering::Relaxed);
