@@ -493,8 +493,11 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     ...(restored === null ? [] : [restored]),
   ]);
   // The panel's own result: a data file holds only its nodes, not those the explorer loaded.
+  // Read only while an export dialog is open (the only place that uses it): the ids of up to
+  // 100,000 nodes are not worth working out before the first drawing.
   const ownGraphs = useSameList(graphs.map((g) => g.graph));
-  const own = useMemo(() => nodeIds(ownGraphs), [ownGraphs]);
+  const exporting = exportOpen !== null;
+  const own = useMemo(() => (exporting ? nodeIds(ownGraphs) : undefined), [exporting, ownGraphs]);
   // Pinned nodes stay when their step is taken back; edges only to nodes still there.
   const pinSet = useMemo(() => {
     const kept = new Map<string, PinnedNode>();
@@ -2318,8 +2321,13 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     [model, labelGroup, labelShape],
   );
 
-  // Nodes the steps added beyond the query's own result.
-  const baseCount = useMemo(() => nodeIds(graphs.map((g) => g.graph)).size, [graphs]);
+  // Nodes the steps added beyond the query's own result; counted only where there are steps,
+  // the only place it shows.
+  const stepCount = steps.length;
+  const baseCount = useMemo(
+    () => (stepCount === 0 ? model.nodes.length : nodeIds(graphs.map((g) => g.graph)).size),
+    [graphs, stepCount, model],
+  );
   const fromSteps = Math.max(0, model.nodes.length - baseCount);
 
   // Pins in the order they were pinned, with the step that brought each.
@@ -2943,7 +2951,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           view={view}
           visibility={matchedVisibility}
           selected={selected}
-          own={own}
+          {...(own === undefined ? {} : { own })}
           open={exportOpen}
           onOpen={setExportOpen}
           legend={{
