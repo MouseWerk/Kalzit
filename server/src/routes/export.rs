@@ -471,16 +471,12 @@ async fn make_held(
     language: ExportLanguage,
 ) -> ApiResult<Spooled> {
     let slots = acquire(state, ctx)?;
-    let timeout = crate::settings::get(state, "datasources.query_timeout_secs")
-        .await
-        .ok()
-        .and_then(|v| v.as_u64())
-        .unwrap_or(DEFAULT_TIMEOUT_SECS);
+    // A held result was read already; only the encoder runs, within the export's own limit.
+    let limits = *state.export_limits.read_or_recover();
     let cancelled = Arc::new(AtomicBool::new(false));
     let _cancel = CancelOnDrop(cancelled.clone());
-    let control = Control::new(cancelled, timeout);
+    let control = Control::new(cancelled, limits.make.as_secs());
     let spool = state.config.paths.data_dir.join(SPOOL_DIR);
-    let limits = *state.export_limits.read_or_recover();
     let Slots { permit, user } = slots;
     let work = move || -> Result<Spooled, ApiError> {
         let part;
