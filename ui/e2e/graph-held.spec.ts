@@ -15,6 +15,17 @@ import { fillQuery } from "./support/ui";
  */
 
 const STEP_MS = 15_000;
+
+/** What Chromium's software WebGL logs while Sigma draws (as in graph.spec.ts): not an error. */
+const SIGMA_WEBGL_NOTICES = [
+  /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
+];
+
+test.beforeEach(({ consoleGuard }) => {
+  for (const notice of SIGMA_WEBGL_NOTICES) consoleGuard.allow(notice);
+  // The query editor asks the source for its graph schema; nothing listens behind this one.
+  consoleGuard.allow(/status of 502 .*\/datasources\/[0-9a-f-]+\/graph-schema/);
+});
 const QUERY = "MATCH (c:Customer)-[b:BOUGHT]->(p:Product) RETURN c, b, p";
 const SCHEMA = {
   labels: ["Customer", "Product"],
@@ -157,7 +168,10 @@ test.describe("Large graph results on the canvas", () => {
 
   test("says when the memory for large results is full, without asking again on its own", async ({
     page,
+    consoleGuard,
   }) => {
+    // The refusal itself, which the browser logs as a failed resource.
+    consoleGuard.allow(/status of 503 .*\/query\/stream/);
     await signInOwner(page);
     let reads = 0;
     await page.route(/\/api\/orgs\/[^/]+\/query\/stream(\?.*)?$/, (route) => {
@@ -180,7 +194,9 @@ test.describe("Large graph results on the canvas", () => {
     expect(reads).toBe(1);
   });
 
-  test("reads an expired result again and says so", async ({ page }) => {
+  test("reads an expired result again and says so", async ({ page, consoleGuard }) => {
+    // The expired result's answer, which the browser logs as a failed resource.
+    consoleGuard.allow(/status of 404 .*\/graph\/results\/r_e2e_gone_1\//);
     await signInOwner(page);
     let reads = 0;
     await page.route(/\/api\/orgs\/[^/]+\/query\/stream(\?.*)?$/, (route) => {

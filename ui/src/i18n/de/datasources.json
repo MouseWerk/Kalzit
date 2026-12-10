@@ -665,7 +665,7 @@
   "datasources.reason.health.connected_write_capable": "Verbunden mit {engine} {version}, aber der Benutzer darf Daten ändern ({privileges}). Nur die Abfrageprüfung von Kalzit hält Abfragen lesend.",
   "datasources.reason.graph.node_limit": "Der Graph wurde bei {limit} Knoten abgeschnitten.",
   "datasources.reason.graph.incomplete": "Das Lesen endete vorzeitig. Der Graph enthält das bis dahin Gelesene.",
-  "datasources.reason.graph.cancelled": "Abgebrochen. Neu lesen holt das Ergebnis.",
+  "datasources.reason.graph.cancelled": "Abgebrochen.",
   "datasources.reason.graph.result_gone": "Dieses Ergebnis liegt nicht mehr auf dem Server. Führe die Abfrage erneut aus.",
   "datasources.reason.graph.hold_busy": "Der Speicher für große Graph-Ergebnisse ist voll. Versuch es später.",
   "datasources.reason.graph.draw_budget": "{nodes} Knoten passen nicht auf die Fläche, frei sind {max}. Teile die Gruppe weiter auf.",
