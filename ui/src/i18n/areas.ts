@@ -51,6 +51,9 @@ export const AREAS = [
   "usage",
 ] as const;
 
+/** Areas whose texts are all in the start catalog: nothing of theirs is left to load. */
+export const START_ONLY_AREAS: readonly string[] = [];
+
 /** The texts of every area's chunk, typed by the English files. */
 export type AreaMessages = typeof import("./en/access.json") &
   typeof import("./en/admin.json") &

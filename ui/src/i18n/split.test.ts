@@ -6,6 +6,8 @@ import {
   expectedFiles,
   gateImports,
   keyMatcher,
+  loadTimeLookups,
+  moduleGraph,
   nestCatalog,
   presentFiles,
   readCatalogs,
@@ -69,7 +71,7 @@ describe("the split of the catalogs", () => {
     expect(result.unresolved).toEqual([]);
   });
 
-  it("wraps every import() of a gated module in loadAreas with its areas", () => {
+  it("loads each gated module together with its areas", () => {
     let wrapped = 0;
     for (const [name, module] of result.graph) {
       const gated = module.lazy.filter((one) => result.gates[one.target] !== undefined);
@@ -79,13 +81,17 @@ describe("the split of the catalogs", () => {
         const areas = (result.gates[one.target] ?? []).map((area) => `"${area}"`).join(", ");
         const call = (files.get(name) ?? "").slice(one.start, one.end);
         expect(out, `${name}: ${call}`).toContain(
-          `__kalzitLoadAreas(${areas}).then(() => ${call})`,
+          `Promise.all([__kalzitLoadAreas(${areas}), ${call}]).then(([, module]) => module)`,
         );
         wrapped += 1;
       }
     }
     // Every gate is reached from somewhere, so the walk is not vacuous.
     expect(wrapped).toBeGreaterThanOrEqual(Object.keys(result.gates).length);
+  });
+
+  it("lets no module a gate loads look a text up while it loads, so both may load at once", () => {
+    expect(loadTimeLookups({ files, result })).toEqual([]);
   });
 
   it("names only areas that exist", () => {
@@ -131,6 +137,22 @@ describe("a catalog stored as a tree", () => {
     expect(Object.entries(flatten(nestCatalog(texts)))).toEqual(Object.entries(texts));
   });
 
+  it("keeps segments that are names of built-in properties", () => {
+    const texts = {
+      "a.constructor.b": "1",
+      "a.toString": "2",
+      "a.hasOwnProperty.c": "3",
+      "a.constructor": "4",
+    };
+    expect(Object.entries(flatten(nestCatalog(texts)))).toEqual(Object.entries(texts));
+  });
+
+  it("refuses a key it cannot store", () => {
+    for (const key of ["a.__proto__.b", "a..b", "a|b"]) {
+      expect(() => nestCatalog({ [key]: "1" }), key).toThrow("cannot be stored as a tree");
+    }
+  });
+
   it("passes a flat object as it is", () => {
     expect(flatten({ "a.b": "1", "c.d": "2" })).toEqual({ "a.b": "1", "c.d": "2" });
   });
@@ -149,7 +171,7 @@ describe("the gate of an import", () => {
     const out = gateImports(code, "shell/Shell.tsx", gates, names) ?? "";
     const lines = out.split("\n");
     expect(lines[0]).toBe(
-      'const a = () => __kalzitLoadAreas("admin", "core").then(() => import("../pages/A"));',
+      'const a = () => Promise.all([__kalzitLoadAreas("admin", "core"), import("../pages/A")]).then(([, module]) => module);',
     );
     expect(lines[1]).toBe('const b = () => import("../pages/B");');
     expect(lines[2]).toBe("export { a, b };");
@@ -158,6 +180,51 @@ describe("the gate of an import", () => {
 
   it("changes nothing when no import needs an area", () => {
     expect(gateImports('import("./B");', "pages/A.tsx", gates, names)).toBeNull();
+  });
+});
+
+describe("a text looked up while a module loads", () => {
+  it("is found directly, through a helper of the module or an import, and in a callback run now", () => {
+    const probe = new Map([
+      ["main.tsx", 'export const page = () => import("./page/Page");'],
+      ["i18n/i18n.ts", "export function translate(_l, key) { return key; }"],
+      [
+        "page/labels.ts",
+        [
+          'import { translate } from "../i18n/i18n";',
+          'export function label() { return translate("en", "x.y"); }',
+        ].join("\n"),
+      ],
+      [
+        "page/Page.tsx",
+        [
+          'import { translate } from "../i18n/i18n";',
+          'import { label } from "./labels";',
+          'const a = translate("en", "x.y");',
+          "const b = label();",
+          'function own() { return translate("en", "x.z"); }',
+          "const c = own();",
+          'const d = [1].map(() => translate("en", "x.y"));',
+          'const e = (() => translate("en", "x.y"))();',
+          "// Later, not while it loads:",
+          'export function Page() { return translate("en", "x.y") + a + b + c + d + e; }',
+          'class K { f = translate("en", "x.y"); }',
+          "export { K };",
+        ].join("\n"),
+      ],
+    ]);
+    const probed = {
+      graph: moduleGraph(probe),
+      gates: { "page/Page.tsx": ["x"] },
+      start: new Set(["main.tsx", "i18n/i18n.ts"]),
+    };
+    expect(loadTimeLookups({ files: probe, result: probed })).toEqual([
+      'page/Page.tsx: translate("en", "x.y")',
+      "page/Page.tsx: label()",
+      "page/Page.tsx: own()",
+      'page/Page.tsx: [1].map(() => translate("en", "x.y"))',
+      'page/Page.tsx: (() => translate("en", "x.y"))()',
+    ]);
   });
 });
 

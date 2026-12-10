@@ -46,7 +46,7 @@ src/
   i18n/               <lang>/start/<area>.json: the texts the first page load uses, combined per
                       language in en.ts and de.ts, a chunk each, loaded when shown (i18n.ts);
                       <lang>/<area>.json: every other text, one chunk per area and language,
-                      loaded before a lazy module that uses it runs (deferred.ts, gates.json).
+                      loaded with a lazy module that uses it (deferred.ts, gates.json).
                       Add a text to its area's file and run `npm run i18n:split`, which moves
                       keys between the two by where they are used (scripts/i18n-split.mjs)
   theme/              Theme store: system, light, dark, high contrast
@@ -60,9 +60,11 @@ src/
 - Each area's catalog holds only keys starting with `<area>.`, no key sits in two files, and
   German and English files match key for key.
 - The start catalog holds exactly the keys the modules of the first page load name, and every
-  `import()` of a module that names an area's other keys waits for that area (`npm run
-  i18n:split` brings both up to date). A key no catalog has shows as itself and logs a console
-  error, which fails any unit or e2e test.
+  `import()` of a module that names an area's other keys loads that area with it (`npm run
+  i18n:split` brings both up to date; the build checks). Such a module looks no text up while it
+  loads, only when it renders or runs. A key no catalog has shows as itself and logs a console
+  error, as does `hasMessage` on a key of an area not loaded yet; either fails any unit or e2e
+  test.
 - Every page except setup and sign-in hangs under the `_app` sign-in guard route.
 - Both catalogs have the same keys and placeholders, no emoji, no space before an ellipsis, no
   leftovers of the other language; German uses „du“ and „…“ quotes; words listed under „Nicht

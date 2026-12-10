@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectConsoleOutput } from "../test/console";
 import { AREA_LOADERS, DEFERRED_AREAS } from "./deferred";
 import {
   catalogs,
   forgetAreas,
+  getLanguage,
+  hasMessage,
   loadAllLanguages,
   loadArea,
   loadLanguage,
   setLanguage,
   translate,
+  whenAreasLoaded,
 } from "./i18n";
 
 /**
@@ -36,6 +40,7 @@ afterEach(async () => {
   setLanguage("en");
   await loadAllLanguages();
   await Promise.all(DEFERRED_AREAS.map(loadArea));
+  await whenAreasLoaded();
 });
 
 describe("areas that load with their pages", () => {
@@ -58,6 +63,7 @@ describe("areas that load with their pages", () => {
     startOver();
     const language = loadLanguage("de");
     await language;
+    setLanguage("de");
     // Loaded without the area; the page that needs it asks now.
     expect(catalogs.de?.["sharing.copy"]).toBeUndefined();
     await loadArea("sharing");
@@ -79,21 +85,55 @@ describe("areas that load with their pages", () => {
 
   it("reports a chunk that fails to who asked, keeps the language, and can be tried again", async () => {
     startOver();
-    const failing = vi
-      .spyOn(AREA_LOADERS.sharing, "de")
-      .mockRejectedValueOnce(new Error("chunk gone"))
-      .mockRejectedValueOnce(new Error("chunk gone"));
-    // The language loads although one of its areas did not.
+    const failing = vi.spyOn(AREA_LOADERS.sharing, "de").mockRejectedValue(new Error("chunk gone"));
+    // The language loads although one of its areas did not, and a switch to it goes ahead.
     const asked = loadArea("sharing");
     const german = await loadLanguage("de");
     await asked;
     expect(german["common.retry"]).toBe("Erneut versuchen");
-    // The page that needs the area hears of the failure.
+    setLanguage("de");
+    await vi.waitFor(() => expect(getLanguage()).toBe("de"));
+    // The page that needs the area, shown in German, hears of the failure.
     await expect(loadArea("sharing")).rejects.toThrow("chunk gone");
     expect(catalogs.de?.["sharing.copy"]).toBeUndefined();
     // The next attempt fetches again.
     failing.mockRestore();
     await loadArea("sharing");
     expect(catalogs.de?.["sharing.copy"]).toBe("Kopieren");
+  });
+});
+
+describe("the languages not shown", () => {
+  it("get an area behind the shown one, and a switch waits for it", async () => {
+    const texts = await AREA_LOADERS.sharing.de();
+    startOver();
+    await loadLanguage("de");
+    // German is loaded (the settings search loads both) but English is shown.
+    const chunk = held(() => texts);
+    vi.spyOn(AREA_LOADERS.sharing, "de").mockImplementation(chunk.load);
+    await loadArea("sharing");
+    expect(catalogs.de?.["sharing.copy"]).toBeUndefined();
+    setLanguage("de");
+    expect(getLanguage()).toBe("en");
+    chunk.release();
+    await vi.waitFor(() => expect(getLanguage()).toBe("de"));
+    expect(translate("de", "sharing.copy")).toBe("Kopieren");
+  });
+});
+
+describe("hasMessage", () => {
+  it("answers from the shown language and says so when the key's area is not loaded", async () => {
+    startOver();
+    await loadLanguage("de");
+    setLanguage("de");
+    expect(hasMessage("common.retry")).toBe(true);
+    // Not loaded: a module asked before its area (gates.json); the fallback is not quiet. The
+    // console guard holds the test to exactly this one line.
+    expectConsoleOutput(/ No text for the message key sharing\.copy$/);
+    expect(hasMessage("sharing.copy")).toBe(false);
+    await loadArea("sharing");
+    expect(hasMessage("sharing.copy")).toBe(true);
+    // A key its loaded area lacks is an answer, not a fault.
+    expect(hasMessage("sharing.notAKey")).toBe(false);
   });
 });

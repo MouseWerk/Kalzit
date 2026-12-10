@@ -9,7 +9,13 @@ import {
 import { readPreference, writePreference } from "../lib/storage";
 import { getTimeSettings, subscribeTimeSettings, type WeekStart } from "../lib/timeSettings";
 import { showErrorToast } from "../lib/toasts";
-import { AREA_LOADERS, type DeferredArea, type DeferredMessages } from "./deferred";
+import {
+  AREA_LOADERS,
+  areaOfKey,
+  type DeferredArea,
+  type DeferredMessages,
+  START_ONLY,
+} from "./deferred";
 import type { en } from "./en";
 
 export const LANGUAGES = ["de", "en"] as const;
@@ -125,8 +131,10 @@ export function loadLanguage(language: Language): Promise<Catalog> {
           for (const area of next) tried.add(area);
           await Promise.allSettled(next.map((area) => fetchArea(area, language)));
         }
-        const parts = [...areas].map((area) => areaTexts.get(areaKey(area, language)) ?? {});
+        const fetched = [...areas].filter((area) => areaTexts.has(areaKey(area, language)));
+        const parts = fetched.map((area) => areaTexts.get(areaKey(area, language)));
         const catalog: Catalog = Object.assign({}, start, ...parts);
+        merged[language] = new Set(fetched);
         loading.delete(language);
         publish(language, catalog);
         return catalog;
@@ -155,6 +163,9 @@ function publish(language: Language, catalog: Catalog): void {
 const areas = new Set<DeferredArea>();
 const areaTexts = new Map<string, Record<string, string>>();
 const areaLoads = new Map<string, Promise<void>>();
+// The areas each loaded catalog holds: a key of an area not among them is not missing yet, only
+// not loaded (`hasMessage`).
+const merged: Record<Language, Set<DeferredArea>> = { de: new Set(), en: new Set() };
 
 function areaKey(area: DeferredArea, language: Language): string {
   return `${area}:${language}`;
@@ -183,40 +194,72 @@ function fetchArea(area: DeferredArea, language: Language): Promise<void> {
 
 /**
  * Loads an area's texts and merges them into the catalogs, in every language that is loaded or
- * on its way. A lazy page waits for its area before it renders (`lazyRouteComponent(() =>
- * loadArea("sharing").then(() => import("./Page")))`), so its texts are there with its code.
+ * on its way. A lazy page's code and its areas load together (the build's gate,
+ * `Promise.all([loadAreas("sharing"), import("./Page")])`), so its texts are there before it
+ * renders.
  *
- * A language still on its way is waited for first: its load takes along the areas registered
- * while it runs, and whatever it missed is merged here, so no page ever renders with the keys of
- * an area it asked for. A language not asked for yet gets the area when it loads.
+ * The promise waits for the shown language only. A language still on its way is waited for
+ * first: its load takes along the areas registered while it runs, and whatever it missed is
+ * merged here, so no page ever renders with the keys of an area it asked for. A language not
+ * asked for yet gets the area when it loads.
  */
 export async function loadArea(area: DeferredArea): Promise<void> {
   areas.add(area);
-  await Promise.all(
-    LANGUAGES.map(async (language) => {
-      // A failed language load is its own caller's to report; the area then has nothing to join.
-      await loading.get(language)?.catch(() => undefined);
-      if (catalogs[language] === undefined) {
-        return;
-      }
-      await fetchArea(area, language);
-      const texts = areaTexts.get(areaKey(area, language));
-      const current = catalogs[language];
-      const first = texts === undefined ? undefined : Object.keys(texts)[0];
-      if (texts === undefined || current === undefined || first === undefined) {
-        return;
-      }
-      // Already merged by the language's own load: nothing changes, nobody is told.
-      if (!Object.hasOwn(current, first)) {
-        publish(language, { ...current, ...texts });
-      }
-    }),
+  const shown = getLanguage();
+  // Only the shown language holds the page back. Another loaded one (the settings search loads
+  // both) gets the area behind it, and a switch to it waits for that (`completeAreas`).
+  for (const language of LANGUAGES) {
+    if (language !== shown) {
+      mergeArea(area, language).catch(() => undefined);
+    }
+  }
+  await mergeArea(area, shown);
+}
+
+/** Fetches an area in a language that is loaded or on its way, and merges it into its catalog. */
+async function mergeArea(area: DeferredArea, language: Language): Promise<void> {
+  // A failed language load is its own caller's to report; the area then has nothing to join.
+  await loading.get(language)?.catch(() => undefined);
+  if (catalogs[language] === undefined || merged[language].has(area)) {
+    return;
+  }
+  await fetchArea(area, language);
+  const texts = areaTexts.get(areaKey(area, language));
+  const current = catalogs[language];
+  if (texts === undefined || current === undefined || merged[language].has(area)) {
+    return;
+  }
+  merged[language].add(area);
+  publish(language, { ...current, ...texts });
+}
+
+/**
+ * Waits until every loaded language holds the areas asked for so far, including those fetched
+ * behind the shown language; for tests, which switch languages at will.
+ */
+export async function whenAreasLoaded(): Promise<void> {
+  await Promise.all(LANGUAGES.map(completeAreas));
+}
+
+/** Whether a loaded language holds every area asked for so far. */
+function holdsAreas(language: Language): boolean {
+  return [...areas].every((area) => merged[language].has(area));
+}
+
+/**
+ * Merges every area asked for so far into a loaded language, before a switch shows it: areas
+ * fetched behind the shown language may still be on their way. A failed one leaves its keys to
+ * show as missing (and say so); the switch goes ahead.
+ */
+function completeAreas(language: Language): Promise<void> {
+  return Promise.allSettled([...areas].map((area) => mergeArea(area, language))).then(
+    () => undefined,
   );
 }
 
 /**
- * Loads several areas at once (`loadAreas("graphStyle", "graphCanvas").then(() => import(...))`),
- * for code that shows the texts of more than one.
+ * Loads several areas at once (`loadAreas("graphStyle", "graphCanvas")`), for code that shows
+ * the texts of more than one; the build's gates call it (gates.json).
  */
 export async function loadAreas(...wanted: DeferredArea[]): Promise<void> {
   await Promise.all(wanted.map((area) => loadArea(area)));
@@ -253,10 +296,10 @@ interface Pending {
 const savedSwitch: Pending = { target: null, request: 0 };
 const previewSwitch: Pending = { target: null, request: 0 };
 
-// Runs `apply` once the language's catalog is loaded: at once when it already is, so a switch to
-// a loaded language is synchronous. A call whose target already applies, with nothing pending,
-// changes nothing. A failed download keeps the language shown and says so in a toast; the next
-// switch tries again.
+// Runs `apply` once the language's catalog is loaded with the areas asked for so far: at once
+// when it already is, so a switch to a loaded language is synchronous. A call whose target
+// already applies, with nothing pending, changes nothing. A failed download keeps the language
+// shown and says so in a toast; the next switch tries again.
 function whenLoaded(
   pending: Pending,
   language: Language | null,
@@ -267,18 +310,27 @@ function whenLoaded(
     return;
   }
   pending.request += 1;
-  if (language === null || catalogs[language] !== undefined) {
+  if (language === null || (catalogs[language] !== undefined && holdsAreas(language))) {
     pending.target = null;
     change(apply);
     return;
   }
   const mine = pending.request;
   pending.target = language;
+  const done = () => {
+    if (mine === pending.request) {
+      pending.target = null;
+      change(apply);
+    }
+  };
   loadLanguage(language).then(
     () => {
-      if (mine === pending.request) {
-        pending.target = null;
-        change(apply);
+      // A language that loaded now came with the areas asked for: the switch applies in the same
+      // turn. One loaded before may still miss areas fetched behind the shown language.
+      if (holdsAreas(language)) {
+        done();
+      } else {
+        completeAreas(language).then(done);
       }
     },
     () => {
@@ -332,14 +384,25 @@ export function useLoadedCatalogs(): Readonly<Partial<Record<Language, Catalog>>
 
 /**
  * Whether a key is in the catalogs, for keys built at run time (`documents.type.${type}`). Both
- * languages have the same keys (the parity test), so any loaded catalog answers.
+ * languages have the same keys (the parity test), so the shown language answers, or another
+ * loaded one while it is on its way. A key of an area that catalog does not hold yet cannot be
+ * answered: a module ran before its area loaded (gates.json). It says so like a missing text,
+ * so no test passes on the quiet fallback.
  */
 export function hasMessage(key: string): key is MessageKey {
-  for (const language of LANGUAGES) {
-    const catalog = catalogs[language];
-    if (catalog !== undefined) {
-      return Object.hasOwn(catalog, key);
-    }
+  const shown = getLanguage();
+  const language =
+    catalogs[shown] !== undefined ? shown : LANGUAGES.find((one) => catalogs[one] !== undefined);
+  const catalog = language === undefined ? undefined : catalogs[language];
+  if (language === undefined || catalog === undefined) {
+    return false;
+  }
+  if (Object.hasOwn(catalog, key)) {
+    return true;
+  }
+  const area = areaOfKey(key);
+  if (!merged[language].has(area) && !START_ONLY.has(area)) {
+    missing(key);
   }
   return false;
 }

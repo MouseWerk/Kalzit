@@ -6,11 +6,13 @@
 //                                       guard, Start, the shared reasons and errors); de.ts and
 //                                       en.ts combine them into the language chunk
 //   src/i18n/<lang>/<area>.json         every other key of the area: one chunk per area and
-//                                       language, loaded before a lazy module that uses it runs
+//                                       language, loaded with a lazy module that uses it
 //   src/i18n/gates.json                 for each module loaded with import(), the areas whose
 //                                       texts its static imports use; the build wraps each such
-//                                       import() in loadAreas(...) (i18nGates below), so a lazy
-//                                       page renders only once its texts are there
+//                                       import() so it loads together with loadAreas(...)
+//                                       (i18nGates below): a lazy page renders only once its
+//                                       texts are there, and looks none up while it loads
+//                                       (loadTimeLookups)
 //
 // A key counts as used where a string literal names it or a prefix of it with at least two
 // segments ("alerting.state." builds `alerting.state.${state}`), or where a template literal can
@@ -20,7 +22,9 @@
 //
 //   node scripts/i18n-split.mjs          moves keys between the start and area files and writes
 //                                        gates.json (npm run i18n:split)
-//   node scripts/i18n-split.mjs --check  exits 1 when either is out of date
+//   node scripts/i18n-split.mjs --check  exits 1 when either is out of date (npm run build runs it)
+//
+// Both exit 1 when a gated module looks a text up while it loads.
 //
 // src/i18n/split.test.ts runs the same check in the unit tests.
 
@@ -297,11 +301,14 @@ export function expectedFiles(result, catalogs) {
   for (const language of LANGUAGES) {
     files.set(`${language}.ts`, startModule(language, [...planned[language].start.keys()]));
   }
-  files.set("areas.ts", areasModule([...planned.en.area.keys()]));
+  const area = planned.en.area;
+  const empty = [...area.keys()].filter((name) => Object.keys(area.get(name)).length === 0);
+  files.set("areas.ts", areasModule([...area.keys()], empty));
   return files;
 }
 
-const byName = (a, b) => a.toLowerCase().localeCompare(b.toLowerCase());
+// Case-insensitive, as biome sorts imports, in a fixed locale so every machine writes the same.
+const byName = (a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), "en");
 const LANGUAGE_NAMES = { de: "German", en: "English" };
 const GENERATED = [
   "// Written by scripts/i18n-split.mjs (npm run i18n:split), which moves each key between",
@@ -353,7 +360,8 @@ function startModule(language, names) {
  * others, or one that is a number (objects list those first), gets a name ending in "|".
  */
 export function nestCatalog(texts) {
-  const root = {};
+  // Without a prototype, a segment such as "constructor" or "toString" is a child like any other.
+  const root = Object.create(null);
   const state = new Map();
   const stateOf = (node) => {
     let one = state.get(node);
@@ -376,25 +384,26 @@ export function nestCatalog(texts) {
     return { name, fresh: true };
   };
   for (const [key, text] of Object.entries(texts)) {
-    if (key.includes("|") || key.split(".").includes("")) {
+    // "__proto__" in an object literal sets the prototype instead (the bundle is one).
+    if (key.includes("|") || key.split(".").some((part) => part === "" || part === "__proto__")) {
       throw new Error(`the key ${key} cannot be stored as a tree`);
     }
     const parts = key.split(".");
     let node = root;
     for (const segment of parts.slice(0, -1)) {
       const { name } = childName(node, segment);
-      let child = node[name];
+      let child = Object.hasOwn(node, name) ? node[name] : undefined;
       if (typeof child === "string") {
-        child = { "": child };
+        child = Object.assign(Object.create(null), { "": child });
         node[name] = child;
       } else if (child === undefined) {
-        child = {};
+        child = Object.create(null);
         node[name] = child;
       }
       node = child;
     }
     const { name, fresh } = childName(node, parts[parts.length - 1]);
-    if (!fresh && typeof node[name] === "object") {
+    if (!fresh && Object.hasOwn(node, name) && typeof node[name] === "object") {
       node[name][""] = text;
     } else {
       node[name] = text;
@@ -422,7 +431,7 @@ export function i18nCatalogs() {
 }
 
 /** areas.ts: every area's name and the type of its texts (the English files). */
-function areasModule(names) {
+function areasModule(names, empty) {
   const sorted = [...names].sort(byName);
   const types = sorted.map((name) => `typeof import("./en/${name}.json")`);
   return [
@@ -434,6 +443,13 @@ function areasModule(names) {
       "export const AREAS = [",
       sorted.map((name) => JSON.stringify(name)),
       "] as const;",
+    ),
+    "",
+    "/** Areas whose texts are all in the start catalog: nothing of theirs is left to load. */",
+    list(
+      "export const START_ONLY_AREAS: readonly string[] = [",
+      [...empty].sort(byName).map((name) => JSON.stringify(name)),
+      "];",
     ),
     "",
     "/** The texts of every area's chunk, typed by the English files. */",
@@ -478,10 +494,18 @@ export function differences(expected, present) {
 
 function main() {
   const catalogs = readCatalogs();
-  const result = analyze({ catalogs });
+  const files = readSources();
+  const result = analyze({ files, catalogs });
   if (result.unresolved.length > 0) {
     process.stderr.write(
       `import() with a specifier that is not a plain string cannot be gated:\n${result.unresolved.join("\n")}\n`,
+    );
+    process.exit(1);
+  }
+  const lookups = loadTimeLookups({ files, result });
+  if (lookups.length > 0) {
+    process.stderr.write(
+      `a module the gates load with its areas looks a text up while it loads; move it into a function:\n${lookups.join("\n")}\n`,
     );
     process.exit(1);
   }
@@ -512,8 +536,9 @@ function main() {
 
 /**
  * The Vite plugin that makes the gates: every `import("./Page")` whose module needs area texts
- * (gates.json) becomes `loadAreas("a", "b").then(() => import("./Page"))`, so the page's texts
- * are in the catalogs before its code runs, in every language that is loaded. Not in unit tests:
+ * (gates.json) becomes `Promise.all([loadAreas("a", "b"), import("./Page")])`, resolving to the
+ * module: both load at once, and the page's texts are in the shown language's catalog before
+ * it renders (it looks none up while it loads, `loadTimeLookups`). Not in unit tests:
  * vitest.setup.ts loads every area before a test runs.
  */
 export function i18nGates({ src = SRC } = {}) {
@@ -537,6 +562,98 @@ export function i18nGates({ src = SRC } = {}) {
   };
 }
 
+const TRANSLATES = /\b(?:translate|hasMessage)\s*\(/;
+const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
+
+/**
+ * Calls a module makes while it loads that may look up a text: the gate loads an area and the
+ * module at the same time (`gateImports`), so a gated module may not translate at load, only
+ * when it renders or runs. Checked for every module a gated import() reaches outside the start:
+ * each call outside any function body (and outside class fields, which run per instance) whose
+ * callee is `translate` or `hasMessage`, a function of the same module whose body looks one up,
+ * or an import from a module that looks one up anywhere. Conservative: a helper that never
+ * translates while sharing a module with one that does is named too.
+ */
+export function loadTimeLookups({ files = readSources(), result = analyze({ files }) } = {}) {
+  const reached = new Set();
+  for (const target of Object.keys(result.gates)) {
+    for (const name of staticClosure(result.graph, [target])) {
+      if (!result.start.has(name)) reached.add(name);
+    }
+  }
+  const found = [];
+  for (const name of [...reached].sort()) {
+    const text = files.get(name) ?? "";
+    if (!/\(/.test(text)) continue;
+    const parsed = parseSync(name, text);
+    const imported = new Map();
+    for (const one of parsed.module.staticImports) {
+      const from = resolveImport(files, name, one.moduleRequest.value);
+      for (const entry of one.entries) {
+        if (!entry.isType && from !== undefined) imported.set(entry.localName.value, from);
+      }
+    }
+    // The module's own functions that look a text up, by name.
+    const local = new Set();
+    for (const statement of parsed.program.body) {
+      const declaration = statement.declaration ?? statement;
+      if (declaration.type === "FunctionDeclaration" && declaration.id !== null) {
+        if (TRANSLATES.test(text.slice(declaration.start, declaration.end))) {
+          local.add(declaration.id.name);
+        }
+      } else if (declaration.type === "VariableDeclaration") {
+        for (const one of declaration.declarations) {
+          if (
+            one.id.type === "Identifier" &&
+            one.init !== null &&
+            FUNCTIONS.has(one.init.type) &&
+            TRANSLATES.test(text.slice(one.init.start, one.init.end))
+          ) {
+            local.add(one.id.name);
+          }
+        }
+      }
+    }
+    const rootName = (node) => {
+      let callee = node;
+      while (callee.type === "MemberExpression") callee = callee.object;
+      return callee.type === "Identifier" ? callee.name : undefined;
+    };
+    const walk = (node) => {
+      if (node === null || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        for (const child of node) walk(child);
+        return;
+      }
+      if (FUNCTIONS.has(node.type) || node.type === "PropertyDefinition") return;
+      if (node.type === "CallExpression" || node.type === "NewExpression") {
+        const callee = rootName(node.callee);
+        const from = callee === undefined ? undefined : imported.get(callee);
+        // A function the call is given or made of runs now too (`[...].map(() => ...)`, an IIFE).
+        const runsNow = [node.callee, ...node.arguments].some((one) => {
+          let inner = one;
+          while (inner.type === "ParenthesizedExpression") inner = inner.expression;
+          return FUNCTIONS.has(inner.type) && TRANSLATES.test(text.slice(inner.start, inner.end));
+        });
+        if (
+          runsNow ||
+          callee === "translate" ||
+          callee === "hasMessage" ||
+          (callee !== undefined && local.has(callee)) ||
+          (from !== undefined && TRANSLATES.test(files.get(from) ?? ""))
+        ) {
+          found.push(`${name}: ${text.slice(node.start, node.end).split("\n")[0]}`);
+        }
+      }
+      for (const key in node) {
+        if (key !== "parent") walk(node[key]);
+      }
+    };
+    walk(parsed.program);
+  }
+  return found;
+}
+
 /** `code` with every gated import() wrapped, or null when none is; exported for its test. */
 export function gateImports(code, name, gates, names) {
   const parsed = parseSync(name, code);
@@ -554,7 +671,10 @@ export function gateImports(code, name, gates, names) {
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
     const call = out.slice(edit.start, edit.end);
     const areas = edit.areas.map((area) => JSON.stringify(area)).join(", ");
-    out = `${out.slice(0, edit.start)}__kalzitLoadAreas(${areas}).then(() => ${call})${out.slice(edit.end)}`;
+    // Both at once: the module looks no text up while it loads (`loadTimeLookups`), only once
+    // it runs, and by then its areas are in.
+    const gated = `Promise.all([__kalzitLoadAreas(${areas}), ${call}]).then(([, module]) => module)`;
+    out = `${out.slice(0, edit.start)}${gated}${out.slice(edit.end)}`;
   }
   let i18n = posix.relative(posix.dirname(name), "i18n/i18n.ts");
   if (!i18n.startsWith(".")) i18n = `./${i18n}`;

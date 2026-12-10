@@ -56,6 +56,10 @@ export function differences(
 export function i18nGates(options?: { src?: string }): Plugin;
 export function i18nCatalogs(): Plugin;
 export function nestCatalog(texts: Readonly<Record<string, string>>): object;
+export function loadTimeLookups(input?: {
+  files?: ReadonlyMap<string, string>;
+  result?: Pick<Analysis, "graph" | "gates" | "start">;
+}): string[];
 export function gateImports(
   code: string,
   name: string,

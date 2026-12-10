@@ -5,7 +5,7 @@
 // import() needs. The build wraps those imports in `loadAreas` (the plugin `i18nGates` in the same
 // script), so a lazy page runs only once its texts are in the catalogs. Their keys are part of
 // `MessageKey` like all others; i18n.ts merges an area into the loaded catalogs (`loadArea`).
-import { AREAS, type AreaMessages } from "./areas";
+import { AREAS, type AreaMessages, START_ONLY_AREAS } from "./areas";
 import { flatten } from "./flatten";
 
 export type DeferredMessages = AreaMessages;
@@ -43,3 +43,17 @@ export const AREA_LOADERS = Object.fromEntries(
     },
   ]),
 ) as Record<DeferredArea, Record<"de" | "en", () => Promise<Messages>>>;
+
+const AREA_NAMES: ReadonlySet<string> = new Set(AREAS);
+
+/**
+ * The area a key lives in: its first segment when that names an area, else core (areas.test.ts
+ * holds every file to this, and scripts/i18n-split.mjs splits by it).
+ */
+export function areaOfKey(key: string): DeferredArea {
+  const prefix = key.split(".")[0] ?? "";
+  return (AREA_NAMES.has(prefix) ? prefix : "core") as DeferredArea;
+}
+
+/** Areas with nothing left to load: all their texts are in the start catalog. */
+export const START_ONLY: ReadonlySet<string> = new Set(START_ONLY_AREAS);
