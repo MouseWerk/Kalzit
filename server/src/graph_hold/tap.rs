@@ -15,6 +15,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::datasources::frame::Loan;
 use crate::locks::MutexExt;
 use crate::shapes::GraphSet;
 
@@ -45,11 +46,18 @@ pub struct GraphRead {
 pub struct StreamTap {
     pub caps: Caps,
     refs: Mutex<HashMap<String, Arc<RefTap>>>,
+    /// The memory of the held result the stream replaces, lent to its reads (`HeldResults::lend`).
+    loan: Option<Arc<Loan>>,
 }
 
 impl StreamTap {
     pub fn new(caps: Caps) -> Arc<Self> {
-        Arc::new(Self { caps, refs: Mutex::default() })
+        Self::lent(caps, None)
+    }
+
+    /// A tap whose reads may draw on `loan` once the server's memory has nothing left.
+    pub fn lent(caps: Caps, loan: Option<Arc<Loan>>) -> Arc<Self> {
+        Arc::new(Self { caps, refs: Mutex::default(), loan })
     }
 
     /// The tap of `ref_id`, made on first use.
@@ -157,6 +165,11 @@ pub async fn for_ref<F: Future>(ref_id: &str, read: Option<GraphRead>, f: F) -> 
 /// The caps of the stream this runs in, if any.
 pub fn active() -> Option<Caps> {
     STREAM.try_with(|s| s.caps).ok()
+}
+
+/// The loan of the stream this runs in, if it replaces a held result.
+pub fn loan() -> Option<Arc<Loan>> {
+    STREAM.try_with(|s| s.loan.clone()).ok().flatten()
 }
 
 /// The tap of the query this runs in, if it is part of a stream.

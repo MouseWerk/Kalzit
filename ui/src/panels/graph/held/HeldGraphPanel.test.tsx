@@ -319,6 +319,56 @@ describe("a held result on the canvas", () => {
     await waitFor(() => expect(ids()).not.toContain("k7"));
   });
 
+  it("counts the pulled request's edges again when a group opens beside the pulled nodes", async () => {
+    const pulls: { ids: string[]; maxEdges: number }[] = [];
+    const node = (id: string, label: string) => ({ id, labels: [label], properties: {} });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        const body = JSON.parse(String(init?.body));
+        if (path.endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 78_400, true), group("g:Produkt", 2)]));
+        }
+        if (path.endsWith("/search")) {
+          return Response.json({
+            hits: [{ node: node("k7", "Kunde"), path: ["g:Kunde"] }],
+            total: 1,
+          });
+        }
+        if (body.group === "g:Produkt") {
+          return lines([
+            { type: "nodes", items: [node("p1", "Produkt"), node("p2", "Produkt")] },
+            {
+              type: "edges",
+              items: [{ id: "e1", type: "KAUFT", from: "p1", to: "p2", properties: {} }],
+            },
+            { type: "end", nodesOf: 2, edgesOf: 1, missing: 0 },
+          ]);
+        }
+        pulls.push({ ids: body.ids, maxEdges: body.maxEdges });
+        return lines([
+          { type: "nodes", items: body.ids.map((id: string) => node(id, "Kunde")) },
+          { type: "end", nodesOf: body.ids.length, edgesOf: 0, missing: 0 },
+        ]);
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText("graphCanvas.held.search.label"), {
+      target: { value: "k7" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.search.show" }));
+    await waitFor(() => expect(ids()).toContain("k7"));
+    expect(pulls.at(-1)).toEqual({ ids: ["k7"], maxEdges: 100_000 });
+    // The group's edge is drawn now: the pulled request may read only what is still free.
+    act(() => canvas?.open("g:Produkt"));
+    await waitFor(() =>
+      expect(pulls.at(-1)).toEqual({ ids: ["k7", "p1", "p2"], maxEdges: 99_999 }),
+    );
+    await waitFor(() => expect(ids()).toEqual(expect.arrayContaining(["k7", "p1", "p2"])));
+  });
+
   it("says a lost right plainly and does not read again", async () => {
     vi.stubGlobal(
       "fetch",

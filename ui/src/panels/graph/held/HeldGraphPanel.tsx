@@ -404,6 +404,18 @@ export function HeldGraphPanel({
   );
   const taken = placesTaken(data ?? null, (composed?.nodes ?? 0) + pending.nodes);
   const freeEdges = Math.max(0, edgeLimit - (composed?.graph.edges.length ?? 0) - pending.edges);
+  // A group opened or closed beside the pulled-out nodes changes what the pulled request reads:
+  // its edges are counted again from what is free now (its own last edges included), so the
+  // whole drawing stays within the edge limit.
+  const besideKey = besidePulled.join("\n");
+  const onBesideChanged = useEffectEvent((_beside: string) => {
+    if (pulledIds.length === 0) return;
+    const pulledEdges = freeEdges + (pulledQuery.data?.edges.length ?? 0);
+    setState((s) => (s.pulledEdges === pulledEdges ? s : { ...s, pulledEdges }));
+  });
+  useEffect(() => {
+    onBesideChanged(besideKey);
+  }, [besideKey]);
   // A smaller limit (the window narrowed to a phone's): open groups close, the latest first,
   // then the pulled-out nodes, until what is drawn fits; a note says so.
   const over =
