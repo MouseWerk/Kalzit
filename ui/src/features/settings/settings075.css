@@ -283,25 +283,29 @@
     overflow-x: auto;
   }
 
-  .s75-runs {
+  /*
+   * The runs table is also a .data-table (dashboards/ui/shared.css): its rules name both classes,
+   * so they win over the data table's whatever the order the two sheets load in.
+   */
+  .data-table.s75-runs {
     width: 100%;
     border: 0;
     border-radius: 0 0 var(--radius-lg-inner) var(--radius-lg-inner);
     font-variant-numeric: tabular-nums;
   }
 
-  .s75-runs th,
-  .s75-runs td {
+  .data-table.s75-runs th,
+  .data-table.s75-runs td {
     padding-inline: var(--space-4);
   }
 
-  .s75-runs td {
+  .data-table.s75-runs td {
     vertical-align: top;
     padding-block: var(--space-2);
     overflow-wrap: normal;
   }
 
-  .s75-runs .s75-num {
+  .data-table.s75-runs .s75-num {
     text-align: end;
     white-space: nowrap;
   }
@@ -314,20 +318,20 @@
   }
 
   @media (max-width: 40rem) {
-    .s75-runs tr {
+    .data-table.s75-runs tr {
       padding-inline: var(--space-4);
     }
 
     /* The stacked form's own spacing: no cell padding, the label's room before each value. */
-    .s75-runs td {
+    .data-table.s75-runs td {
       padding: 0;
     }
 
-    .s75-runs td[data-label] {
+    .data-table.s75-runs td[data-label] {
       padding-inline-start: var(--space-stack-label);
     }
 
-    .s75-runs .s75-num {
+    .data-table.s75-runs .s75-num {
       text-align: start;
     }
 

@@ -239,14 +239,18 @@ describe("selecting a panel while editing", () => {
     await user.type(y, "0");
     await user.tab();
     await waitFor(() => expect((y as HTMLInputElement).value).toBe("0"));
+    // Orders, which Returns now covers, went below it.
+    const orders = screen.getByRole("article", { name: "Orders" });
+    await waitFor(() => expect(orders.style.getPropertyValue("--row")).toBe("5"));
 
     const x = within(inspector).getByRole("spinbutton", { name: "Column (X)" });
     await user.clear(x);
     await user.type(x, "30{Enter}");
     await waitFor(() => expect((x as HTMLInputElement).value).toBe("12"));
+    // Returns left Orders' columns: Orders floats back up into the free space.
     inspector = await selectPanel(user, "Orders");
     const ordersY = within(inspector).getByRole("spinbutton", { name: "Row (Y)" });
-    expect((ordersY as HTMLInputElement).value).toBe("4");
+    expect((ordersY as HTMLInputElement).value).toBe("0");
   });
 
   it("shows a description as text, never as markup", async () => {

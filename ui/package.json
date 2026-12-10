@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "licenses": "node scripts/licenses.mjs",
-    "build": "npm run licenses && npm run typecheck && vite build",
+    "build": "npm run licenses && npm run typecheck && vite build && node scripts/built-layers.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "kit:baseline": "node scripts/kit-baseline.mjs",
     "cascade:baseline": "node scripts/cascade-baseline.mjs",
@@ -67,7 +67,7 @@
     "graphology-types": "0.24.8",
     "jsdom": "30.1.3",
     "typescript": "7.0.2",
-    "vite": "8.3.8",
+    "vite": "8.4.1",
     "vitest": "5.1.2"
   }
 }
