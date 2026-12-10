@@ -412,7 +412,8 @@ export function GraphPanelBody({
   const restoreTimeBar = timeBarState.restore;
   // The bar shows once a source is set up, or as the person opened or closed it (T).
   const [timeBarOpen, setTimeBarOpen] = useState<boolean | null>(null);
-  const timeBarShown = timeBarOpen ?? timeBarState.bar.sources.length > 0;
+  // A held result has no filters, time bar or data export yet (they work on loaded nodes).
+  const timeBarShown = held === null && (timeBarOpen ?? timeBarState.bar.sources.length > 0);
   const [timeFocus, setTimeFocus] = useState(0);
   // A range under way (dragging, playing): drawn at once, kept when it ends.
   const [timePreview, setTimePreview] = useState<BarRange | null>(null);
@@ -420,7 +421,7 @@ export function GraphPanelBody({
   const [onlyChanges, setOnlyChanges] = useState(false);
   // The bar shows while filters are set, or as the person opened or closed it (Shift+F).
   const [filterBarOpen, setFilterBarOpen] = useState<boolean | null>(null);
-  const filterBarShown = filterBarOpen ?? filters.set.filters.length > 0;
+  const filterBarShown = held === null && (filterBarOpen ?? filters.set.filters.length > 0);
   const [filterFocus, setFilterFocus] = useState(0);
   // Each pinned node as it was when pinned (kept while its step is gone).
   const [pinned, setPinned] = useState<ReadonlyMap<string, PinnedNode>>(NO_PINS);
@@ -2612,7 +2613,7 @@ export function GraphPanelBody({
               ]
             : []),
           // The selected nodes as a file: the export's dialog, where "Selection" is a scope.
-          ...(host.exportData?.allowed === true
+          ...(host.exportData?.allowed === true && held === null
             ? [
                 { kind: "separator" as const, key: "s2" },
                 {
@@ -2926,13 +2927,17 @@ export function GraphPanelBody({
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
-        filters={{
-          count: filters.set.filters.length,
-          open: filterBarShown,
-          toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
-        }}
+        filters={
+          held !== null
+            ? undefined
+            : {
+                count: filters.set.filters.length,
+                open: filterBarShown,
+                toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
+              }
+        }
         time={
-          short
+          short || held !== null
             ? undefined
             : {
                 open: timeBarShown,
@@ -2987,6 +2992,7 @@ export function GraphPanelBody({
           own={own}
           open={exportOpen}
           onOpen={setExportOpen}
+          dataNote={held === null ? undefined : t("graphCanvas.held.noDataExport")}
           legend={{
             labels: legend,
             hidden: hiddenLabels,

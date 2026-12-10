@@ -12,6 +12,7 @@ import {
   groupNodeId,
   initialHeld,
   isBelow,
+  pendingDraw,
   planOpen,
   prune,
   rootLabel,
@@ -185,5 +186,21 @@ describe("a held result's groups on the canvas", () => {
     expect(closed.expand).toEqual(["g:Kunde"]);
     expect(closed.trail).toBeNull();
     expect(prune(state, summary).open.map((o) => o.group)).toEqual(["g:Produkt"]);
+  });
+
+  it("counts opens still on their way against the draw limit, nodes and edges", () => {
+    const withEdges: HeldSummary = {
+      ...summary,
+      groups: [group("g:Kunde", 900, { innerEdges: 4_000 }), group("g:Produkt", 3)],
+    };
+    const open = [
+      { group: "g:Kunde", max: 500, partial: true, edges: 1_000 },
+      { group: "g:Produkt", max: 10, partial: false },
+    ];
+    // Neither has come yet: the best 500 customers with at most 1,000 edges, the 3 products,
+    // and 2 pulled-out nodes on their way.
+    expect(pendingDraw(withEdges, open, [false, false], 2)).toEqual({ nodes: 505, edges: 1_000 });
+    // Once a group's nodes are there, the canvas counts them instead.
+    expect(pendingDraw(withEdges, open, [true, false], 0)).toEqual({ nodes: 3, edges: 0 });
   });
 });

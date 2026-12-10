@@ -276,10 +276,12 @@ impl T {
         let id = uuid::Uuid::now_v7().to_string();
         sqlx::query(
             "INSERT INTO datasources (id, org_id, name, kind, settings, created_at, updated_at) \
-             VALUES ($1, $2, 'Handelsnetz', 'biggraph', $3, 0, 0)",
+             VALUES ($1, $2, $3, 'biggraph', $4, 0, 0)",
         )
         .bind(&id)
         .bind(&self.org)
+        // Names are unique per organization: one test may need several sources.
+        .bind(format!("Handelsnetz {}", &id[id.len() - 6..]))
         .bind(settings.to_string())
         .execute(&self.state.db)
         .await
@@ -775,6 +777,46 @@ async fn a_stream_lifts_a_pattern_limit_for_graphs() {
     // A stream reads its matches up to the hold limits.
     let graph = t.stream(&source, query, &t.owner).await;
     assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 6_000, "{}", graph.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_lifted_pattern_limit_still_keeps_the_sources_and_the_querys_limits() {
+    let t = T::new().await;
+    t.state.datasources.test_settings.lock().unwrap().insert("datasources.max_rows".into(), json!(50));
+    let query = json!({ "nodes": 6_000, "edges": 0, "pattern": true });
+    // The source's own `maxRows` caps the lifted limit.
+    let capped = t.source_with(json!({ "maxRows": 700 })).await;
+    let graph = t.stream(&capped, query.clone(), &t.owner).await;
+    assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 700, "{}", graph.text());
+    // So does the query's own limit.
+    let source = t.source().await;
+    let mut body = free(&source, query.clone());
+    body["queries"][0]["limit"] = json!(300);
+    let graph = t.post("~/query/stream", body, &t.owner).await;
+    assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 300, "{}", graph.text());
+    // A viewer's panel stream reads its stored pattern up to the lifted limit, within the
+    // source's `maxRows`.
+    let (_, viewer) = t.member("Vera", "viewer").await;
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [
+            { "id": "g1", "type": "graph", "title": "Alle", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+              "targets": [{ "refId": "A", "datasourceId": source, "query": query.clone() }] },
+            { "id": "g2", "type": "graph", "title": "Begrenzt", "grid": { "x": 0, "y": 8, "w": 12, "h": 8 },
+              "targets": [{ "refId": "A", "datasourceId": capped, "query": query }] }
+        ]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let body = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW }, "cursors": {} });
+    for (panel, nodes) in [("g1", 6_000), ("g2", 700)] {
+        let r = t.post(&format!("~/dashboards/{dashboard}/panels/{panel}/query/stream"), body.clone(), &viewer).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], nodes, "{panel}: {}", r.text());
+    }
     t.finish().await;
 }
 

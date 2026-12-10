@@ -13,6 +13,7 @@ vi.mock("../../../i18n/i18n", () => ({
       params === undefined ? key : `${key} ${JSON.stringify(params)}`,
     language: "en",
   }),
+  hasMessage: () => false,
 }));
 
 const schema = {
@@ -123,8 +124,9 @@ describe("a held result on the canvas", () => {
       body: {
         levels: [{ by: "label" }],
         group: "g:Produkt",
-        ids: [],
         maxNodes: 19_999,
+        // No edges are drawn yet: all of the canvas's edges are free.
+        maxEdges: 100_000,
         partial: false,
       },
     });
@@ -222,5 +224,124 @@ describe("a held result on the canvas", () => {
     expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.caption).toMatch(/captionPulled/);
     act(() => canvas?.pullBack("k7"));
     await waitFor(() => expect(ids()).not.toContain("k7"));
+  });
+
+  it("says a lost right plainly and does not read again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            error: {
+              code: "not_found",
+              message: "gone",
+              reason: "graph.result_gone",
+              params: { cause: "rights" },
+            },
+          },
+          { status: 404 },
+        ),
+      ),
+    );
+    const { client } = screenOf([heldGraph("r_rights")]);
+    const reread = vi.spyOn(client, "invalidateQueries");
+    await waitFor(() => expect(screen.getAllByText("graphCanvas.held.rights")).toHaveLength(2));
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it("takes the overview the stream ended with instead of asking for it", async () => {
+    const fetch = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    const graph = heldGraph();
+    const held = (graph.graph as HeldGraphSet).held;
+    held.summary = summary([group("g:Kunde", 78_400, true)]) as NonNullable<typeof held.summary>;
+    screenOf([graph]);
+    await waitFor(() => expect(ids()).toEqual([groupNodeId("g:Kunde")]));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("puts a group back and asks when the server finds it too large for the free places", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 400), group("g:Produkt", 3)]));
+        }
+        return Response.json(
+          {
+            error: {
+              code: "conflict",
+              message: "too many",
+              reason: "graph.draw_budget",
+              params: { nodes: "400", max: "120", next: "false" },
+            },
+          },
+          { status: 409 },
+        );
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    act(() => canvas?.open("g:Kunde"));
+    await waitFor(() => expect(screen.getAllByText(/graphCanvas.held.tooLarge/)).toHaveLength(1));
+    expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.open).toBe(false);
+  });
+
+  it("draws less on a phone and counts opens on their way against it", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 3_000), group("g:Produkt", 2_500)]));
+        }
+        bodies.push(JSON.parse(String(init?.body)));
+        // Never answers: the open stays on its way.
+        return new Promise<Response>(() => {});
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    expect(screen.getByText(/graphCanvas.held.places/).textContent).toContain('"limit":"5,000"');
+    act(() => canvas?.open("g:Kunde"));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ maxNodes: 4_999, maxEdges: 25_000 });
+    // The first group's 3,000 nodes count before they come: the second no longer fits.
+    act(() => canvas?.open("g:Produkt"));
+    expect(screen.getAllByText(/graphCanvas.held.tooLarge/)).toHaveLength(2);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("reads again once when a search finds the result gone", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 78_400, true)]));
+        }
+        return Response.json(
+          {
+            error: {
+              code: "not_found",
+              message: "gone",
+              reason: "graph.result_gone",
+              params: { cause: "gone" },
+            },
+          },
+          { status: 404 },
+        );
+      }),
+    );
+    const { client } = screenOf([heldGraph("r_search_gone")]);
+    const reread = vi.spyOn(client, "invalidateQueries");
+    await waitFor(() => expect(ids()).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("graphCanvas.held.search.label"), {
+      target: { value: "mia" },
+    });
+    await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
   });
 });

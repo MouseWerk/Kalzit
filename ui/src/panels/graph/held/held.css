@@ -13,13 +13,7 @@
   }
 
   .graph-reading__card {
-    display: grid;
-    gap: var(--space-2);
     inline-size: min(100%, var(--size-graph-reading-card));
-    padding: var(--space-3);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
   }
 
   .graph-reading__title {
@@ -222,13 +216,7 @@
   }
 
   .graph-held__levels {
-    display: grid;
-    gap: var(--space-2);
     inline-size: min(100%, var(--size-graph-levels-card));
-    padding: var(--space-2);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
   }
 
   .graph-held__levels-title {

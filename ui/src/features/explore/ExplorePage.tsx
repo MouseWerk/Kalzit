@@ -124,6 +124,7 @@ import {
 import { preloadCodeEditor } from "../datasources/editors/CodeEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
 import { readGraphs, runQueryStreamed, STREAM_RETRY } from "../datasources/graphStream";
+import { useHeldOwner } from "../datasources/heldOwner";
 import { addMatch, isMongoQuery, parseMongoQuery } from "../datasources/mongoQuery";
 import {
   emptyQuery,
@@ -487,6 +488,8 @@ function Explore({
     pendingText[datasource.id] === true &&
     familyOf(datasource.kind) !== "mongo";
 
+  // Explore owns the graph results it holds: leaving it or the next run releases them.
+  const heldOwner = useHeldOwner("explore");
   const result = useQuery({
     queryKey: [EXPLORE_KEY, orgId, submitted],
     enabled: submitted !== null,
@@ -513,6 +516,8 @@ function Explore({
         kind !== undefined && GRAPH_STREAM_KINDS.has(kind)
           ? await readGraphs(
               exploreReadingKey(orgId),
+              heldOwner,
+              orgId,
               (options) => runQueryStreamed(orgId, body, options),
               signal,
             )

@@ -117,8 +117,8 @@ import {
   firstLoad,
   type PanelQueryInput,
   panelDistribution,
-  panelReadingKey,
   type TargetDistribution,
+  usePanelReadingKey,
   usePanelResults,
 } from "./usePanelResults";
 
@@ -296,6 +296,7 @@ export function PanelCard({
     keepHandleFocus.current = false;
   });
   const results = usePanelResults({ ...query, panel });
+  const readingKey = usePanelReadingKey({ ...query, panel });
   // Pages loaded after the answer through its document sets' cursors.
   const paged = usePanelPages({ ...query, panel }, results);
   // Retry after a data source error: the same request again. Stable, so the body is not drawn
@@ -660,9 +661,7 @@ export function PanelCard({
       title={title}
       range={range}
       pending={stale === null && firstLoad(results)}
-      reading={
-        GRAPH_STREAM_PANELS.has(panel.type) ? panelReadingKey({ ...query, panel }) : undefined
-      }
+      reading={GRAPH_STREAM_PANELS.has(panel.type) ? readingKey : undefined}
       error={stale === null ? results.error : null}
       outcomes={outcomes}
       revision={

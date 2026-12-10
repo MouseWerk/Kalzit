@@ -185,7 +185,8 @@ test.describe("graph algorithms", () => {
     await signIn(page, viewer.email, viewer.password);
     const queries: string[] = [];
     page.on("request", (request) => {
-      if (/\/query$/.test(new URL(request.url()).pathname)) queries.push(request.url());
+      // Graph panels read as a stream (`…/query/stream`); both count as a query.
+      if (/\/query(\/stream)?$/.test(new URL(request.url()).pathname)) queries.push(request.url());
     });
     await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
     const panel = card(page, PANELS.shop);
