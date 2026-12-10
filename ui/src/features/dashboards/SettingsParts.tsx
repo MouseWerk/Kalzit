@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { TextField } from "../../components/TextField";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { datasourcesQuery } from "../datasources/api";
 import { QueryEditor, type QueryEditorProps } from "../datasources/editors/QueryEditor";
 import { emptyQuery, JIRA_ANNOTATION_QUERY } from "../datasources/queryKinds";
@@ -14,9 +14,9 @@ import { Select } from "../../components/Select";
 
 // Jira's annotation form loads with the Jira texts (area jira).
 const JIRA_ANNOTATION_EDITOR = pieceSource<QueryEditorProps>(() =>
-  loadArea("jira")
-    .then(() => import("../datasources/editors/JiraAnnotationEditor"))
-    .then((module) => ({ default: module.JiraAnnotationEditor })),
+  import("../datasources/editors/JiraAnnotationEditor").then((module) => ({
+    default: module.JiraAnnotationEditor,
+  })),
 );
 
 /**

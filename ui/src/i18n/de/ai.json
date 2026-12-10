@@ -237,8 +237,6 @@
   "ai.reason.ai.chat_tool_arguments": "Der Assistent hat ein Werkzeug mit fehlenden oder falschen Angaben aufgerufen.",
   "ai.reason.ai.chat_tool_limit": "Diese Antwort hat ihre {max} Werkzeugaufrufe verbraucht.",
   "ai.notice.sends.chat": "Für „Fragen“ gehen deine Fragen, das Schema der freigegebenen Quellen und bis zu {rows} Zeilen je Abfrage, die der Assistent mit deinen Rechten ausführt, an {provider} ({host}).",
-  "ai.chat.nav": "Fragen",
-  "ai.chat.beta": "Beta",
   "ai.chat.title": "Fragen",
   "ai.chat.newChat": "Neuer Chat",
   "ai.chat.conversation": "Unterhaltung",
