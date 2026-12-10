@@ -57,6 +57,7 @@ import { useSourceKinds, useSourceNames, useSourceReadable } from "../datasource
 import type { DashboardMark } from "./annotations";
 import "./dashboards.css";
 import "./dashboardTools.css";
+import "./toolbar.css";
 import { PanelAlertMarksContext } from "../../panels/alertMarks";
 import { PanelAiSummary } from "../ai/PanelAiSummary";
 import { featureUsable, useAiStatusFor } from "../ai/useAiStatus";

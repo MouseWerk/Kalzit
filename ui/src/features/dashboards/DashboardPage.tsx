@@ -2555,10 +2555,11 @@ function DashboardView({
                             icon="arrowLeft"
                             className="dash-view__back"
                             aria-label={t("dashboardTools.view.backTo", { title: dashboardTitle })}
-                            title={t("dashboardTools.view.backTo", { title: dashboardTitle })}
                             onClick={leaveView}
                           >
-                            <span className="dash-view__back-name truncate">{dashboardTitle}</span>
+                            <span className="dash-view__back-name truncate" title={dashboardTitle}>
+                              {dashboardTitle}
+                            </span>
                           </Button>
                           <div className="dash-view__heading" ref={setViewHeading} />
                         </>
