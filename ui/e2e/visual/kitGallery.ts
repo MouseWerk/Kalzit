@@ -181,7 +181,7 @@ export const STEPS: readonly Step[] = [
     run: async (page) => {
       await toTop(page, "overlays");
       await inGroup(page, "overlays").getByRole("button", { name: "Open confirmation" }).click();
-      await page.getByRole("alertdialog").waitFor();
+      await page.getByRole("dialog", { name: "Delete the dashboard?" }).waitFor();
     },
   },
   {
