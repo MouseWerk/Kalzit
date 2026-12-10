@@ -580,8 +580,9 @@ Configuration sections are `server`, `tls`, `security`, `sessions`, `database`, 
 - **Own database:** SQLite (default, one server) or PostgreSQL (`database.url`). On PostgreSQL,
   `database.keepalive_secs` (60) and `database.idle_timeout_secs` (180) keep connections alive
   through firewalls that drop idle ones ([Firewalls and idle connections](docs/operations/high-availability.md#firewalls-and-idle-connections)).
-- **Log:** `log.level` is a filter such as `"info"` or `"kalzit=debug,info"`. The SOCKS5 client
-  and PostgreSQL's notices log from WARN on unless the filter names them (`fast_socks5=info`).
+- **Log:** `log.level` is a filter such as `"info"` or `"kalzit=debug,info"`. With a global level
+  of info, debug or trace, the SOCKS5 client and PostgreSQL's notices still log from WARN on
+  only, unless the filter names them (`fast_socks5=info`).
 - **HTTPS:** your own certificate and key in PEM (`tls.cert_file`, `tls.key_file`), reloaded
   without a restart, or without them automatic certificates from Let's Encrypt or another ACME
   authority, set up in Settings, Network ([HTTPS and certificates](docs/guide/https.md));

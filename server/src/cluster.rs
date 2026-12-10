@@ -447,9 +447,15 @@ impl Cluster {
         self.listen_backend.load(Ordering::SeqCst)
     }
 
+    /// Notes the process id of the listener's connection. Bounded by `NOTE_LISTENER_WAIT`, so a
+    /// connection that stalls here cannot hold up a stop; it then counts as unknown (0).
     async fn note_listener(&self, listener: &mut sqlx::postgres::PgListener) {
-        let pid: Result<(i32,), _> = sqlx::query_as("SELECT pg_backend_pid()").fetch_one(&mut *listener).await;
-        self.listen_backend.store(pid.map_or(0, |(p,)| i64::from(p)), Ordering::SeqCst);
+        let asked = sqlx::query_as::<_, (i32,)>("SELECT pg_backend_pid()").fetch_one(&mut *listener);
+        let pid = match tokio::time::timeout(NOTE_LISTENER_WAIT, asked).await {
+            Ok(Ok((pid,))) => i64::from(pid),
+            _ => 0,
+        };
+        self.listen_backend.store(pid, Ordering::SeqCst);
     }
 
     /// The node id kept in the data directory (`node_id`); empty before `boot`.
@@ -930,10 +936,13 @@ fn spawn_listener(state: AppState) {
             };
             match listener {
                 Ok(mut listener) => {
-                    let since = Instant::now();
+                    // When the current connection opened (sqlx's own reconnects included).
+                    let mut since = Instant::now();
                     match (failures >= LISTEN_WARN_AFTER, ended.take()) {
                         (true, _) => {
-                            tracing::info!("listening for changes of the other servers again after {failures} failed tries")
+                            tracing::info!(
+                                "listening for changes of the other servers again after {failures} failed tries"
+                            )
                         }
                         (false, Some(why)) => tracing::info!(
                             "the notification connection to the database was closed ({why}); connected again"
@@ -955,8 +964,15 @@ fn spawn_listener(state: AppState) {
                         match note {
                             Ok(Some(_)) => cluster.wake.notify_one(),
                             // The driver found the connection closed (end of stream, broken pipe)
-                            // and has already connected and listened again.
+                            // and has already connected and listened again. Closed again right
+                            // after that: handled as a failed try below, with its wait.
                             Ok(None) => {
+                                if since.elapsed() < LISTEN_STABLE {
+                                    break sqlx::Error::Protocol(
+                                        "the connection was closed again right after it opened".into(),
+                                    );
+                                }
+                                since = Instant::now();
                                 tracing::info!(
                                     "the notification connection to the database was closed; connected again"
                                 );
@@ -972,15 +988,16 @@ fn spawn_listener(state: AppState) {
                     tracing::debug!("the notification connection to the database ended: {error}");
                     // A connection that worked for a while is replaced at once; one that ends
                     // right after it opened counts as a failed try, so this never spins.
-                    if since.elapsed() >= LISTEN_STABLE {
-                        failures = 0;
+                    let again_now;
+                    (failures, again_now) = after_end(since.elapsed(), failures);
+                    if again_now {
                         ended = Some(error.to_string());
                         continue;
                     }
-                    failures += 1;
                     if failures >= LISTEN_WARN_AFTER {
                         tracing::warn!(
-                            "the notification connection to the database ended right after it opened, {failures}                              times in a row: {error}; reading changes every second meanwhile"
+                            "the notification connection to the database ended right after it opened, {failures} \
+                             times in a row: {error}; reading changes every second meanwhile"
                         );
                     } else {
                         ended = Some(error.to_string());
@@ -1018,6 +1035,18 @@ fn close_now(pool: &sqlx::PgPool) {
 const LISTEN_WARN_AFTER: u32 = 3;
 /// A notification connection that lasted this long worked; it is replaced at once when it ends.
 const LISTEN_STABLE: Duration = Duration::from_secs(5);
+
+/// How long noting the listener's process id may take (`Cluster::note_listener`), below the
+/// time a stop waits for background tasks.
+const NOTE_LISTENER_WAIT: Duration = Duration::from_secs(2);
+
+/// After a notification connection that lasted `lived` ended, with `failures` failed tries
+/// before it: the failed tries from now on, and whether to connect again at once. One that
+/// worked (`LISTEN_STABLE`) is replaced at once; one that ended right after it opened is a
+/// failed try and waits `listen_backoff`, so a link that keeps dying never spins.
+fn after_end(lived: Duration, failures: u32) -> (u32, bool) {
+    if lived >= LISTEN_STABLE { (0, true) } else { (failures + 1, false) }
+}
 
 /// The wait before the next connect after `failures` failed ones in a row: 1 second, doubling
 /// up to 30.
@@ -1592,6 +1621,25 @@ pub async fn view(state: &AppState) -> Result<ClusterView, sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A notification connection that worked is replaced at once; one that ends right after it
+    /// opened (also by the driver's own reconnect) waits longer each time, up to 30 seconds.
+    #[test]
+    fn a_link_that_keeps_dying_backs_off() {
+        assert_eq!(after_end(LISTEN_STABLE, 4), (0, true));
+        assert_eq!(after_end(Duration::from_secs(600), 0), (0, true));
+        assert_eq!(after_end(Duration::from_millis(10), 0), (1, false));
+        let mut failures = 0;
+        let mut waits = Vec::new();
+        for _ in 0..8 {
+            let again_now;
+            (failures, again_now) = after_end(Duration::from_millis(10), failures);
+            assert!(!again_now);
+            waits.push(listen_backoff(failures).as_secs());
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
+        assert!(failures >= LISTEN_WARN_AFTER);
+    }
 
     #[test]
     fn changes_survive_their_row() {

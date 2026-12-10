@@ -269,7 +269,9 @@ on PostgreSQL as much as for several. Kalzit keeps its connections alive:
   keepalive probes after 60 idle seconds, then every 10 seconds (`tcp_keepalives_idle` and
   `tcp_keepalives_interval` for that connection). The probes and their answers pass the firewall
   and keep the connection known there. A database or pooler that refuses this leaves the
-  connection as it was.
+  connection as it was. Behind a pooler such as PgBouncer in transaction mode, the setting
+  reaches the pooler's own connection to the database; the link from Kalzit to the pooler is
+  kept alive by the pooler's keepalive settings (PgBouncer: `tcp_keepalive`, `tcp_keepidle`).
 - **Idle connections close.** The pool closes a connection that was not used for 180 seconds, uses
   one connection for 30 minutes at most, and tests a connection before it hands it out.
 - **The notification connection** (`LISTEN`) is replaced at once when it ends; meanwhile the

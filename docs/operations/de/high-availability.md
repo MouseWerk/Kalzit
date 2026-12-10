@@ -287,7 +287,10 @@ Server auf PostgreSQL genauso wie für mehrere. Kalzit hält seine Verbindungen 
   ruhigen Sekunden TCP-Keepalive-Proben zu senden, danach alle 10 Sekunden (`tcp_keepalives_idle`
   und `tcp_keepalives_interval` für diese Verbindung). Die Proben und ihre Antworten passieren die
   Firewall und halten die Verbindung dort bekannt. Lehnt eine Datenbank oder ein Pooler das ab,
-  bleibt die Verbindung, wie sie war.
+  bleibt die Verbindung, wie sie war. Hinter einem Pooler wie PgBouncer im Transaktionsmodus
+  erreicht die Einstellung die eigene Verbindung des Poolers zur Datenbank; die Verbindung von
+  Kalzit zum Pooler halten dessen Keepalive-Einstellungen am Leben (PgBouncer: `tcp_keepalive`,
+  `tcp_keepidle`).
 - **Ruhende Verbindungen schließen.** Der Pool schließt eine Verbindung, die 180 Sekunden nicht
   benutzt wurde, nutzt eine Verbindung höchstens 30 Minuten und prüft sie, bevor er sie herausgibt.
 - **Die Benachrichtigungsverbindung** (`LISTEN`) wird sofort ersetzt, wenn sie endet; solange liest
