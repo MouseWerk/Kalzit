@@ -1646,7 +1646,7 @@ impl DataSources {
         let rows = limit.map_or(own, |l| own.min(l.max(1)));
         Ok(crate::graph_hold::tap::GraphRead {
             max_rows: usize::try_from(rows).unwrap_or(usize::MAX),
-            budget: state.graph_results.reading_budget(caps),
+            budget: state.graph_results.reading_budget(caps, crate::graph_hold::tap::loan()),
         })
     }
 

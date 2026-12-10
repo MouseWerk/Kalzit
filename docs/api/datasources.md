@@ -2428,9 +2428,16 @@ lower them. Only graphs read past the row limit: a table or documents from the s
 may go up to the same read limit here instead of `datasources.max_rows`. `POST /query` keeps its
 limits.
 
-Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
-query again). On a panel's stream, `share=<token>` (1 to 100 characters; the UI sends its page and
-the dashboard's run, which a refresh changes) lets panels of one dashboard share a read: when the
+Query `replaces=<resultId>` names a held result of the caller that the new read stands in for
+(running a query again): its memory counts as free for the new read (the read may use it once
+the rest is taken, at most its size, until it is released), and it goes first when the caller
+holds too many. It is released once the new read holds a result or ends with `done`; a read that
+fails or is stopped before either keeps it, so a view still showing it can work on. What a closed
+free read kept is held beside it, and the client releases the one it no longer shows. Another
+person's id is left alone.
+
+On a panel's stream, `share=<token>` (1 to 100 characters; the UI sends its page and the
+dashboard's run, which a refresh changes) lets panels of one dashboard share a read: when the
 same person asks with the same token for a panel with the same stored queries, query options,
 dashboard version and request, they get the held results of the first panel's read instead of a
 read of their own. A panel that asks while that read runs follows its `progress` lines and then

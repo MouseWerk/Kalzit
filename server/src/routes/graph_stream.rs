@@ -86,8 +86,10 @@ pub fn routes() -> Vec<RouteDef> {
     ]
 }
 
-/// `?replaces=<resultId>`: the caller's earlier result of the same view, released before the new
-/// read starts (board frame 17, "Tab geschlossen": running a query again frees the old result).
+/// `?replaces=<resultId>`: the caller's earlier result of the same view (board frame 17, "Tab
+/// geschlossen": running a query again frees the old result). Its memory counts as free for the
+/// new read; it is released once the new read holds a result or ends well, and kept when the
+/// new read fails or is stopped, since the view still shows it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StreamParams {
@@ -148,22 +150,27 @@ pub(crate) struct Hold {
     pub quiet: bool,
     /// The key of a read other panels may share (`graph_hold::share`).
     pub share: Option<String>,
+    /// The owner's earlier result this run stands in for (`?replaces=`), checked to be theirs.
+    pub replaces: Option<String>,
 }
 
 /// The run behind a stream: it answers like the route it streams.
 pub(crate) type Job = Pin<Box<dyn Future<Output = ApiResult<QueryResponse>> + Send>>;
 
-/// Releases the result `replaces` names when `owner` holds it.
-pub(crate) fn release_replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) {
-    let Some(id) = replaces else { return };
-    if state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).is_ok() {
-        state.graph_results.remove(id);
-    }
+/// The result `replaces` names when `owner` holds it; any other id is left alone.
+pub(crate) fn replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) -> Option<String> {
+    let id = replaces?;
+    state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).ok().map(|_| id.to_string())
 }
 
-/// Refuses a new read while the server's memory for held results is full (frame 20).
-pub(crate) fn check_room(state: &AppState, limits: &HoldLimits) -> ApiResult<()> {
-    if state.graph_results.has_room(limits, state.clock.monotonic_ms()) { Ok(()) } else { Err(graph_hold::busy()) }
+/// Refuses a new read while the server's memory for held results is full (frame 20); what the
+/// read replaces counts as free.
+pub(crate) fn check_room(state: &AppState, limits: &HoldLimits, replaces: Option<&str>) -> ApiResult<()> {
+    if state.graph_results.has_room_replacing(limits, state.clock.monotonic_ms(), replaces) {
+        Ok(())
+    } else {
+        Err(graph_hold::busy())
+    }
 }
 
 async fn free(
@@ -176,8 +183,8 @@ async fn free(
     query::check_free(&state, &req).await?;
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits, replaces.as_deref())?;
     let refresh = wants_refresh(&headers, req.refresh);
     let sources = req.queries.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
     // A query with steps is answered only after its steps ran over the complete graph.
@@ -186,7 +193,8 @@ async fn free(
         let state = state.clone();
         Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
     };
-    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false, share: None };
+    let hold =
+        Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false, share: None, replaces };
     Ok(respond(state, hold, job))
 }
 
@@ -226,7 +234,7 @@ async fn panel(
     req.refresh = Some(wants_refresh(&headers, req.refresh));
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
     let found = share.as_deref().and_then(|key| state.graph_results.shares.find(key));
     if let (Some(Found::Held(ids)), Some(key)) = (&found, &share) {
         match shared_results(&state, &owner, ids) {
@@ -234,6 +242,7 @@ async fn panel(
                 for h in &helds {
                     h.add_view(&panel_id);
                 }
+                release_shown(&state, replaces.as_deref(), ids);
                 return Ok(replay_all(&state, helds).await);
             }
             None => state.graph_results.shares.forget(key),
@@ -255,12 +264,20 @@ async fn panel(
         })
     };
     // The panel's steps and its trimming for readers run on complete answers only (M4).
-    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, share };
+    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, share, replaces };
     if let Some(Found::Reading { tap, done }) = found {
         return Ok(follow(state, hold, job, tap, done, viewer));
     }
-    check_room(&state, &limits)?;
+    check_room(&state, &limits, hold.replaces.as_deref())?;
     Ok(respond(state, hold, job))
+}
+
+/// Releases the result a panel's run replaces once the panel shows another panel's shared
+/// results instead, unless it is one of them.
+fn release_shown(state: &AppState, replaces: Option<&str>, shown: &[String]) {
+    if let Some(id) = replaces.filter(|id| !shown.iter().any(|s| s == id)) {
+        state.graph_results.remove(id);
+    }
 }
 
 /// The held results `ids` when all are still there for `owner`.
@@ -322,6 +339,7 @@ fn follow(
             for h in &helds {
                 h.add_view(&panel_id);
             }
+            release_shown(&state, hold.replaces.as_deref(), &ids);
             for l in replay_lines(&state, helds).await {
                 if tx.send(l).await.is_err() {
                     return;
@@ -330,7 +348,7 @@ fn follow(
             let _ = tx.send(line(&json!({ "type": "done" }))).await;
             return;
         }
-        if let Err(e) = check_room(&state, &hold.limits) {
+        if let Err(e) = check_room(&state, &hold.limits, hold.replaces.as_deref()) {
             let error = crate::datasources::api_error_body(e);
             let _ = tx.send(line(&json!({ "type": "error", "error": error }))).await;
             return;
@@ -468,6 +486,9 @@ impl Driver {
         }
     }
 
+    /// Holds what a query read. A complete answer the client receives replaces the result the
+    /// run stands in for; what a closed request read (`complete` false) is kept beside it, since
+    /// the view still shows that one: it goes only when the client says so.
     fn hold_graph(
         &self,
         ref_id: &str,
@@ -477,8 +498,14 @@ impl Driver {
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
         let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
-        let clock = &self.state.clock;
-        self.state.graph_results.insert(held, &self.hold.limits, clock.monotonic_ms(), clock.now_ms())
+        let (now, read_at) = (self.state.clock.monotonic_ms(), self.state.clock.now_ms());
+        let replaces = self.hold.replaces.as_deref();
+        let results = &self.state.graph_results;
+        if self.gone {
+            results.insert_sparing(held, &self.hold.limits, now, read_at, replaces)
+        } else {
+            results.insert_replacing(held, &self.hold.limits, now, read_at, replaces)
+        }
     }
 
     /// The lines of one query's answer.
@@ -662,7 +689,10 @@ async fn replay_lines(state: &AppState, helds: Vec<Arc<Held>>) -> Vec<Bytes> {
 }
 
 async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
-    let tap = StreamTap::new(hold.limits.caps());
+    // A run that replaces a held result may read into that result's memory (its room was counted
+    // so in `check_room`), until the result is released.
+    let loan = hold.replaces.as_deref().and_then(|id| state.graph_results.lend(id));
+    let tap = StreamTap::lent(hold.limits.caps(), loan);
     // Other panels with the same read follow this one (`graph_hold::share`); a run that ends
     // early drops the leader, which tells them to read for themselves.
     let leader = hold.share.clone().map(|key| state.graph_results.shares.begin(key, tap.clone()));
@@ -695,6 +725,7 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         // The client closed the request: the queries end in their sources, and their builders
         // hand over what they read. It is held under the id the client was told (D6).
         drop(job);
+        driver.gone = true;
         if driver.hold.keep_partial {
             for (ref_id, rt) in tap.refs() {
                 let (Some(graph), Some(a)) = (rt.take_salvage(), driver.announced.get(&ref_id)) else { continue };
@@ -721,6 +752,10 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
             if let Some(leader) = leader {
                 let all_held = answers > 0 && driver.held.len() == answers;
                 leader.finish(all_held.then(|| driver.held.clone()));
+            }
+            // The new answer is the view's now: what it replaces goes, held or not.
+            if let (false, Some(id)) = (driver.gone, &driver.hold.replaces) {
+                driver.state.graph_results.remove(id);
             }
         }
         Err(e) => {
