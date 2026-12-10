@@ -306,6 +306,14 @@ async fn query(
     headers: HeaderMap,
     JsonBody(req): JsonBody<QueryRequest>,
 ) -> ApiResult<Answer> {
+    check_free(&state, &req).await?;
+    let refresh = wants_refresh(&headers, req.refresh);
+    Ok(answer(run_free(&state, &ctx, refresh, req).await?))
+}
+
+/// What a free query request must be before anything runs: its items, range, interval and
+/// variables.
+pub(crate) async fn check_free(state: &AppState, req: &QueryRequest) -> ApiResult<()> {
     check_items(&req.queries)?;
     crate::datasources::check_item_steps(&req.queries)?;
     check_range(req.time_range)?;
@@ -314,15 +322,26 @@ async fn query(
     let lists: BTreeSet<String> =
         req.queries.iter().flat_map(|i| crate::datasources::pattern::list_parameters(&i.query)).collect();
     let max_list =
-        if lists.is_empty() { MAX_LIST_VALUES } else { crate::datasources::pattern_max_values(&state).await? };
+        if lists.is_empty() { MAX_LIST_VALUES } else { crate::datasources::pattern_max_values(state).await? };
     check_variables_with(&req.variables, &lists, max_list)?;
     big_lists_only_in_patterns(req.queries.iter().map(|i| &i.query), &req.variables, &lists)?;
+    Ok(())
+}
+
+/// Runs a checked free query request (`check_free`) for `ctx`; `refresh` bypasses the query
+/// cache.
+pub(crate) async fn run_free(
+    state: &AppState,
+    ctx: &OrgCtx,
+    refresh: bool,
+    req: QueryRequest,
+) -> ApiResult<QueryResponse> {
     // Each item is authorized on its own data source; one the caller may not query answers for
     // its refId only. Ids of other organizations are not found when they are run. The caller's
     // rights on data sources are read once per request, however many sources the items query.
     let mut refused = Vec::new();
     let mut allowed = Vec::new();
-    let access = DatasourceAccess::load(&state.db, &ctx).await?;
+    let access = DatasourceAccess::load(&state.db, ctx).await?;
     for item in req.queries {
         match access.check(Permission::DatasourcesQuery, &item.datasource_id) {
             Ok(()) => allowed.push(item),
@@ -331,13 +350,13 @@ async fn query(
     }
     let kept = if req.explore == Some(true) { allowed.clone() } else { Vec::new() };
     let started = std::time::Instant::now();
-    let cache = CacheUse::read(wants_refresh(&headers, req.refresh));
+    let cache = CacheUse::read(refresh);
     let mut response = if allowed.is_empty() {
         QueryResponse { panel_options: None, results: Default::default() }
     } else {
         run_queries_cached(
-            &state,
-            &ctx,
+            state,
+            ctx,
             allowed,
             req.time_range,
             req.interval_ms,
@@ -352,13 +371,13 @@ async fn query(
     if !kept.is_empty() {
         let ran: Vec<_> = kept.iter().filter_map(|i| response.results.get(&i.ref_id).map(|o| (i, o))).collect();
         let duration = (kept.len() == 1).then(|| started.elapsed().as_millis() as i64);
-        super::explore_history::record(&state, &ctx, &ran, duration).await;
+        super::explore_history::record(state, ctx, &ran, duration).await;
     }
     for (ref_id, e) in refused {
         let error = crate::datasources::api_error_body(e);
         response.results.insert(ref_id, QueryOutcome::Err { error });
     }
-    Ok(answer(response))
+    Ok(response)
 }
 
 /// The current stored model of a dashboard the caller may read. Unknown, trashed and invisible

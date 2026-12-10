@@ -49,6 +49,8 @@ const INHERIT = "inherit";
  */
 const UNITS: Readonly<Record<string, { scale: number; unit: string }>> = {
   "graph.max_exploration_bytes": { scale: 1_000_000, unit: "MB" },
+  "graph.hold_max_result_bytes": { scale: 1_000_000, unit: "MB" },
+  "graph.hold_max_server_bytes": { scale: 1_000_000, unit: "MB" },
 };
 
 /** A number as the language writes it (10,000 or 10.000). */
