@@ -47,7 +47,7 @@ import { Tip } from "../../help/components/Tip";
 import { useHelpPanelShortcut } from "../../help/shortcut";
 import { type Hint, hintFor, problemOf } from "../../help/sources/errors";
 import { useTip } from "../../help/tips";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { readPreference, writePreference } from "../../lib/storage";
 import { tabForKey } from "../../lib/tabKeys";
@@ -167,14 +167,12 @@ const REF_ID = "A";
 // The schema and plan of a graph source load with the texts of graph patterns (board Graph083,
 // frames 15 to 22).
 const GRAPH_SCHEMA = pieceSource<ComponentProps<typeof GraphSchemaView>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/GraphSchemaView"))
-    .then((module) => ({ default: module.GraphSchemaView })),
+  import("../graphPatterns/GraphSchemaView").then((module) => ({
+    default: module.GraphSchemaView,
+  })),
 );
 const PLAN = pieceSource<ComponentProps<typeof PlanView>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/PlanView"))
-    .then((module) => ({ default: module.PlanView })),
+  import("../graphPatterns/PlanView").then((module) => ({ default: module.PlanView })),
 );
 /** The cache key of Explore runs: `[EXPLORE_KEY, orgId, submitted]`. */
 const EXPLORE_KEY = "explore";

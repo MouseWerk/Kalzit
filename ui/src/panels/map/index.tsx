@@ -1,4 +1,3 @@
-import { loadArea } from "../../i18n/i18n";
 import { lazyPanel } from "../lazy";
 import { MapPreview } from "../picker/previews";
 import type { PanelPlugin } from "../types";
@@ -19,15 +18,7 @@ export const mapPanel: PanelPlugin<MapOptions> = {
   shapes: ["frame", "documents", "graph"],
   options: parseMapOptions,
   fieldOptions: ["standard", "thresholds"],
-  Panel: lazyPanel(() =>
-    loadArea("map")
-      .then(() => import("./MapPanel"))
-      .then((m) => m.MapPanel),
-  ),
-  Editor: lazyPanel(() =>
-    loadArea("map")
-      .then(() => import("./MapEditor"))
-      .then((m) => m.MapEditor),
-  ),
+  Panel: lazyPanel(() => import("./MapPanel").then((m) => m.MapPanel)),
+  Editor: lazyPanel(() => import("./MapEditor").then((m) => m.MapEditor)),
   Preview: MapPreview,
 };

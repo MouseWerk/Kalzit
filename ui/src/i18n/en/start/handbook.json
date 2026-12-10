@@ -1,0 +1,21 @@
+{
+  "handbook.search.label": "Search the handbook",
+  "handbook.search.results": "Search results",
+  "handbook.search.hits.one": "{count} hit",
+  "handbook.search.hits.other": "{count} hits",
+  "handbook.search.hitsIn.en.one": "{count} hit in English",
+  "handbook.search.hitsIn.en.other": "{count} hits in English",
+  "handbook.search.hitsIn.de.one": "{count} hit in German",
+  "handbook.search.hitsIn.de.other": "{count} hits in German",
+  "handbook.search.none.title": "Nothing found for “{query}”",
+  "handbook.search.none.text": "Check the spelling or search for another word. The search covers the handbook in English and German, not your dashboards.",
+  "handbook.search.none.contents": "Show the contents",
+  "handbook.search.none.glossary": "Open the glossary",
+  "handbook.search.none.kalzit": "Search Kalzit",
+  "handbook.search.recent": "Recently read",
+  "handbook.search.frequent": "Often used",
+  "handbook.search.loading": "Loading the search…",
+  "handbook.search.keys.select": "select",
+  "handbook.search.keys.open": "open",
+  "handbook.search.keys.close": "close"
+}

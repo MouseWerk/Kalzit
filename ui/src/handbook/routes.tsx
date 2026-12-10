@@ -1,6 +1,5 @@
 import { createRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
 import { appRoute } from "../app/baseRoutes";
-import { loadArea } from "../i18n/i18n";
 import { HANDBOOK_HOME } from "./catalog";
 
 /**
@@ -28,10 +27,7 @@ export const handbookPageRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): HandbookPageSearch => ({
     lang: search.lang === "en" || search.lang === "de" ? search.lang : undefined,
   }),
-  component: lazyRouteComponent(
-    () => loadArea("handbook").then(() => import("./HandbookPage")),
-    "HandbookPage",
-  ),
+  component: lazyRouteComponent(() => import("./HandbookPage"), "HandbookPage"),
 });
 
 export const handbookRoutes = [handbookIndexRoute, handbookPageRoute];

@@ -2,14 +2,16 @@ import { Api, OWNER } from "./support/api";
 import { seriousViolations } from "./support/axe";
 import { de, t } from "./support/i18n";
 import { findOverflow } from "./support/overflow";
+import { seedRoutes } from "./support/routeSeed";
 import { expect, signIn, test } from "./support/test";
 
 /**
  * Runs once before every other project: a fresh server shows the setup page, the first owner
  * goes through its four steps, signs out and signs in again. Everything else builds on this
  * account. Part of the smoke set (@smoke), and a dependency of every other project, so it runs
- * in every run and every shard.
+ * in every run and every shard. Then the records the route check opens are made, in order.
  */
+test.describe.configure({ mode: "serial" });
 test("first-run setup creates the owner, who can sign out and sign in again", {
   tag: "@smoke",
 }, async ({ page, consoleGuard }) => {
@@ -148,4 +150,12 @@ test("first-run setup creates the owner, who can sign out and sign in again", {
   } finally {
     await owner.dispose();
   }
+});
+
+// Made here, before every other test, so nothing that runs alongside them flips a server-wide
+// value or adds the newest source under them (support/routeSeed.ts).
+test("the records the route check opens are made, and public sharing is on", {
+  tag: "@smoke",
+}, async () => {
+  await seedRoutes();
 });
