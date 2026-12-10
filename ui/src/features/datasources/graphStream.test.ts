@@ -818,4 +818,63 @@ describe("held results live as long as their cache entry", () => {
     await flush();
     expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_failed"]);
   });
+
+  it("releases everything when the page is left and reads each client's own entries again", async () => {
+    const { client, deleted, reads, view } = setup(() => ({ A: `r_${reads.length}` }));
+    const other = new QueryClient({ defaultOptions: { queries: { gcTime: 30, retry: false } } });
+    const shown = view("leave-1");
+    await vi.waitFor(() => expect(shown.observer.getCurrentResult().isSuccess).toBe(true));
+    const otherObserver = new QueryObserver(other, {
+      queryKey: ["panel", "leave-2"],
+      staleTime: Number.POSITIVE_INFINITY,
+      queryFn: ({ signal, queryKey }) =>
+        readGraphs(
+          "card-other",
+          heldOwnerOf(other, queryKey),
+          "o1",
+          (o) => runQueryStreamed("o1", body, o),
+          signal,
+        ).then((response) => Object.values(response.results)),
+    });
+    const otherStop = otherObserver.subscribe(() => {});
+    await vi.waitFor(() => expect(otherObserver.getCurrentResult().isSuccess).toBe(true));
+    expect(reads).toHaveLength(2);
+
+    window.dispatchEvent(new Event("pagehide"));
+    await flush();
+    expect(deleted).toEqual(expect.arrayContaining(["r_1", "r_2"]));
+
+    // Restored from the back-forward cache: each client reads only the entries it released.
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    const otherInvalidated = vi.spyOn(other, "invalidateQueries");
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await vi.waitFor(() => expect(reads).toHaveLength(4));
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    expect(otherInvalidated).toHaveBeenCalledTimes(1);
+    // A second restore has nothing left to read again.
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await flush();
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    shown.stop();
+    otherStop();
+  });
+
+  it("replaces the binding of an earlier module load instead of adding a second", async () => {
+    const client = new QueryClient();
+    const cache = client.getQueryCache() as unknown as { listeners: Set<unknown> };
+    heldOwnerOf(client, ["panel", "hmr"]);
+    const bound = cache.listeners.size;
+    // The same module binds once.
+    heldOwnerOf(client, ["panel", "hmr-2"]);
+    expect(cache.listeners.size).toBe(bound);
+    // A module loaded again (hot reload) takes over the cache and the page listeners.
+    const removed = vi.spyOn(window, "removeEventListener");
+    vi.resetModules();
+    const fresh = await import("./graphStream");
+    fresh.bindHeldResults(client);
+    expect(cache.listeners.size).toBe(bound);
+    expect(removed).toHaveBeenCalledWith("pagehide", expect.any(Function));
+    expect(removed).toHaveBeenCalledWith("pageshow", expect.any(Function));
+    removed.mockRestore();
+  });
 });
