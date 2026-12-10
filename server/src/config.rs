@@ -214,6 +214,13 @@ pub struct DatabaseConfig {
     /// `sqlite://...` or `postgres://...`. Default: SQLite file in the data directory.
     pub url: Option<String>,
     pub max_connections: u32,
+    /// PostgreSQL: after this many idle seconds the database sends TCP keepalive probes on each of
+    /// Kalzit's connections (`tcp_keepalives_idle`), so a firewall, NAT or load balancer that
+    /// drops idle connections keeps them. 0 leaves the database's own setting. Ignored on SQLite.
+    pub keepalive_secs: u64,
+    /// PostgreSQL: an unused connection of the pool is closed after this many seconds, below the
+    /// idle limit of common firewalls. Ignored on SQLite.
+    pub idle_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -301,7 +308,7 @@ impl Default for SessionConfig {
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
-        Self { url: None, max_connections: 10 }
+        Self { url: None, max_connections: 10, keepalive_secs: 60, idle_timeout_secs: 180 }
     }
 }
 
@@ -339,6 +346,47 @@ fn windows_program_data_folder(program_data: Option<std::ffi::OsString>) -> Opti
 #[cfg(windows)]
 fn windows_data_dir(program_data: Option<std::ffi::OsString>) -> Option<PathBuf> {
     windows_program_data_folder(program_data).map(|folder| folder.join("data"))
+}
+
+/// Libraries that write routine details at INFO for every connection or statement: the SOCKS5
+/// client of the MongoDB driver (five lines per connection, with the target's address) and the
+/// notices PostgreSQL sends with a statement (a data source's query included). They log from WARN
+/// on, unless `log.level` names them, or a module above them, itself.
+pub const QUIET_BY_DEFAULT: &[&str] = &["fast_socks5", "sqlx::postgres::notice"];
+
+impl LogConfig {
+    /// The filter of the server log: `level`, plus WARN for the `QUIET_BY_DEFAULT` targets that
+    /// `level` does not name. A global level ("debug") does not count as naming them.
+    pub fn filter(&self) -> Result<tracing_subscriber::EnvFilter> {
+        tracing_subscriber::EnvFilter::try_new(log_directives(&self.level))
+            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.level))
+    }
+}
+
+/// `level` with `<target>=warn` added for each quiet target it leaves to the global level.
+fn log_directives(level: &str) -> String {
+    let named: Vec<&str> = level
+        .split(',')
+        .map(str::trim)
+        // A directive without `=` is a global level ("debug") or a target alone ("sqlx").
+        .filter(|d| {
+            d.contains(['=', '['])
+                || !["off", "error", "warn", "info", "debug", "trace"].contains(&d.to_ascii_lowercase().as_str())
+        })
+        .map(|d| d.split(['=', '[']).next().unwrap_or_default().trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mut directives = level.trim().to_string();
+    for quiet in QUIET_BY_DEFAULT {
+        let covered = named.iter().any(|t| quiet == t || quiet.strip_prefix(t).is_some_and(|r| r.starts_with("::")));
+        if !covered {
+            if !directives.is_empty() {
+                directives.push(',');
+            }
+            directives.push_str(&format!("{quiet}=warn"));
+        }
+    }
+    directives
 }
 
 impl Default for LogConfig {
@@ -640,6 +688,12 @@ impl Config {
         if self.database.max_connections == 0 {
             bail!("database.max_connections must be at least 1");
         }
+        if self.database.keepalive_secs != 0 && !(10..=7200).contains(&self.database.keepalive_secs) {
+            bail!("database.keepalive_secs must be 0 (the database's own setting) or 10 to 7200");
+        }
+        if !(10..=86_400).contains(&self.database.idle_timeout_secs) {
+            bail!("database.idle_timeout_secs must be 10 to 86400");
+        }
         // Without `scheme://` there is no host part, the password cannot be told apart, and
         // the value is never echoed here.
         if let Some(url) = &self.database.url
@@ -667,8 +721,7 @@ impl Config {
             }
         }
         crate::mail::settings::check_config(&self.smtp)?;
-        tracing_subscriber::EnvFilter::try_new(&self.log.level)
-            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.log.level))?;
+        self.log.filter()?;
         Ok(())
     }
 
@@ -1623,5 +1676,58 @@ mod tests {
             assert_eq!(without_verbatim(PathBuf::from(r"\\?\Volume{1}\x")), PathBuf::from(r"\\?\Volume{1}\x"));
         }
         assert_eq!(without_verbatim(PathBuf::from("/var/lib/kalzit")), PathBuf::from("/var/lib/kalzit"));
+    }
+
+    #[test]
+    fn quiet_libraries_log_from_warn_unless_named() {
+        assert_eq!(log_directives("info"), "info,fast_socks5=warn,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("debug"), "debug,fast_socks5=warn,sqlx::postgres::notice=warn");
+        // Named itself, or a module above it: the person's directive counts.
+        assert_eq!(log_directives("info,fast_socks5=info"), "info,fast_socks5=info,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("info,sqlx=debug"), "info,sqlx=debug,fast_socks5=warn");
+        assert_eq!(log_directives("sqlx,fast_socks5[x]=debug"), "sqlx,fast_socks5[x]=debug");
+        // Not a module above it: `sqlx::post` is not `sqlx::postgres`.
+        assert_eq!(log_directives("sqlx::post=info"), "sqlx::post=info,fast_socks5=warn,sqlx::postgres::notice=warn");
+        let c = Config::from_sources(
+            "[log]
+level = \"kalzit=debug,info\"
+",
+            env(&[]),
+        )
+        .unwrap();
+        assert!(c.log.filter().is_ok());
+    }
+
+    /// What the server log writes with the default level: the SOCKS5 client's lines per
+    /// connection and PostgreSQL's notices are gone, their warnings and Kalzit's own lines stay.
+    #[test]
+    fn the_default_log_leaves_out_routine_library_lines() {
+        #[derive(Clone, Default)]
+        struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let capture = Capture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(LogConfig::default().filter().unwrap())
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "fast_socks5::client", "Connected @ 192.0.2.1:27017");
+            tracing::info!(target: "sqlx::postgres::notice", "relation already exists, skipping");
+            tracing::warn!(target: "fast_socks5::client", "socks warning stays");
+            tracing::info!(target: "kalzit::server", "kalzit line stays");
+        });
+        let text = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        assert!(!text.contains("192.0.2.1") && !text.contains("already exists"), "{text}");
+        assert!(text.contains("socks warning stays") && text.contains("kalzit line stays"), "{text}");
     }
 }

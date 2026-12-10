@@ -1123,7 +1123,24 @@ async fn test_unsaved(
         &patch,
     )
     .await?;
+    log_failed_test(&kind, &report);
     Ok(Json(report))
+}
+
+/// A failed test of settings is an answer, not a fault of the server: one WARN with the reason
+/// code (`query.timeout`, `source.connect_refused`, `source.tls_failed`, ...), the error code and
+/// how long it took, so an admin sees why. Never the message or its params, which may repeat
+/// what the upstream said.
+fn log_failed_test(kind: &datasources::Kind, report: &HealthReport) {
+    if !report.ok {
+        tracing::warn!(
+            kind = kind.kind(),
+            reason = report.reason,
+            code = report.code.unwrap_or("datasource_error"),
+            latency_ms = report.latency_ms,
+            "connection test of data source settings that are not saved failed"
+        );
+    }
 }
 
 async fn delete(

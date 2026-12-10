@@ -267,8 +267,17 @@ fn postgres_contention(code: Option<&str>) -> Option<Contention> {
     }
 }
 
+/// What an error answer was about, kept on the response for its line in the server log
+/// (`app::log_response`): the code and the reason code, never the message or its params.
+#[derive(Clone, Debug)]
+pub struct Answered {
+    pub code: &'static str,
+    pub reason: Option<String>,
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let answered = Answered { code: self.code, reason: self.reason.as_ref().map(|r| r.code.clone()) };
         let mut error = json!({ "code": self.code, "message": self.message });
         if let Some(field) = self.field {
             error["field"] = json!(field);
@@ -297,6 +306,7 @@ impl IntoResponse for ApiError {
         if let Some(secs) = self.retry_after_secs {
             res.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from(secs.get()));
         }
+        res.extensions_mut().insert(answered);
         res
     }
 }
