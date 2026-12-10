@@ -22,6 +22,7 @@ import type { DocumentSet, GraphSet, TimeRange } from "../../api/generated/shape
 import { Button } from "../../components/Button";
 import { ContextMenu, menuInGroups, useContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import { WithTooltip } from "../../components/IconButton";
 import type { MenuEntry } from "../../components/Menu";
 import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
@@ -272,6 +273,7 @@ export function PanelCard({
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   const hintId = useId();
+  const editReasonId = useId();
   const [inspecting, setInspecting] = useState(false);
   const [exporting, setExporting] = useState(false);
   // A picture of the panel is being made (saveImage); the card is read in an effect.
@@ -1002,18 +1004,35 @@ export function PanelCard({
                 {onEditPanel === undefined ? null : (
                   // On a phone "Bearbeiten" is in the menu only (toolbar.css).
                   <span className="dash-view__edit">
-                    <Button
-                      variant="secondary"
-                      icon="edit"
-                      aria-label={t("dashboards.panel.editNamed", { title })}
-                      aria-disabled={view?.editBlocked === undefined ? undefined : true}
-                      title={view?.editBlocked}
-                      onClick={
-                        view?.editBlocked === undefined ? () => onEditPanel(panel.id) : undefined
-                      }
-                    >
-                      {t("dashboards.panel.edit")}
-                    </Button>
+                    {view?.editBlocked === undefined ? (
+                      <Button
+                        variant="secondary"
+                        icon="edit"
+                        aria-label={t("dashboards.panel.editNamed", { title })}
+                        onClick={() => onEditPanel(panel.id)}
+                      >
+                        {t("dashboards.panel.edit")}
+                      </Button>
+                    ) : (
+                      // Greyed with its reason: in the kit's tooltip on hover and focus, and
+                      // for screen readers as the button's description (as the menu's note).
+                      <>
+                        <WithTooltip label={view.editBlocked}>
+                          <Button
+                            variant="secondary"
+                            icon="edit"
+                            aria-label={t("dashboards.panel.editNamed", { title })}
+                            aria-disabled="true"
+                            aria-describedby={editReasonId}
+                          >
+                            {t("dashboards.panel.edit")}
+                          </Button>
+                        </WithTooltip>
+                        <span className="visually-hidden" id={editReasonId}>
+                          {view.editBlocked}
+                        </span>
+                      </>
+                    )}
                   </span>
                 )}
                 <PanelMenu title={title} entries={menuEntries} buttonRef={menuButtonRef} />

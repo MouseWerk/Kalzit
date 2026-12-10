@@ -268,8 +268,8 @@ function restorePagePlace(place: PagePlace): void {
   if (main !== null) {
     main.scrollTop = place.main;
   }
-  // jsdom has no scrolling of the window.
-  if (window.scrollY !== place.document && !navigator.userAgent.includes("jsdom")) {
+  // Only when the document stands elsewhere: next to the sidebar it never scrolls.
+  if (window.scrollY !== place.document) {
     window.scrollTo(0, place.document);
   }
 }

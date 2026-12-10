@@ -62,10 +62,9 @@ test.describe("a panel shown alone", () => {
   test.describe("at 1280 px", () => {
     test.use({ viewport: { width: 1280, height: 800 } });
 
-    test("shows one row, fills the window and leaves back to the same place", async ({
-      page,
-      world,
-    }) => {
+    test("shows one row, fills the window and leaves back to the same place", {
+      tag: "@smoke",
+    }, async ({ page, world }) => {
       const dashboard = await seed(world);
       await signInOwner(page, "en");
       await page.goto(`/dashboards/${dashboard.id}`);

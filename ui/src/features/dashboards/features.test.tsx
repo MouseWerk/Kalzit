@@ -1290,6 +1290,29 @@ describe("view modes", () => {
     await waitFor(() => expect(location().pathname).toBe("/dashboards/d-main/panels/p1/edit"));
   });
 
+  it("leaves a panel opened from an address in place: Back does not show it again", async () => {
+    setup("viewer", {
+      ...emptyModel("Main"),
+      panels: [panel("p1", "Orders"), panel("p2", "Spend", { grid: { x: 12, y: 0, w: 12, h: 8 } })],
+    });
+    const { app, user, location } = renderApp("/dashboards/d-main?viewPanel=p1");
+    await screen.findByRole("heading", { level: 1, name: "Orders" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(location().search).not.toHaveProperty("viewPanel"));
+    expect(location().pathname).toBe("/dashboards/d-main");
+    const orders = await screen.findByRole("article", { name: "Orders" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(orders).getByRole("button", { name: "Panel menu of “Orders”" }),
+      ),
+    );
+    // The view's entry was replaced, not kept behind the dashboard's.
+    act(() => app.router.history.back());
+    await new Promise((done) => setTimeout(done, 50));
+    expect(location().search).not.toHaveProperty("viewPanel");
+    expect(screen.getByRole("article", { name: "Spend" })).toBeTruthy();
+  });
+
   it.each([
     ["Escape", "escape"],
     ["V", "v"],

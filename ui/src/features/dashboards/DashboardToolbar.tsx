@@ -321,6 +321,12 @@ export function DashboardToolbar({
     );
   }
 
+  const tvExit = tv ? (
+    <button type="button" className="button button--secondary" onClick={actions.exitMode}>
+      {t("dashboardTools.view.exit")}
+    </button>
+  ) : null;
+
   const className = [
     "dash-toolbar",
     tv ? "dash-toolbar--tv" : "",
@@ -369,11 +375,13 @@ export function DashboardToolbar({
           />
         )}
         {panelView !== undefined ? (
-          panelView.end
+          <>
+            {panelView.end}
+            {/* TV mode keeps its way out next to the panel's actions. */}
+            {tvExit}
+          </>
         ) : tv ? (
-          <button type="button" className="button button--secondary" onClick={actions.exitMode}>
-            {t("dashboardTools.view.exit")}
-          </button>
+          tvExit
         ) : (
           <>
             {/* biome-ignore lint/a11y/useSemanticElements: a pair of buttons, not a set of form fields */}
