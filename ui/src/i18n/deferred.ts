@@ -2,10 +2,11 @@
 // (`<lang>/<area>.json`) and loads with the modules that use it, not with the language chunk every
 // page waits for (owner decision of 2026-12-09). scripts/i18n-split.mjs (npm run i18n:split)
 // decides by where each key is used and writes gates.json: the areas each module loaded with
-// import() needs. The build wraps those imports in `loadAreas` (the plugin `i18nGates` in the same
-// script), so a lazy page runs only once its texts are in the catalogs. Their keys are part of
-// `MessageKey` like all others; i18n.ts merges an area into the loaded catalogs (`loadArea`).
-import { AREAS, type AreaMessages, START_ONLY_AREAS } from "./areas";
+// import() needs. The build loads those imports together with `loadAreas` (the plugin `i18nGates`
+// in the same script), so a lazy page renders only once its texts are in the catalogs. Their keys
+// are part of `MessageKey` like all others; i18n.ts merges an area into the loaded catalogs
+// (`loadArea`).
+import { AREAS, type AreaMessages, START_FAMILIES, START_ONLY_AREAS } from "./areas";
 import { flatten } from "./flatten";
 
 export type DeferredMessages = AreaMessages;
@@ -57,3 +58,16 @@ export function areaOfKey(key: string): DeferredArea {
 
 /** Areas with nothing left to load: all their texts are in the start catalog. */
 export const START_ONLY: ReadonlySet<string> = new Set(START_ONLY_AREAS);
+
+const FAMILIES = START_FAMILIES.map((family) => {
+  const parts = family.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${parts.join("[\\w.-]*")}$`);
+});
+
+/**
+ * Whether a key belongs to a family the first page load spells at run time (areas.ts): all keys
+ * of those are in the start catalog, so one it lacks does not exist, whatever is loaded.
+ */
+export function inStartFamily(key: string): boolean {
+  return FAMILIES.some((family) => family.test(key));
+}

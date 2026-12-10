@@ -16,6 +16,7 @@ export interface Analysis {
   usage: Map<string, Set<string>>;
   start: Set<string>;
   startKeys: Set<string>;
+  startFamilies: string[];
   gates: Record<string, string[]>;
   areas: Set<string>;
   unresolved: string[];

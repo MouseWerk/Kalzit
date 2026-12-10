@@ -252,7 +252,42 @@ export function analyze({ files = readSources(), catalogs = readCatalogs() } = {
     }
     if (needed.size > 0) gates[target] = [...needed].sort();
   }
-  return { graph, usage, start, startKeys, gates, areas, unresolved };
+  return {
+    graph,
+    usage,
+    start,
+    startKeys,
+    startFamilies: startFamilies(graph, start, allKeys),
+    gates,
+    areas,
+    unresolved,
+  };
+}
+
+/**
+ * The key families the first page load spells at run time, as patterns with `*` for what the
+ * code fills in: a prefix (`"datasources.reason."`, as `datasources.reason.*`) or a template
+ * (`shell.start.changeOf.${action}`, as `shell.start.changeOf.*`). Every key of such a family is
+ * in the start catalog, so a key of one that the catalog lacks does not exist; `hasMessage` asks
+ * for such keys without saying that their area is not loaded (src/i18n/i18n.ts).
+ */
+function startFamilies(graph, start, allKeys) {
+  const keys = [...allKeys];
+  const families = new Set();
+  for (const name of start) {
+    const module = graph.get(name);
+    for (const text of module.strings) {
+      if (KEY_LIKE.test(text) && text.endsWith(".") && keys.some((key) => key.startsWith(text))) {
+        families.add(`${text}*`);
+      }
+    }
+    for (const parts of module.templates) {
+      if (!parts.some((part) => TEMPLATE_KEY_LIKE.test(part))) continue;
+      const pattern = new RegExp(`^${parts.map(escapePattern).join("[\\w.-]*")}$`);
+      if (keys.some((key) => pattern.test(key))) families.add(parts.join("*"));
+    }
+  }
+  return [...families].sort();
 }
 
 /**
@@ -303,7 +338,7 @@ export function expectedFiles(result, catalogs) {
   }
   const area = planned.en.area;
   const empty = [...area.keys()].filter((name) => Object.keys(area.get(name)).length === 0);
-  files.set("areas.ts", areasModule([...area.keys()], empty));
+  files.set("areas.ts", areasModule([...area.keys()], empty, result.startFamilies));
   return files;
 }
 
@@ -431,7 +466,7 @@ export function i18nCatalogs() {
 }
 
 /** areas.ts: every area's name and the type of its texts (the English files). */
-function areasModule(names, empty) {
+function areasModule(names, empty, families) {
   const sorted = [...names].sort(byName);
   const types = sorted.map((name) => `typeof import("./en/${name}.json")`);
   return [
@@ -449,6 +484,16 @@ function areasModule(names, empty) {
     list(
       "export const START_ONLY_AREAS: readonly string[] = [",
       [...empty].sort(byName).map((name) => JSON.stringify(name)),
+      "];",
+    ),
+    "",
+    "/**",
+    " * The key families the first page load spells at run time (`*` for what the code fills in): all",
+    " * their keys are in the start catalog, so one it lacks does not exist.",
+    " */",
+    list(
+      "export const START_FAMILIES: readonly string[] = [",
+      families.map((family) => JSON.stringify(family)),
       "];",
     ),
     "",

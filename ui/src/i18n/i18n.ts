@@ -14,6 +14,7 @@ import {
   areaOfKey,
   type DeferredArea,
   type DeferredMessages,
+  inStartFamily,
   START_ONLY,
 } from "./deferred";
 import type { en } from "./en";
@@ -387,7 +388,9 @@ export function useLoadedCatalogs(): Readonly<Partial<Record<Language, Catalog>>
  * languages have the same keys (the parity test), so the shown language answers, or another
  * loaded one while it is on its way. A key of an area that catalog does not hold yet cannot be
  * answered: a module ran before its area loaded (gates.json). It says so like a missing text,
- * so no test passes on the quiet fallback.
+ * so no test passes on the quiet fallback. Except a key of a family the first page load spells
+ * (`shell.start.changeOf.${action}`, areas.ts): all of those are in the start catalog, so one it
+ * lacks does not exist.
  */
 export function hasMessage(key: string): key is MessageKey {
   const shown = getLanguage();
@@ -401,7 +404,7 @@ export function hasMessage(key: string): key is MessageKey {
     return true;
   }
   const area = areaOfKey(key);
-  if (!merged[language].has(area) && !START_ONLY.has(area)) {
+  if (!merged[language].has(area) && !START_ONLY.has(area) && !inStartFamily(key)) {
     missing(key);
   }
   return false;

@@ -135,5 +135,8 @@ describe("hasMessage", () => {
     expect(hasMessage("sharing.copy")).toBe(true);
     // A key its loaded area lacks is an answer, not a fault.
     expect(hasMessage("sharing.notAKey")).toBe(false);
+    // So is a key of a family the first page load spells, whose keys are all in the start
+    // catalog: the shell asks for a text per change and has none for some.
+    expect(hasMessage("shell.start.changeOf.setup.completed")).toBe(false);
   });
 });

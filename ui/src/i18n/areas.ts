@@ -54,6 +54,28 @@ export const AREAS = [
 /** Areas whose texts are all in the start catalog: nothing of theirs is left to load. */
 export const START_ONLY_AREAS: readonly string[] = [];
 
+/**
+ * The key families the first page load spells at run time (`*` for what the code fills in): all
+ * their keys are in the start catalog, so one it lacks does not exist.
+ */
+export const START_FAMILIES: readonly string[] = [
+  "admin.auditAction.*",
+  "admin.role.*",
+  "admin.settings.*.*",
+  "admin.settings.*.label",
+  "analysis.export.formatName.*",
+  "analysis.export.shape.*",
+  "analysis.valueType.*",
+  "datasources.reason.*",
+  "datasources.status.*",
+  "errors.*",
+  "language.*",
+  "shell.start.changeAny.*",
+  "shell.start.changeOf.*",
+  "shell.start.since.*.*",
+  "theme.*",
+];
+
 /** The texts of every area's chunk, typed by the English files. */
 export type AreaMessages = typeof import("./en/access.json") &
   typeof import("./en/admin.json") &

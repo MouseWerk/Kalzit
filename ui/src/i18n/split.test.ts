@@ -16,7 +16,7 @@ import {
 import { expectConsoleOutput } from "../test/console";
 import { AREAS } from "./areas";
 import { de as deStart } from "./de";
-import { AREA_LOADERS } from "./deferred";
+import { AREA_LOADERS, inStartFamily } from "./deferred";
 import { en as enStart } from "./en";
 import { flatten } from "./flatten";
 import { translate } from "./i18n";
@@ -63,6 +63,21 @@ describe("the split of the catalogs", () => {
     ] as const) {
       const missing = [...result.startKeys].filter((key) => !Object.hasOwn(start, key));
       expect(missing, `${language}: keys the first page load uses outside the start`).toEqual([]);
+    }
+  });
+
+  it("has every key of the families the first page load spells in the start catalog", () => {
+    expect(result.startFamilies).toContain("shell.start.changeOf.*");
+    for (const family of result.startFamilies) {
+      expect(inStartFamily(family.replaceAll("*", "x")), family).toBe(true);
+      const parts = family.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+      const pattern = new RegExp(`^${parts.join("[\\w.-]*")}$`);
+      for (const part of [catalogs.en?.area, catalogs.de?.area]) {
+        for (const [name, texts] of part ?? []) {
+          const outside = Object.keys(texts).filter((key) => pattern.test(key));
+          expect(outside, `${family}: keys in ${name}.json instead of the start`).toEqual([]);
+        }
+      }
     }
   });
 
