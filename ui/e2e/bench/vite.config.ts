@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { sigmaSpread } from "../../src/panels/graph/build/sigmaSpread.ts";
 
 /**
  * The pages the benchmarks open (`map/` and others): built for production with the same React
@@ -16,7 +17,7 @@ export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   base: "./",
   publicDir: fileURLToPath(new URL("../../public", import.meta.url)),
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), sigmaSpread()],
   define: { __KALZIT_VERSION__: JSON.stringify(version) },
   build: {
     outDir: fileURLToPath(new URL("../.output/bench-pages", import.meta.url)),

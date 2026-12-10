@@ -5,6 +5,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { releaseNotes } from "./src/features/settings/releaseNotes/plugin.ts";
 import { handbook } from "./src/handbook/build/plugin.ts";
+import { sigmaSpread } from "./src/panels/graph/build/sigmaSpread.ts";
 
 // The server's version, so links to the docs point at this release's tag (src/help/docs.ts).
 const serverManifest = readFileSync(new URL("../server/Cargo.toml", import.meta.url), "utf8");
@@ -48,6 +49,8 @@ export default defineConfig({
     // The release notes on the About page, offline, one JSON file per version; the build fails without
     // the notes of this version (src/features/settings/releaseNotes).
     releaseNotes(fileURLToPath(new URL(".", import.meta.url)), version),
+    // Sigma's object spreads with the browser's own (src/panels/graph/build/sigmaSpread.ts).
+    sigmaSpread(),
   ],
   define: { __KALZIT_VERSION__: JSON.stringify(version) },
   // The help pages before sign-in and the handbook are files of docs/ (src/help, src/handbook).
