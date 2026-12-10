@@ -1251,8 +1251,76 @@ describe("view modes", () => {
     await panelAction(user, "View “Orders” alone");
     await waitFor(() => expect(location().search).toMatchObject({ viewPanel: "p1" }));
     expect(screen.queryByRole("article", { name: "Spend" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Back to the dashboard" }));
+    await user.click(screen.getByRole("button", { name: "Back to the dashboard “Main”" }));
     expect(await screen.findByRole("article", { name: "Spend" })).toBeTruthy();
+  });
+
+  it("puts a panel shown alone in one row: the way back, its title, the range and its menu", async () => {
+    setup("viewer", { ...emptyModel("Main"), panels: [panel("p1", "Orders")] });
+    renderApp("/dashboards/d-main?viewPanel=p1");
+    const card = await screen.findByRole("article", { name: "Orders" });
+    const back = screen.getByRole("button", { name: "Back to the dashboard “Main”" });
+    const row = back.closest(".dash-toolbar");
+    if (!(row instanceof HTMLElement)) throw new Error("no row");
+    // The panel's title is the view's heading, in the row; the card has no header of its own.
+    expect(within(row).getByRole("heading", { level: 1, name: "Orders" })).toBeTruthy();
+    expect(card.querySelector(".panel-card__header")).toBeNull();
+    expect(within(row).getByRole("button", { name: /^Time range/ })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Panel menu of “Orders”" })).toBeTruthy();
+    // A viewer may not edit: no "Edit"; the dashboard's Share, "View" and Edit give way.
+    expect(within(row).queryByRole("button", { name: "Edit “Orders”" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Share" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "View" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
+    // The trail names the dashboard, which leads back, and the panel.
+    const trail = screen.getByRole("navigation", { name: "Breadcrumbs" });
+    expect(within(trail).getByRole("link", { name: "Main" })).toBeTruthy();
+    expect(within(trail).getByText("Orders").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("offers Edit for the panel in the row to those who may edit the dashboard", async () => {
+    setup("editor", { ...emptyModel("Main"), panels: [panel("p1", "Orders")] });
+    const { user, location } = renderApp("/dashboards/d-main?viewPanel=p1");
+    await screen.findByRole("article", { name: "Orders" });
+    const back = screen.getByRole("button", { name: "Back to the dashboard “Main”" });
+    const row = back.closest(".dash-toolbar");
+    if (!(row instanceof HTMLElement)) throw new Error("no row");
+    expect(within(row).queryByRole("button", { name: "Share" })).toBeNull();
+    await user.click(within(row).getByRole("button", { name: "Edit “Orders”" }));
+    await waitFor(() => expect(location().pathname).toBe("/dashboards/d-main/panels/p1/edit"));
+  });
+
+  it.each([
+    ["Escape", "escape"],
+    ["V", "v"],
+    ["the browser's Back", "back"],
+  ])("leaves a panel shown alone with %s, the focus back on that panel", async (_, way) => {
+    setup("viewer", {
+      ...emptyModel("Main"),
+      panels: [panel("p1", "Orders"), panel("p2", "Spend", { grid: { x: 12, y: 0, w: 12, h: 8 } })],
+    });
+    const { app, user, location } = renderApp("/dashboards/d-main");
+    await panelAction(user, "View “Spend” alone");
+    await waitFor(() => expect(location().search).toMatchObject({ viewPanel: "p2" }));
+    await screen.findByRole("heading", { level: 1, name: "Spend" });
+    if (way === "escape") {
+      await user.keyboard("{Escape}");
+    } else if (way === "v") {
+      await user.keyboard("v");
+    } else {
+      act(() => app.router.history.back());
+    }
+    await waitFor(() => expect(location().search).not.toHaveProperty("viewPanel"));
+    const spend = await screen.findByRole("article", { name: "Spend" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(spend).getByRole("button", { name: "Panel menu of “Spend”" }),
+      ),
+    );
+    // The view is an entry of its own: leaving went back to the dashboard's, so Forward shows
+    // the panel alone again.
+    act(() => app.router.history.forward());
+    await waitFor(() => expect(location().search).toMatchObject({ viewPanel: "p2" }));
   });
 });
 

@@ -84,7 +84,7 @@
   "features/dashboards/Calendar.tsx": 2,
   "features/dashboards/DashboardGrid.tsx": 3,
   "features/dashboards/DashboardLinks.tsx": 10,
-  "features/dashboards/DashboardPage.tsx": 8,
+  "features/dashboards/DashboardPage.tsx": 7,
   "features/dashboards/DashboardSettingsPage.tsx": 32,
   "features/dashboards/DashboardsPage.tsx": 13,
   "features/dashboards/DashboardToolbar.tsx": 8,

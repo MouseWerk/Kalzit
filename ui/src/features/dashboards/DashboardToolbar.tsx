@@ -98,6 +98,13 @@ interface DashboardToolbarProps {
   pin?: DashboardPin | undefined;
   /** While editing on a wide screen: the Add button with its popover (AddPopover.tsx). */
   add?: ReactNode;
+  /**
+   * A panel shown alone (board Panels, frame 7; owner decision 2026-12-10: one row): `start`
+   * holds the way back and the panel's title, `end` its actions after the time range and
+   * refresh. Share, "View", Edit and the overflow menu of the dashboard give way; the filters
+   * are left to the page.
+   */
+  panelView?: { start: ReactNode; end: ReactNode } | undefined;
 }
 
 /**
@@ -137,6 +144,7 @@ export function DashboardToolbar({
   view,
   pin,
   add,
+  panelView,
 }: DashboardToolbarProps) {
   const { t } = useI18n();
   // The toolbar sticks under the top bar; the inspector's drawer sticks under both.
@@ -313,17 +321,24 @@ export function DashboardToolbar({
     );
   }
 
+  const className = [
+    "dash-toolbar",
+    tv ? "dash-toolbar--tv" : "",
+    panelView === undefined ? "" : "dash-toolbar--panel",
+  ]
+    .filter((c) => c !== "")
+    .join(" ");
+
   return (
-    <div
-      ref={toolbarRef}
-      className={tv ? "dash-toolbar dash-toolbar--tv" : "dash-toolbar"}
-      data-sticky-bar=""
-    >
-      <h1 className="visually-hidden" id={headingId}>
-        {title}
-      </h1>
+    <div ref={toolbarRef} className={className} data-sticky-bar="">
+      {/* A panel shown alone brings its own heading: the panel's title. */}
+      {panelView === undefined ? (
+        <h1 className="visually-hidden" id={headingId}>
+          {title}
+        </h1>
+      ) : null}
       <div className="dash-toolbar__start">
-        {filters}
+        {panelView === undefined ? filters : panelView.start}
         {controls}
       </div>
       <div className="dash-toolbar__tools">
@@ -335,6 +350,8 @@ export function DashboardToolbar({
           dashboardZone={dashboardZone}
           nowDelay={nowDelay}
           shortcuts={shortcuts}
+          // On a phone the single view's row keeps only the range button (board Panels, 7).
+          compact={panelView !== undefined && !wide}
         />
         <RefreshControl
           onRefresh={onRefresh}
@@ -345,7 +362,9 @@ export function DashboardToolbar({
           onLive={onLive}
           intervals={refreshIntervals}
         />
-        {tv ? (
+        {panelView !== undefined ? (
+          panelView.end
+        ) : tv ? (
           <button type="button" className="button button--secondary" onClick={actions.exitMode}>
             {t("dashboardTools.view.exit")}
           </button>

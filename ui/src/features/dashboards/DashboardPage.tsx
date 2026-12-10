@@ -23,6 +23,7 @@ import {
 } from "react";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs, type Crumb, folderTrail } from "../../components/Breadcrumbs";
+import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
@@ -249,6 +250,33 @@ function timeOverrideOf(
   return Object.keys(override).length === 0 ? null : override;
 }
 
+/**
+ * Where the page stands: next to the sidebar the main area scrolls, on a phone the document
+ * (components.css).
+ */
+interface PagePlace {
+  main: number;
+  document: number;
+}
+
+function pagePlace(): PagePlace {
+  return { main: document.getElementById("main")?.scrollTop ?? 0, document: window.scrollY };
+}
+
+function restorePagePlace(place: PagePlace): void {
+  const main = document.getElementById("main");
+  if (main !== null) {
+    main.scrollTop = place.main;
+  }
+  // jsdom has no scrolling of the window.
+  if (window.scrollY !== place.document && !navigator.userAgent.includes("jsdom")) {
+    window.scrollTo(0, place.document);
+  }
+}
+
+/** Panel types that read as a page: shown alone, they keep the reading width (decision 9). */
+const READING_PANELS = new Set(["text", "stat", "documents", "document"]);
+
 /** `editPanel` for a panel being added: the editor at `/dashboards/$id/panels/new`. */
 export const NEW_PANEL = "new";
 
@@ -285,6 +313,16 @@ export function DashboardPage() {
       void navigate({ search: withoutVariableParams, replace: true });
     }
   }, [fromAddress, navigate]);
+  // Showing a panel alone is an entry in the history, so the browser's Back leaves it (board
+  // Panels, frame 7). Set while the entry this page added is the current one: leaving then goes
+  // back to the dashboard's entry instead of adding another. A range picked in the view is kept
+  // by leaving in place instead, since going back would restore the one before.
+  const viewEntry = useRef(false);
+  useEffect(() => {
+    if (search.viewPanel === undefined) {
+      viewEntry.current = false;
+    }
+  }, [search.viewPanel]);
   if (org === undefined) {
     return (
       <EmptyState icon="dashboards" title={t("dashboards.noOrg.title")}>
@@ -308,6 +346,9 @@ export function DashboardPage() {
       }}
       onDisplay={(patch) => {
         if ("editPanel" in patch) {
+          // The view's entry is no longer the one before the current: leaving the view after the
+          // editor stays in place.
+          viewEntry.current = false;
           // Into the editor and back are entries in the history; the browser's back button
           // leaves the editor as Discard does, after asking when something changed.
           const origin =
@@ -333,6 +374,21 @@ export function DashboardPage() {
                 }));
           return;
         }
+        const entering =
+          "viewPanel" in patch && patch.viewPanel !== undefined && search.viewPanel === undefined;
+        const leaving =
+          "viewPanel" in patch && patch.viewPanel === undefined && search.viewPanel !== undefined;
+        if (leaving && viewEntry.current && Object.keys(patch).length === 1) {
+          viewEntry.current = false;
+          router.history.back();
+          return;
+        }
+        if ("from" in patch || "to" in patch || "mode" in patch || "edit" in patch) {
+          viewEntry.current = false;
+        }
+        if (entering) {
+          viewEntry.current = true;
+        }
         void navigate({
           search: (prev) => {
             const next = { ...prev };
@@ -343,7 +399,9 @@ export function DashboardPage() {
             if ("mode" in patch) next.kiosk = patch.mode === "normal" ? undefined : patch.mode;
             return next;
           },
-          replace: true,
+          replace: !entering,
+          // Leaving the view, the page goes back to its place itself (DashboardScreen).
+          ...(leaving ? { resetScroll: false } : {}),
         });
       }}
     />
@@ -1030,6 +1088,38 @@ function DashboardView({
       window.removeEventListener("keydown", wake);
     };
   }, [display.mode]);
+  // Leaving a panel shown alone, by any way (the row's way back, the trail, Escape, V, the
+  // browser's Back), the page stands where it stood and the focus is on that panel's menu
+  // (board Panels, frame 7). Opened from an address, the panel is scrolled into view instead.
+  const viewReturn = useRef<{ panelId: string; place: PagePlace } | null>(null);
+  const shownAlone = useRef(display.viewPanel);
+  useLayoutEffect(() => {
+    const before = shownAlone.current;
+    shownAlone.current = display.viewPanel;
+    if (before === display.viewPanel) {
+      return;
+    }
+    if (display.viewPanel !== undefined) {
+      // The view starts at its top.
+      restorePagePlace({ main: 0, document: 0 });
+      return;
+    }
+    if (before === undefined) {
+      return;
+    }
+    const back = viewReturn.current?.panelId === before ? viewReturn.current.place : null;
+    viewReturn.current = null;
+    // Once the grid is drawn again.
+    window.requestAnimationFrame(() => {
+      const card = document.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(before)}"]`);
+      if (back === null) {
+        card?.scrollIntoView?.({ block: "nearest" });
+      } else {
+        restorePagePlace(back);
+      }
+      card?.querySelector<HTMLElement>(".panel-menu__button")?.focus({ preventScroll: true });
+    });
+  }, [display.viewPanel]);
   // Escape leaves a panel shown alone first, then kiosk or TV mode. These layers do not hold
   // back the global shortcuts (search, help, Escape): a panel shown alone and kiosk mode keep
   // them, and the palette opens over the dashboard.
@@ -1926,7 +2016,10 @@ function DashboardView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the React Compiler keeps this memo only with the setter listed
   const viewActions = useMemo(
     () => ({
-      onView: (panelId: string) => onDisplay({ viewPanel: panelId }),
+      onView: (panelId: string) => {
+        viewReturn.current = { panelId, place: pagePlace() };
+        onDisplay({ viewPanel: panelId });
+      },
       marks,
       onOpenMark: (mark: DashboardMark) => setDialog({ kind: "mark", mark }),
       onAnnotate: canAnnotate
@@ -1965,7 +2058,12 @@ function DashboardView({
     display.viewPanel === undefined
       ? undefined
       : model.panels.find((p) => p.id === display.viewPanel);
+  const alonePanel = alone === undefined ? undefined : resolvePanel(alone, library, analyses);
+  // The row of a panel shown alone puts the panel's title and actions in these places.
+  const [viewHeading, setViewHeading] = useState<HTMLElement | null>(null);
+  const [viewActionsSlot, setViewActionsSlot] = useState<HTMLElement | null>(null);
   const dashboardTitle = model.title === "" ? t("dashboards.untitled") : model.title;
+  const leaveView = () => onDisplay({ viewPanel: undefined });
   const trail: Crumb[] = [
     { label: t("dashboards.title"), link: { to: "/dashboards", search: {} } },
     ...folderTrail(folders.data ?? [], dashboard.folderId).map((step) => ({
@@ -2218,7 +2316,7 @@ function DashboardView({
   // The filter bar at the start of the toolbar: the variables and links. Ad hoc filters (P2-6)
   // join it there.
   const filters =
-    !resolved.ok || alone !== undefined || !filtersShown ? null : (
+    !resolved.ok || !filtersShown ? null : (
       <div className="dash-filters">
         <VariablesBar
           orgId={orgId}
@@ -2242,8 +2340,7 @@ function DashboardView({
       </div>
     );
 
-  // Without a filter bar on screen (kiosk mode, a panel shown alone, the bar hidden from the
-  // rail), query variables still read their options, so panels at "All" get their values or
+  // Without a filter bar on screen (kiosk mode, the bar hidden from the rail), query variables still read their options, so panels at "All" get their values or
   // the reason they have none instead of waiting for ever.
   const hiddenBar =
     resolved.ok && (mode === "kiosk" || filters === null) ? (
@@ -2376,7 +2473,29 @@ function DashboardView({
           ) : null}
           {mode === "normal" ? (
             <Breadcrumbs
-              crumbs={[...trail, { label: dashboardTitle }]}
+              crumbs={
+                alonePanel === undefined
+                  ? [...trail, { label: dashboardTitle }]
+                  : // A panel shown alone: the dashboard leads back to it, the panel is the page;
+                    // on a phone its title is the top bar's (board Panels, frame 7).
+                    [
+                      ...trail,
+                      {
+                        label: dashboardTitle,
+                        link: {
+                          to: "/dashboards/$dashboardId",
+                          params: { dashboardId: dashboard.id },
+                          search: (prev: DashboardSearch) => ({ ...prev, viewPanel: undefined }),
+                        },
+                      },
+                      {
+                        label:
+                          alonePanel.title === ""
+                            ? t("dashboards.panel.untitled")
+                            : alonePanel.title,
+                      },
+                    ]
+              }
               extra={
                 <>
                   <StarButton orgId={orgId} dashboardId={dashboard.id} compact />
@@ -2424,6 +2543,28 @@ function DashboardView({
                     <ManagedBadge record={managed} name={dashboardTitle} />
                   </div>
                 )
+              }
+              panelView={
+                alonePanel === undefined
+                  ? undefined
+                  : {
+                      start: (
+                        <>
+                          <Button
+                            variant="ghost"
+                            icon="arrowLeft"
+                            className="dash-view__back"
+                            aria-label={t("dashboardTools.view.backTo", { title: dashboardTitle })}
+                            title={t("dashboardTools.view.backTo", { title: dashboardTitle })}
+                            onClick={leaveView}
+                          >
+                            <span className="dash-view__back-name truncate">{dashboardTitle}</span>
+                          </Button>
+                          <div className="dash-view__heading" ref={setViewHeading} />
+                        </>
+                      ),
+                      end: <div className="dash-view__actions" ref={setViewActionsSlot} />,
+                    }
               }
               rangeError={resolved.ok ? undefined : t(`dashboards.time.error.${resolved.error}`)}
               range={textRange}
@@ -2515,20 +2656,31 @@ function DashboardView({
             <LazyPiece source={IMPORT_NOTICE} props={{ dashboardId: dashboard.id }} />
           ) : null}
           {resolved.ok ? (
-            alone !== undefined ? (
-              <div className="dashboard__alone">
-                <button
-                  type="button"
-                  className="button button--secondary dashboard__back"
-                  onClick={() => onDisplay({ viewPanel: undefined })}
-                >
-                  {t("dashboardTools.view.back")}
-                </button>
+            alone !== undefined && alonePanel !== undefined ? (
+              <div
+                className="dashboard__alone"
+                data-width={READING_PANELS.has(alonePanel.type) ? "reading" : "full"}
+              >
+                {mode === "kiosk" ? (
+                  // Kiosk mode has no row: the way back stays above the panel, which keeps its
+                  // header.
+                  <Button className="dashboard__back" onClick={leaveView}>
+                    {t("dashboardTools.view.back")}
+                  </Button>
+                ) : (
+                  // The dashboard's variables stay, under the row (board Panels, frame 7).
+                  filters
+                )}
                 {/* Alone too, a panel may set variables (a node click) and explore. */}
                 <PanelHostContext value={host}>
                   <PanelCard
-                    panel={resolvePanel(alone, library, analyses)}
+                    panel={alonePanel}
                     alone
+                    viewSlots={
+                      mode === "kiosk"
+                        ? undefined
+                        : { heading: viewHeading, actions: viewActionsSlot }
+                    }
                     query={{
                       orgId,
                       dashboardId: dashboard.id,

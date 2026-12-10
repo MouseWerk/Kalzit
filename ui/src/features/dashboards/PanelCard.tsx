@@ -13,11 +13,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { exportPanel, exportQuery, saveFile } from "../../analysis/api";
 import { type ExportChoice, ExportDialog, exportResults } from "../../analysis/ExportDialog";
 import { runPanelSteps, useAnalysisCalendar } from "../../analysis/panel";
 import { asSteps, isProjection, type StepsRun, stepFrames } from "../../analysis/steps";
 import type { DocumentSet, GraphSet, TimeRange } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
 import { ContextMenu, menuInGroups, useContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
 import type { MenuEntry } from "../../components/Menu";
@@ -176,6 +178,17 @@ interface PanelCardProps {
   edit?: PanelEditActions | undefined;
   /** Full screen: the panel fills the view and has no arrange controls. */
   alone?: boolean;
+  /**
+   * Shown alone in the dashboard's row (board Panels, frame 7): the card has no header, its
+   * title goes to `heading` and "Bearbeiten" with the menu to `actions`, places in that row.
+   */
+  viewSlots?: PanelViewSlots | undefined;
+}
+
+/** Where a panel shown alone puts its title and its actions (elements of the dashboard's row). */
+export interface PanelViewSlots {
+  heading: HTMLElement | null;
+  actions: HTMLElement | null;
 }
 
 /**
@@ -250,6 +263,7 @@ export function PanelCard({
   view,
   edit,
   alone = false,
+  viewSlots,
 }: PanelCardProps) {
   const { dateLocale, t, language } = useI18n();
   const navigate = useNavigate();
@@ -925,8 +939,92 @@ export function PanelCard({
     .filter((c) => c !== "")
     .join(" ");
 
+  // What the header says after the title; shown alone, it follows the title in the row.
+  const headingDetails = (
+    <>
+      {panel.libraryPanelId === undefined ? null : (
+        <span className="panel-card__badge">{t("libraryPanels.badge")}</span>
+      )}
+      {panel.analysisId === undefined || edit === undefined ? null : (
+        <span className="panel-card__badge">{t("analyses.panel.badge")}</span>
+      )}
+      {noteText === "" ? null : (
+        <span className="panel-card__note" title={noteText}>
+          {noteText}
+        </span>
+      )}
+      {liveText === null ? null : (
+        <span className="panel-card__live" title={liveText.detail}>
+          {liveText.label}
+          <span className="visually-hidden">: {liveText.detail}</span>
+        </span>
+      )}
+      {panel.description === undefined ? null : (
+        <PanelDescription
+          title={title}
+          description={panel.description}
+          variables={variableTexts(query.variables)}
+        />
+      )}
+      <PanelAlertBadge rules={panelRules} title={title} />
+      {limitText === null ? null : (
+        <span className="panel-card__note" title={limitText}>
+          {limitText}
+        </span>
+      )}
+    </>
+  );
+
+  // Shown alone, the title and the actions sit in the dashboard's row (board Panels, frame 7):
+  // "Bearbeiten" only for those who may edit the dashboard, greyed with the reason while it is
+  // blocked, then the menu.
+  const onEditPanel = edit === undefined ? view?.onEditPanel : undefined;
+  const inRow =
+    viewSlots === undefined ? null : (
+      <>
+        {viewSlots.heading === null
+          ? null
+          : createPortal(
+              <>
+                <h1 className="dash-view__title truncate" id={titleId} title={title}>
+                  {title}
+                </h1>
+                {marker}
+                {headingDetails}
+              </>,
+              viewSlots.heading,
+            )}
+        {viewSlots.actions === null
+          ? null
+          : createPortal(
+              <>
+                {onEditPanel === undefined ? null : (
+                  // On a phone "Bearbeiten" is in the menu only (toolbar.css).
+                  <span className="dash-view__edit">
+                    <Button
+                      variant="secondary"
+                      icon="edit"
+                      aria-label={t("dashboards.panel.editNamed", { title })}
+                      aria-disabled={view?.editBlocked === undefined ? undefined : true}
+                      title={view?.editBlocked}
+                      onClick={
+                        view?.editBlocked === undefined ? () => onEditPanel(panel.id) : undefined
+                      }
+                    >
+                      {t("dashboards.panel.edit")}
+                    </Button>
+                  </span>
+                )}
+                <PanelMenu title={title} entries={menuEntries} buttonRef={menuButtonRef} />
+              </>,
+              viewSlots.actions,
+            )}
+      </>
+    );
+
   return (
     <>
+      {inRow}
       {dragging === null ? null : (
         <div className="dash-placeholder" ref={placeholderRef} aria-hidden="true" />
       )}
@@ -963,83 +1061,56 @@ export function PanelCard({
               }
         }
       >
-        <header
-          className="panel-card__header"
-          onPointerDown={edit === undefined ? undefined : (event) => startDrag(event, "move")}
-        >
-          <div className="panel-card__heading">
-            <h2 className="panel-card__title truncate" id={titleId} title={title}>
-              {title}
-            </h2>
-            {marker}
-          </div>
-          {panel.libraryPanelId === undefined ? null : (
-            <span className="panel-card__badge">{t("libraryPanels.badge")}</span>
-          )}
-          {panel.analysisId === undefined || edit === undefined ? null : (
-            <span className="panel-card__badge">{t("analyses.panel.badge")}</span>
-          )}
-          {noteText === "" ? null : (
-            <span className="panel-card__note" title={noteText}>
-              {noteText}
-            </span>
-          )}
-          {liveText === null ? null : (
-            <span className="panel-card__live" title={liveText.detail}>
-              {liveText.label}
-              <span className="visually-hidden">: {liveText.detail}</span>
-            </span>
-          )}
-          {panel.description === undefined ? null : (
-            <PanelDescription
-              title={title}
-              description={panel.description}
-              variables={variableTexts(query.variables)}
-            />
-          )}
-          <PanelAlertBadge rules={panelRules} title={title} />
-          {limitText === null ? null : (
-            <span className="panel-card__note" title={limitText}>
-              {limitText}
-            </span>
-          )}
-          <div className="panel-card__actions" data-no-image="">
-            {edit === undefined ? null : (
-              <>
-                <button
-                  type="button"
-                  ref={handleRef}
-                  className="button button--ghost button--small panel-card__handle"
-                  aria-describedby={hintId}
-                  aria-label={t("dashboards.panel.arrange", { title })}
-                  title={t("dashboards.panel.arrangeHint")}
-                  onKeyDown={onHandleKey}
-                  onClick={() => edit.onSelect?.()}
-                >
-                  <Icon name="grip" />
-                </button>
-                <span className="visually-hidden" id={hintId}>
-                  {t("dashboards.panel.arrangeHint")}
-                </span>
-              </>
-            )}
-            {/* After the handle, so selecting with Enter there leads on to these with Tab. In the
+        {viewSlots === undefined ? (
+          <header
+            className="panel-card__header"
+            onPointerDown={edit === undefined ? undefined : (event) => startDrag(event, "move")}
+          >
+            <div className="panel-card__heading">
+              <h2 className="panel-card__title truncate" id={titleId} title={title}>
+                {title}
+              </h2>
+              {marker}
+            </div>
+            {headingDetails}
+            <div className="panel-card__actions" data-no-image="">
+              {edit === undefined ? null : (
+                <>
+                  <button
+                    type="button"
+                    ref={handleRef}
+                    className="button button--ghost button--small panel-card__handle"
+                    aria-describedby={hintId}
+                    aria-label={t("dashboards.panel.arrange", { title })}
+                    title={t("dashboards.panel.arrangeHint")}
+                    onKeyDown={onHandleKey}
+                    onClick={() => edit.onSelect?.()}
+                  >
+                    <Icon name="grip" />
+                  </button>
+                  <span className="visually-hidden" id={hintId}>
+                    {t("dashboards.panel.arrangeHint")}
+                  </span>
+                </>
+              )}
+              {/* After the handle, so selecting with Enter there leads on to these with Tab. In the
                 header, not over the content; narrow panels leave both to the menu. */}
-            {selected && edit !== undefined ? (
-              <>
-                <SizeBadge w={panel.grid.w} h={panel.grid.h} />
-                <MiniToolbar title={title} onEdit={edit.onEdit} onDuplicate={edit.onDuplicate} />
-              </>
-            ) : null}
-            {/* Opening a panel's menu while editing makes it the selected panel. */}
-            <PanelMenu
-              title={title}
-              entries={menuEntries}
-              onOpen={selected ? undefined : edit?.onSelect}
-              buttonRef={menuButtonRef}
-            />
-          </div>
-        </header>
+              {selected && edit !== undefined ? (
+                <>
+                  <SizeBadge w={panel.grid.w} h={panel.grid.h} />
+                  <MiniToolbar title={title} onEdit={edit.onEdit} onDuplicate={edit.onDuplicate} />
+                </>
+              ) : null}
+              {/* Opening a panel's menu while editing makes it the selected panel. */}
+              <PanelMenu
+                title={title}
+                entries={menuEntries}
+                onOpen={selected ? undefined : edit?.onSelect}
+                buttonRef={menuButtonRef}
+              />
+            </div>
+          </header>
+        ) : null}
         {filtersNotApplied(outcomes) ? (
           <p className="panel-card__filters-note" title={t("dashboards.filters.notAppliedLong")}>
             <Icon name="filter" />
