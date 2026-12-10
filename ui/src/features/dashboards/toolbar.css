@@ -1465,12 +1465,17 @@
 
   /*
    * On a phone the panel's title is the top bar's (its trail), and the row carries the way back,
-   * the time range, refresh and the menu; "Bearbeiten" is in the menu.
+   * the time range, refresh and the menu; "Bearbeiten" is in the menu. The way back keeps its
+   * arrow: the dashboard's name stands right above, in the top bar.
    */
   @media (max-width: 48rem) {
     .dash-toolbar--panel .dash-toolbar__start {
-      flex: 0 1 auto;
+      flex: 0 0 auto;
       order: 0;
+    }
+
+    .dash-view__back-name {
+      display: none;
     }
 
     .dash-toolbar--panel .tip-anchor:has(.time-picker__button) {

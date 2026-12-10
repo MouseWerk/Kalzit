@@ -353,15 +353,21 @@ export function DashboardToolbar({
           // On a phone the single view's row keeps only the range button (board Panels, 7).
           compact={panelView !== undefined && !wide}
         />
-        <RefreshControl
-          onRefresh={onRefresh}
-          busy={refreshing}
-          seconds={refreshSeconds}
-          onSeconds={onRefreshSeconds}
-          live={live}
-          onLive={onLive}
-          intervals={refreshIntervals}
-        />
+        {panelView !== undefined && !wide ? (
+          // On a phone the single view's row keeps the refresh icon only; the automatic refresh
+          // and live updates are chosen on the dashboard and keep running here.
+          <RefreshControl onRefresh={onRefresh} busy={refreshing} compact />
+        ) : (
+          <RefreshControl
+            onRefresh={onRefresh}
+            busy={refreshing}
+            seconds={refreshSeconds}
+            onSeconds={onRefreshSeconds}
+            live={live}
+            onLive={onLive}
+            intervals={refreshIntervals}
+          />
+        )}
         {panelView !== undefined ? (
           panelView.end
         ) : tv ? (

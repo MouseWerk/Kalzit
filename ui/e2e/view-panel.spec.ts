@@ -73,9 +73,11 @@ test.describe("a panel shown alone", () => {
       await second.scrollIntoViewIfNeeded();
       const scrolled = await page.evaluate(() => document.getElementById("main")?.scrollTop ?? 0);
       expect(scrolled).toBeGreaterThan(0);
+      // From the keyboard: the menu button shows on hover or focus.
       await second
         .getByRole("button", { name: t("dashboards.panel.menuNamed", { title: SECOND }) })
-        .click();
+        .focus();
+      await page.keyboard.press("Enter");
       await page
         .getByRole("menuitem", { name: t("dashboardTools.view.panelNamed", { title: SECOND }) })
         .click();
@@ -157,6 +159,11 @@ test.describe("a panel shown alone", () => {
       const line = await middle(back);
       for (const part of [range, menu]) {
         expect(Math.abs((await middle(part)) - line)).toBeLessThanOrEqual(2);
+      }
+      // All of it inside the window, nothing cut off at its right edge.
+      for (const part of [back, range, menu]) {
+        const box = await part.boundingBox();
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
       }
       // "Bearbeiten" is in the menu on a phone.
       await expect(
