@@ -32,6 +32,8 @@ const ALLOWED = new Set([
   "panels/network/index.tsx",
   "panels/hierarchy/index.tsx",
   "panels/path/index.tsx",
+  // The reading card's piece, which the panel card loads behind the canvas texts' gate (Graph087).
+  "panels/graph/held/pieces.ts",
 ]);
 const GRAPH_AREA = /^panels\/(graph|network|hierarchy|path)\//;
 const GRAPH_PACKAGES = /^(sigma|graphology|elkjs)(\/|-|$)/;

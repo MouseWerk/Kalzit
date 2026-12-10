@@ -11,16 +11,22 @@ import type {
   QueryRequest,
   QueryResponse,
 } from "../../api/generated/shapes";
-import { orgPath } from "./api";
+import { BUSY_RETRY } from "../../api/retry";
+import { orgPath, send } from "./api";
+import type { HeldGraphSet, HeldRef } from "./heldResults";
+import { startReading } from "./reading";
+import { errorReason } from "./reasons";
 
 /**
- * Graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"): the server
- * writes one JSON line after another while it reads. A small graph comes whole; a large one stays
- * held on the server, and the canvas draws as many of its best connected nodes as it draws today
- * (`DRAW_NODES`), with a notice that the rest is not drawn.
+ * Graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"; board Graph087,
+ * frames 3, 4 and 18): the server writes one JSON line after another while it reads. A small
+ * graph comes whole and is put together as `POST /query` answers it; a large one stays held on
+ * the server and comes as a graph without nodes that names the held result (`HeldRef`), which the
+ * canvas draws as groups.
  *
- * Not used by Explore and the panels yet: they keep `POST /query` until the canvas works with
- * held results (the next 0.8.7 slice).
+ * Explore and the network and hierarchy panels read graph queries this way. `stop` ends the read
+ * without failing it: what the server kept of it (free queries without steps, D6) comes back
+ * marked incomplete, the rest as `graph.cancelled`.
  */
 
 /** An answer that broke off before its last line: never taken for a whole one. */
@@ -28,16 +34,27 @@ function cutShort(): ApiError {
   return new ApiError("network", 200, "the answer ended before its last line");
 }
 
-/** As many nodes and edges of a held result as the canvas drew before results were held. */
-export const DRAW_NODES = 10_000;
-export const DRAW_EDGES = 50_000;
-
-/** A result the server holds for a query of the request. */
-export interface HeldGraph {
-  refId: string;
-  resultId: string;
+/** What the canvas shows while a stream reads (board Graph087, frame 3). */
+export interface ReadProgress {
   nodes: number;
   edges: number;
+  /** Milliseconds the server has read for. */
+  ms: number;
+  /** The label groups read so far, largest first (`summary` lines while reading). */
+  groups: { caption: string; nodes: number }[];
+}
+
+export interface StreamOptions {
+  signal?: AbortSignal | undefined;
+  /**
+   * Stops the read and keeps what the server kept of it: the answer then resolves instead of
+   * failing, with the graphs read so far marked incomplete (D6).
+   */
+  stop?: AbortSignal | undefined;
+  /** Told about every line that changes the counts, at most four times a second. */
+  onProgress?: ((progress: ReadProgress) => void) | undefined;
+  /** An earlier held result of the same view, released before the new read starts. */
+  replaces?: string | undefined;
 }
 
 interface Building {
@@ -47,6 +64,10 @@ interface Building {
   graph: Partial<GraphSet>;
   outcome?: QueryOutcome;
   extra: Omit<Extract<QueryOutcome, { result: unknown }>, "result">;
+  /** The id a large answer is held under, from `start`. */
+  resultId?: string;
+  held?: { nodes: number; edges: number; complete: boolean };
+  ended: boolean;
 }
 
 const STATUS: Record<string, number> = {
@@ -63,26 +84,47 @@ function failure(error: unknown) {
   return errorFromResponse(STATUS[code] ?? 500, { error });
 }
 
+const EMPTY_SCHEMA: GraphSchema = { labels: [], edgeTypes: [], propertyKeys: {} };
+
 /** Puts the lines of one streamed request together into the answer `POST /query` gives. */
 export class GraphStream {
   private readonly parts = new Map<string, Building>();
-  readonly held: HeldGraph[] = [];
   /** Whether the `done` line came: without it the answer broke off. */
   done = false;
+  private readonly counts = new Map<string, { nodes: number; edges: number; ms: number }>();
+  private groups: ReadProgress["groups"] = [];
+
+  constructor(private readonly orgId = "") {}
 
   private part(refId: string): Building {
     let part = this.parts.get(refId);
     if (part === undefined) {
-      part = { nodes: [], edges: [], notices: [], graph: {}, extra: {} };
+      part = { nodes: [], edges: [], notices: [], graph: {}, extra: {}, ended: false };
       this.parts.set(refId, part);
     }
     return part;
   }
 
-  /** Takes one line; a refusal of the whole request throws it as an ApiError. */
-  add(line: unknown): void {
+  /** The counts of all queries read so far. */
+  progress(): ReadProgress {
+    let nodes = 0;
+    let edges = 0;
+    let ms = 0;
+    for (const count of this.counts.values()) {
+      nodes += count.nodes;
+      edges += count.edges;
+      ms = Math.max(ms, count.ms);
+    }
+    return { nodes, edges, ms, groups: this.groups };
+  }
+
+  /**
+   * Takes one line; a refusal of the whole request throws it as an ApiError. Returns whether
+   * the line changed what `progress` says.
+   */
+  add(line: unknown): boolean {
     if (!isRecord(line) || typeof line.type !== "string") {
-      return;
+      return false;
     }
     const refId = typeof line.refId === "string" ? line.refId : undefined;
     if (refId === undefined) {
@@ -92,34 +134,57 @@ export class GraphStream {
       if (line.type === "done") {
         this.done = true;
       }
-      return;
+      return false;
     }
     const part = this.part(refId);
     switch (line.type) {
+      case "start":
+        if (typeof line.resultId === "string") part.resultId = line.resultId;
+        return false;
+      case "progress": {
+        if (typeof line.nodes !== "number") return false;
+        this.counts.set(refId, {
+          nodes: line.nodes,
+          edges: Number(line.edges) || 0,
+          ms: Number(line.ms) || 0,
+        });
+        return true;
+      }
+      case "summary":
+        if (Array.isArray(line.groups)) {
+          this.groups = line.groups
+            .filter(isRecord)
+            .map((g) => ({ caption: String(g.caption ?? ""), nodes: Number(g.nodes) || 0 }));
+          return true;
+        }
+        return false;
       case "nodes":
         part.nodes.push(...(line.items as Node[]));
-        break;
+        return false;
       case "edges":
         part.edges.push(...(line.items as Edge[]));
-        break;
+        return false;
       case "paths":
         part.graph.paths = line.items as NonNullable<GraphSet["paths"]>;
-        break;
+        return false;
       case "suggested":
         part.graph.suggested = line.items as Edge[];
-        break;
+        return false;
       case "notice": {
         const { type: _type, refId: _ref, ...notice } = line;
         part.notices.push(notice as unknown as Notice);
-        break;
+        return false;
       }
       case "error":
         part.outcome = { error: line.error as ErrorBody };
-        break;
+        part.ended = true;
+        return false;
       case "result":
         part.outcome = line.outcome as QueryOutcome;
-        break;
+        part.ended = true;
+        return false;
       case "end": {
+        part.ended = true;
         part.graph.schema = line.schema as GraphSchema;
         if (isRecord(line.truncated)) {
           part.graph.truncated = line.truncated as NonNullable<GraphSet["truncated"]>;
@@ -130,35 +195,63 @@ export class GraphStream {
           part.extra.cache = line.cache as NonNullable<typeof part.extra.cache>;
         if (typeof line.elapsedMs === "number") part.extra.elapsedMs = line.elapsedMs;
         if (line.held === true && typeof line.resultId === "string") {
-          this.held.push({
-            refId,
-            resultId: line.resultId,
+          part.resultId = line.resultId;
+          part.held = {
             nodes: Number(line.nodes),
             edges: Number(line.edges),
-          });
+            complete: line.complete !== false,
+          };
         }
-        break;
+        if (typeof line.nodes === "number") {
+          this.counts.set(refId, {
+            nodes: line.nodes,
+            edges: Number(line.edges) || 0,
+            ms: Number(line.ms) || 0,
+          });
+          return true;
+        }
+        return false;
       }
       default:
-        break;
+        return false;
     }
   }
 
-  /** The nodes and edges a held result's opening sent for `refId`. */
-  fill(refId: string, nodes: Node[], edges: Edge[]): void {
-    const part = this.part(refId);
-    part.nodes = nodes;
-    part.edges = edges;
+  /** The held results of the answer, by refId. */
+  heldIds(): string[] {
+    return [...this.parts.values()].flatMap((part) =>
+      part.held !== undefined && part.resultId !== undefined ? [part.resultId] : [],
+    );
   }
 
-  /** Adds a notice to the graph of `refId`. */
-  notice(refId: string, notice: Notice): void {
-    this.part(refId).notices.push(notice);
-  }
-
-  /** Marks the graph of `refId` cut at `limit` nodes. */
-  cut(refId: string, limit: number): void {
-    this.part(refId).graph.truncated = { limit, reason: "graph.node_limit" };
+  /**
+   * After a stop: what the server kept of each query that had not ended (D6). A free query
+   * without steps keeps what it read under the id its `start` named, marked incomplete; any
+   * other query keeps nothing and answers `graph.cancelled`.
+   */
+  async salvage(signal: AbortSignal | undefined): Promise<void> {
+    for (const part of this.parts.values()) {
+      if (part.ended) continue;
+      part.ended = true;
+      const kept =
+        part.resultId === undefined ? null : await keptResult(this.orgId, part.resultId, signal);
+      if (kept === null) {
+        part.outcome = { error: cancelled() };
+        continue;
+      }
+      part.graph.schema = kept.schema;
+      part.held = { nodes: kept.nodes, edges: kept.edges, complete: false };
+      part.nodes = [];
+      part.edges = [];
+      if (!part.notices.some((n) => n.code === "graph.incomplete")) {
+        part.notices.push({
+          severity: "warning",
+          code: "graph.incomplete",
+          text: "the read ended early",
+        });
+      }
+    }
+    this.done = true;
   }
 
   response(): QueryResponse {
@@ -171,56 +264,49 @@ export class GraphStream {
       const graph: GraphSet = {
         nodes: part.nodes,
         edges: part.edges,
-        schema: part.graph.schema ?? { labels: [], edgeTypes: [], propertyKeys: {} },
+        schema: part.graph.schema ?? EMPTY_SCHEMA,
         ...(part.graph.paths === undefined ? {} : { paths: part.graph.paths }),
         ...(part.graph.suggested === undefined ? {} : { suggested: part.graph.suggested }),
         ...(part.graph.truncated === undefined ? {} : { truncated: part.graph.truncated }),
         ...(part.notices.length === 0 ? {} : { notices: part.notices }),
       };
+      if (part.held !== undefined && part.resultId !== undefined) {
+        const held: HeldRef = { resultId: part.resultId, orgId: this.orgId, ...part.held };
+        (graph as HeldGraphSet).held = held;
+      }
       results[refId] = { result: { shape: "graph", graph }, ...part.extra };
     }
     return { results };
   }
 }
 
-/** Opens the best connected part of each held result, as much as the canvas draws. */
-async function openHeld(
+/** The error a stopped query answers when nothing of it was kept. */
+function cancelled(): ErrorBody {
+  return { code: "query_rejected", message: "the read was stopped", reason: "graph.cancelled" };
+}
+
+/** What the server kept of a stopped read, or null when it kept nothing. */
+async function keptResult(
   orgId: string,
-  stream: GraphStream,
+  resultId: string,
   signal: AbortSignal | undefined,
-): Promise<void> {
-  for (const held of stream.held) {
-    const nodes: Node[] = [];
-    const edges: Edge[] = [];
-    let of = held.nodes;
-    let ended = false;
-    await requestLines(
-      orgPath(orgId, "graph", "results", held.resultId, "open"),
-      { maxNodes: DRAW_NODES, maxEdges: DRAW_EDGES, partial: true },
-      (line) => {
-        if (!isRecord(line)) return;
-        if (line.type === "nodes") nodes.push(...(line.items as Node[]));
-        if (line.type === "edges") edges.push(...(line.items as Edge[]));
-        if (line.type === "end") {
-          ended = true;
-          if (typeof line.nodesOf === "number") of = line.nodesOf;
-        }
-      },
-      { signal },
+): Promise<{ nodes: number; edges: number; schema: GraphSchema } | null> {
+  try {
+    const state = await send(
+      "GET",
+      orgPath(orgId, "graph", "results", resultId),
+      undefined,
+      signal,
     );
-    if (!ended) {
-      throw cutShort();
-    }
-    stream.fill(held.refId, nodes, edges);
-    if (nodes.length < of) {
-      stream.cut(held.refId, nodes.length);
-      stream.notice(held.refId, {
-        severity: "warning",
-        code: "graph.node_limit",
-        text: `only the first ${nodes.length} nodes are shown (node limit)`,
-        params: { limit: String(nodes.length) },
-      });
-    }
+    if (!isRecord(state) || typeof state.nodes !== "number") return null;
+    return {
+      nodes: state.nodes,
+      edges: Number(state.edges) || 0,
+      schema: isRecord(state.schema) ? (state.schema as GraphSchema) : EMPTY_SCHEMA,
+    };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "not_found") return null;
+    throw error;
   }
 }
 
@@ -228,14 +314,39 @@ async function streamed(
   orgId: string,
   path: string,
   body: unknown,
-  signal: AbortSignal | undefined,
+  options: StreamOptions,
 ): Promise<QueryResponse> {
-  const stream = new GraphStream();
-  await requestLines(path, body, (line) => stream.add(line), { signal });
+  const stream = new GraphStream(orgId);
+  const { signal, stop, onProgress, replaces } = options;
+  // Stopping closes the request like cancelling does, but the answer resolves with what was kept.
+  const reading = new AbortController();
+  const forward = () => reading.abort(signal?.reason);
+  const halt = () => reading.abort();
+  signal?.addEventListener("abort", forward, { once: true });
+  stop?.addEventListener("abort", halt, { once: true });
+  if (signal?.aborted) forward();
+  const query = replaces === undefined ? "" : `?replaces=${encodeURIComponent(replaces)}`;
+  try {
+    await requestLines(
+      `${path}${query}`,
+      body,
+      (line) => {
+        if (stream.add(line)) onProgress?.(stream.progress());
+      },
+      { signal: reading.signal },
+    );
+  } catch (error) {
+    if (stop?.aborted !== true || signal?.aborted === true) throw error;
+  } finally {
+    signal?.removeEventListener("abort", forward);
+    stop?.removeEventListener("abort", halt);
+  }
+  if (stop?.aborted === true && !stream.done) {
+    await stream.salvage(signal);
+  }
   if (!stream.done) {
     throw cutShort();
   }
-  await openHeld(orgId, stream, signal);
   return stream.response();
 }
 
@@ -243,9 +354,9 @@ async function streamed(
 export function runQueryStreamed(
   orgId: string,
   body: QueryRequest,
-  signal?: AbortSignal,
+  options: StreamOptions = {},
 ): Promise<QueryResponse> {
-  return streamed(orgId, orgPath(orgId, "query", "stream"), body, signal);
+  return streamed(orgId, orgPath(orgId, "query", "stream"), body, options);
 }
 
 /** A panel's stored graph queries, read as a stream to its end. */
@@ -254,8 +365,59 @@ export function runPanelQueryStreamed(
   dashboardId: string,
   panelId: string,
   body: PanelQueryRequest,
-  signal?: AbortSignal,
+  options: StreamOptions = {},
 ): Promise<QueryResponse> {
   const path = orgPath(orgId, "dashboards", dashboardId, "panels", panelId, "query", "stream");
-  return streamed(orgId, path, body, signal);
+  return streamed(orgId, path, body, options);
+}
+
+/**
+ * Retries of a streamed read: a busy server once more as for other queries, but never a full
+ * memory for held results (`graph.hold_busy`, board frame 9): that waits for the person.
+ */
+export const STREAM_RETRY = {
+  retry: (failureCount: number, error: Error) =>
+    errorReason(error)?.reason !== "graph.hold_busy" && BUSY_RETRY.retry(failureCount, error),
+  retryDelay: BUSY_RETRY.retryDelay,
+};
+
+/** The held result each view read last, released by its next read (`replaces`). */
+const lastHeld = new Map<string, string>();
+
+/**
+ * Reads a view's graph queries as a stream with its reading card: the counts go to the card, the
+ * card's Abbrechen stops the read, and the view's earlier held result goes with the new read.
+ */
+export async function readGraphs(
+  key: string,
+  run: (options: StreamOptions) => Promise<QueryResponse>,
+  signal: AbortSignal | undefined,
+): Promise<QueryResponse> {
+  const reading = startReading(key);
+  try {
+    const response = await run({
+      signal,
+      stop: reading.stop,
+      onProgress: reading.update,
+      replaces: lastHeld.get(key),
+    });
+    const [held] = heldIdsOf(response);
+    if (held === undefined) lastHeld.delete(key);
+    else lastHeld.set(key, held);
+    return response;
+  } finally {
+    reading.finish();
+  }
+}
+
+/** The held result ids a response's graphs stand for, so the next run can release the first. */
+export function heldIdsOf(response: QueryResponse): string[] {
+  return Object.values(response.results).flatMap((outcome) =>
+    outcome !== undefined &&
+    "result" in outcome &&
+    outcome.result.shape === "graph" &&
+    (outcome.result.graph as Partial<HeldGraphSet>).held !== undefined
+      ? [(outcome.result.graph as HeldGraphSet).held.resultId]
+      : [],
+  );
 }

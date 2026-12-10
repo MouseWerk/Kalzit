@@ -1,0 +1,197 @@
+import { ApiError, isRecord, requestLines } from "../../api/client";
+import type { Edge, GraphSet, Node } from "../../api/generated/shapes";
+import { orgPath, send } from "./api";
+import { errorReason } from "./reasons";
+
+/**
+ * Held graph results (docs/api/datasources.md, "Held graph results"; board Graph087): a graph
+ * query that read more than 5,000 nodes or 20,000 edges leaves its nodes and edges on the server
+ * that read it. The browser gets its groups, opens one group or pulls out single nodes, and
+ * searches the whole result there. Nothing here asks the data source again.
+ */
+
+/** A result the server holds, as the stream announced it; rides on the graph it stands for. */
+export interface HeldRef {
+  resultId: string;
+  /** The organization whose routes reach it. */
+  orgId: string;
+  nodes: number;
+  edges: number;
+  /** False when the read ended early (cancelled, or the source's time ran out). */
+  complete: boolean;
+}
+
+/**
+ * A graph that stands for a held result: no nodes or edges of its own, its schema and notices,
+ * and the result it stands for. The field is the browser's own (the server's graph shape has
+ * none): it travels with the graph through the query cache and the panel's steps.
+ */
+export type HeldGraphSet = GraphSet & { held: HeldRef };
+
+/** The held result a graph stands for, if it stands for one. */
+export function heldOf(graph: GraphSet): HeldRef | undefined {
+  const held = (graph as Partial<HeldGraphSet>).held;
+  return held !== undefined && isRecord(held) && typeof held.resultId === "string"
+    ? held
+    : undefined;
+}
+
+/** One level of grouping: by label, or by a property (for all nodes or one label's). */
+export type GroupLevel =
+  | { by: "label" }
+  | { by: "property"; key: string; label?: string; unit?: "year" | "quarter" | "month" };
+
+export type GroupKind = "label" | "value" | "range" | "period" | "other" | "none";
+
+export interface HeldGroup {
+  id: string;
+  parent?: string;
+  depth: number;
+  kind: GroupKind;
+  /** The label, the value or the period; empty for `other` and `none`. */
+  caption: string;
+  key?: string;
+  min?: number;
+  max?: number;
+  /** How many values an `other` group stands for. */
+  values?: number;
+  nodes: number;
+  innerEdges: number;
+  hasNext: boolean;
+}
+
+export interface HeldBundle {
+  from: string;
+  to: string;
+  edges: number;
+  types: Record<string, number>;
+}
+
+export interface HeldSummary {
+  levels: GroupLevel[];
+  groups: HeldGroup[];
+  bundles: HeldBundle[];
+  totals: { nodes: number; edges: number; groups: number; bundles: number; innerEdges: number };
+  complete: boolean;
+}
+
+export interface HeldHit {
+  node: Node;
+  /** Group ids from the top level down. */
+  path: string[];
+}
+
+export interface HeldOpened {
+  nodes: Node[];
+  edges: Edge[];
+  /** How many nodes and edges were asked for; more than came when `partial` cut them. */
+  nodesOf: number;
+  edgesOf: number;
+  /** Pulled-out ids the result does not have (any more, with these filters). */
+  missing: number;
+}
+
+function resultPath(held: HeldRef, ...rest: string[]): string {
+  return orgPath(held.orgId, "graph", "results", held.resultId, ...rest);
+}
+
+function isSummary(value: unknown): value is HeldSummary {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.groups) &&
+    Array.isArray(value.bundles) &&
+    Array.isArray(value.levels) &&
+    isRecord(value.totals)
+  );
+}
+
+function invalid(what: string): ApiError {
+  return new ApiError("invalid_response", 200, `the ${what} answer is not as expected`);
+}
+
+/** The groups and bundles of a held result for these levels, with `expand` divided further. */
+export async function fetchSummary(
+  held: HeldRef,
+  body: { levels: readonly GroupLevel[]; expand: readonly string[] },
+  signal?: AbortSignal,
+): Promise<HeldSummary> {
+  const answer = await send("POST", resultPath(held, "summary"), body, signal);
+  if (!isSummary(answer)) throw invalid("summary");
+  return answer;
+}
+
+/**
+ * The nodes of one group (best connected first) and pulled-out nodes, with the edges among them,
+ * within `maxNodes` free places. Without `partial` a group that does not fit answers
+ * `409 graph.draw_budget`.
+ */
+export async function openHeld(
+  held: HeldRef,
+  body: {
+    levels: readonly GroupLevel[];
+    group?: string;
+    ids?: readonly string[];
+    maxNodes: number;
+    partial?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<HeldOpened> {
+  const nodes: Node[] = [];
+  const edges: Edge[] = [];
+  let end: Record<string, unknown> | null = null;
+  await requestLines(
+    resultPath(held, "open"),
+    body,
+    (line) => {
+      if (!isRecord(line)) return;
+      if (line.type === "nodes" && Array.isArray(line.items)) nodes.push(...(line.items as Node[]));
+      if (line.type === "edges" && Array.isArray(line.items)) edges.push(...(line.items as Edge[]));
+      if (line.type === "end") end = line;
+    },
+    { signal },
+  );
+  const last = end as Record<string, unknown> | null;
+  if (last === null) {
+    // Without its last line the answer broke off: never taken for a whole one.
+    throw new ApiError("network", 200, "the answer ended before its last line");
+  }
+  const count = (key: string, fallback: number) =>
+    typeof last[key] === "number" ? (last[key] as number) : fallback;
+  return {
+    nodes,
+    edges,
+    nodesOf: count("nodesOf", nodes.length),
+    edgesOf: count("edgesOf", edges.length),
+    missing: count("missing", 0),
+  };
+}
+
+/** Nodes of the whole held result whose label or a value holds `text`, with their groups. */
+export async function searchHeld(
+  held: HeldRef,
+  body: { levels: readonly GroupLevel[]; text: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<{ hits: HeldHit[]; total: number }> {
+  const answer = await send("POST", resultPath(held, "search"), body, signal);
+  if (!isRecord(answer) || !Array.isArray(answer.hits) || typeof answer.total !== "number") {
+    throw invalid("search");
+  }
+  return { hits: answer.hits as HeldHit[], total: answer.total };
+}
+
+/** Whether an error says the held result is not there any more (expired, released, elsewhere). */
+export function isResultGone(error: unknown): boolean {
+  return errorReason(error)?.reason === "graph.result_gone";
+}
+
+/** Whether an error says the group does not fit into the free places (`graph.draw_budget`). */
+export function drawBudgetOf(error: unknown): { nodes: number; max: number; next: boolean } | null {
+  const reason = errorReason(error);
+  if (reason?.reason !== "graph.draw_budget") return null;
+  const params = reason.params ?? {};
+  return {
+    nodes: Number(params.nodes) || 0,
+    max: Number(params.max) || 0,
+    next: params.next === "true",
+  };
+}

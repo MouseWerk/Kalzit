@@ -117,7 +117,11 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
             }
             return Ok(crate::shapes::QueryResult::Documents { documents: docs.finish() });
         }
-        let n = req.query["nodes"].as_u64().unwrap_or(0) as usize;
+        let mut n = req.query["nodes"].as_u64().unwrap_or(0) as usize;
+        // `"pattern": true`: reads as a graph pattern does, at most its limit of matches.
+        if req.query["pattern"].as_bool() == Some(true) {
+            n = n.min(req.limits.pattern.max_limit as usize);
+        }
         let m = req.query["edges"].as_u64().unwrap_or(0) as usize;
         let pause = req.query["pauseMs"].as_u64().unwrap_or(0);
         let every = req.query["every"].as_u64().unwrap_or(1_000).max(1) as usize;
@@ -753,6 +757,23 @@ async fn a_stream_lifts_the_row_limit_only_for_graphs() {
     assert_eq!(docs["documents"].as_array().unwrap().len(), 50, "{}", r.text());
     assert!(docs.to_string().contains("documents.limit"), "{docs}");
     let graph = t.stream(&source, json!({ "nodes": 6_000, "edges": 0 }), &t.owner).await;
+    assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 6_000, "{}", graph.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_stream_lifts_a_pattern_limit_for_graphs() {
+    let t = T::new().await;
+    t.state.datasources.test_settings.lock().unwrap().insert("datasources.max_rows".into(), json!(50));
+    let source = t.source().await;
+    let query = json!({ "nodes": 6_000, "edges": 0, "pattern": true });
+    // `POST /query` keeps a pattern at the row limit.
+    let r = t.post("~/query", free(&source, query.clone()), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let nodes = r.json()["results"]["A"]["result"]["graph"]["nodes"].as_array().map_or(0, Vec::len);
+    assert_eq!(nodes, 50, "{}", r.text());
+    // A stream reads its matches up to the hold limits.
+    let graph = t.stream(&source, query, &t.owner).await;
     assert_eq!(of_type(&graph.lines(), "end")[0]["nodes"], 6_000, "{}", graph.text());
     t.finish().await;
 }

@@ -2424,7 +2424,9 @@ Graph sources read up to the held-result limits instead of `maxNodes` (10,000) h
 `graph.hold_max_nodes` (100,000) and `graph.hold_max_edges` (500,000) by default, up to 1,000,000
 and 5,000,000 when a server admin raises them; a source's own `maxNodes` and `maxEdges` only
 lower them. Only graphs read past the row limit: a table or documents from the same sources keep
-`datasources.max_rows` and the usual response size limit. `POST /query` keeps its limits.
+`datasources.max_rows` and the usual response size limit. A graph pattern's `limit` of matches
+may go up to the same read limit here instead of `datasources.max_rows`. `POST /query` keeps its
+limits.
 
 Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
 query again).
@@ -3810,6 +3812,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
 | `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
+| `graph.cancelled` | | not sent by the server: the browser's own answer for a streamed query the person stopped and the server kept nothing of (a panel's queries, queries with steps); read again for the result |
 | `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
 | `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
 | `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |

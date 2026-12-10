@@ -1,0 +1,256 @@
+import type { Edge, GraphSet, Node, Notice } from "../../../api/generated/shapes";
+import type {
+  GroupLevel,
+  HeldBundle,
+  HeldGroup,
+  HeldOpened,
+  HeldSummary,
+} from "../../../features/datasources/heldResults";
+import type { HeldViewInput } from "../view";
+
+/**
+ * What the canvas draws of a held result (board Graph087, frames 1, 6, 7 and 12), worked out
+ * from the server's answers: its groups as one node each, the bundles between them as one edge
+ * each, and the nodes of the open groups and the pulled-out nodes one by one. Grouping is a view:
+ * the result does not change, and the graph built here never leaves the panel.
+ */
+
+/** Node ids of groups: a prefix no node id of a source starts with (a control character). */
+const GROUP_NODE = "\u0001group:";
+/** Edge ids of bundles. */
+const BUNDLE_EDGE = "\u0001bundle:";
+
+/** What the person opened in a held result's overview. */
+export interface HeldState {
+  levels: GroupLevel[];
+  /** Groups shown divided by their next level (they do not fit the free places). */
+  expand: string[];
+  /** Groups whose nodes are drawn: within `max` places; `partial` takes the best connected. */
+  open: OpenGroup[];
+  /** Nodes pulled out of closed groups, with the group path the search named. */
+  pulled: PulledNode[];
+  /** The group opened or divided last, which the path above the canvas leads to. */
+  trail: string | null;
+}
+
+export interface OpenGroup {
+  group: string;
+  max: number;
+  partial: boolean;
+}
+
+export interface PulledNode {
+  id: string;
+  path: string[];
+}
+
+export const DEFAULT_LEVELS: GroupLevel[] = [{ by: "label" }];
+
+export function initialHeld(levels: GroupLevel[] = DEFAULT_LEVELS): HeldState {
+  return { levels, expand: [], open: [], pulled: [], trail: null };
+}
+
+/** The handles the canvas calls for a held result's groups and pulled-out nodes. */
+export interface HeldCanvas {
+  view: HeldViewInput;
+  open: (group: string) => void;
+  close: (group: string) => void;
+  pullBack: (nodeId: string) => void;
+  isPulled: (nodeId: string) => boolean;
+}
+
+export function groupNodeId(group: string): string {
+  return `${GROUP_NODE}${group}`;
+}
+
+/** The label a group stands under: the first step of its id (`g:Kunde/land=DE`), decoded. */
+export function rootLabel(group: string): string | null {
+  const first = group.slice(2).split("/")[0] ?? "";
+  if (first === "" || first.startsWith("~")) return null;
+  try {
+    return decodeURIComponent(first);
+  } catch {
+    return first;
+  }
+}
+
+/** The groups a group lies in, top first, and itself: `g:A`, `g:A/x=1`, `g:A/x=1/y=2`. */
+export function ancestry(group: string): string[] {
+  const steps = group.split("/");
+  return steps.map((_, i) => steps.slice(0, i + 1).join("/"));
+}
+
+/** Whether `group` lies inside `parent` (not itself). */
+export function isBelow(group: string, parent: string): boolean {
+  return group.startsWith(`${parent}/`);
+}
+
+/** Words for a group's name, in the UI's language. */
+export interface GroupWords {
+  /** "14 weitere" */
+  other: (values: number) => string;
+  /** "Weitere": the group of the rest where its count is not known (a search hit's path). */
+  rest: () => string;
+  /** "ohne land", or "Ohne Label" for the label level (`key` undefined). */
+  none: (key: string | undefined) => string;
+  /** "3 bis 9" */
+  range: (min: number, max: number) => string;
+  /** "Kunde (78.400)", with what is open or pulled out of it. */
+  caption: (name: string, nodes: number, state: { open: boolean; pulled: number }) => string;
+}
+
+/** The name of a group as its disc and the path show it. */
+export function groupName(group: HeldGroup, words: GroupWords): string {
+  switch (group.kind) {
+    case "other":
+      return words.other(group.values ?? 0);
+    case "none":
+      return words.none(group.key);
+    case "range":
+      return group.min === undefined || group.max === undefined
+        ? group.caption
+        : words.range(group.min, group.max);
+    default:
+      return group.caption;
+  }
+}
+
+/** Places taken on the canvas: one per drawn group, one per drawn node. */
+export function placesTaken(summary: HeldSummary | null, nodes: number): number {
+  return (summary?.groups.length ?? 0) + nodes;
+}
+
+/** What opening a group does with the free places (frames 6, 7 and 9). */
+export type OpenPlan =
+  | { kind: "open"; max: number }
+  | { kind: "divide" }
+  | { kind: "tooLarge"; free: number }
+  | { kind: "full"; free: number };
+
+/**
+ * Opening a group: its nodes when they fit the free places (its own disc frees one); its next
+ * level when they do not and it has one; else the question what to do (frame 9).
+ */
+export function planOpen(group: HeldGroup, limit: number, taken: number): OpenPlan {
+  const free = Math.max(0, limit - taken + 1);
+  if (group.nodes <= free) return { kind: "open", max: free };
+  if (group.hasNext) return { kind: "divide" };
+  return free <= 1 ? { kind: "full", free } : { kind: "tooLarge", free };
+}
+
+/** The drawn graph of a held result: groups, bundles and the opened and pulled-out nodes. */
+export interface Composed {
+  graph: GraphSet;
+  view: HeldViewInput;
+  /** Real nodes drawn, each once. */
+  nodes: number;
+}
+
+/**
+ * Builds the graph the canvas draws from the server's summary and the opened nodes. Groups and
+ * bundles get ids no source uses; their labels are the label they stand under, so a group takes
+ * the colour and shape of its label.
+ */
+export function compose(
+  summary: HeldSummary,
+  opened: readonly HeldOpened[],
+  state: HeldState,
+  base: { schema: GraphSet["schema"]; notices?: Notice[] | undefined },
+  words: GroupWords,
+): Composed {
+  const open = new Set(state.open.map((o) => o.group));
+  const pulledIn = new Map<string, number>();
+  for (const pulled of state.pulled) {
+    for (const group of pulled.path) pulledIn.set(group, (pulledIn.get(group) ?? 0) + 1);
+  }
+  const groups = new Map<
+    string,
+    { group: string; members: number; caption: string; open: boolean }
+  >();
+  const nodes: Node[] = [];
+  for (const group of summary.groups) {
+    const id = groupNodeId(group.id);
+    const label = rootLabel(group.id);
+    const isOpen = open.has(group.id);
+    const pulled = isOpen ? 0 : (pulledIn.get(group.id) ?? 0);
+    groups.set(id, {
+      group: group.id,
+      members: group.nodes,
+      caption: words.caption(groupName(group, words), group.nodes, { open: isOpen, pulled }),
+      open: isOpen,
+    });
+    nodes.push({ id, labels: label === null ? [] : [label], properties: {} });
+  }
+  const bundles = new Map<string, number>();
+  const edges: Edge[] = [];
+  for (const bundle of summary.bundles) {
+    const id = `${BUNDLE_EDGE}${bundle.from}>${bundle.to}`;
+    bundles.set(id, bundle.edges);
+    edges.push({
+      id,
+      type: bundleTypes(bundle),
+      from: groupNodeId(bundle.from),
+      to: groupNodeId(bundle.to),
+      properties: {},
+    });
+  }
+  const seen = new Set<string>();
+  const seenEdges = new Set<string>();
+  for (const part of opened) {
+    for (const node of part.nodes) {
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      nodes.push(node);
+    }
+    for (const edge of part.edges) {
+      if (seenEdges.has(edge.id)) continue;
+      seenEdges.add(edge.id);
+      edges.push(edge);
+    }
+  }
+  const graph: GraphSet = {
+    nodes,
+    edges,
+    schema: base.schema,
+    ...(base.notices === undefined || base.notices.length === 0 ? {} : { notices: base.notices }),
+  };
+  return { graph, view: { groups, bundles }, nodes: seen.size };
+}
+
+/** The edge types of a bundle, the most frequent first. */
+function bundleTypes(bundle: HeldBundle): string {
+  return Object.entries(bundle.types)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([type]) => type)
+    .join(", ");
+}
+
+/** The state after a summary of other levels or another read: what is gone is let go. */
+export function prune(state: HeldState, summary: HeldSummary): HeldState {
+  const drawn = new Set(summary.groups.map((g) => g.id));
+  const open = state.open.filter((o) => drawn.has(o.group));
+  return open.length === state.open.length ? state : { ...state, open };
+}
+
+/** Closes everything below `group` (the path's crumb), or everything with `null` ("Alle"). */
+export function closeBelow(state: HeldState, group: string | null): HeldState {
+  const keep = (id: string) => group !== null && !isBelow(id, group);
+  return {
+    ...state,
+    expand: state.expand.filter(keep),
+    open: state.open.filter((o) => keep(o.group)),
+    pulled: group === null ? [] : state.pulled,
+    trail: group,
+  };
+}
+
+/** Closes one open group, or one divided group with everything below it. */
+export function closeGroup(state: HeldState, group: string): HeldState {
+  const gone = (id: string) => id === group || isBelow(id, group);
+  return {
+    ...state,
+    expand: state.expand.filter((id) => !gone(id)),
+    open: state.open.filter((o) => !gone(o.group)),
+    trail: state.trail !== null && gone(state.trail) ? null : state.trail,
+  };
+}

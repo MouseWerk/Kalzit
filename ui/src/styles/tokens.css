@@ -1021,6 +1021,12 @@
     /* The tallest the time bar grows under the canvas before it scrolls (frame 27). */
     --size-graph-time-bar-cap: 18rem;
     --graph-diff-dash: 4 3;
+    /* Large results (board Graph087): the reading card's width and its moving bar, the levels
+       card of "Gruppen", and the tallest the list of search hits grows before it scrolls. */
+    --size-graph-reading-card: 22rem;
+    --size-graph-reading-bar: 0.25rem;
+    --size-graph-levels-card: 24rem;
+    --size-graph-hits: 16rem;
   }
 }
 

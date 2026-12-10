@@ -31,6 +31,7 @@ import {
 import {
   buildView,
   type GraphView,
+  type HeldViewInput,
   labelRanks,
   shouldCluster,
   timeSteps,
@@ -60,6 +61,8 @@ export function useGraph(
   unclustered: boolean,
   texts: { cluster: (label: string, members: number) => string; unlabelled: string },
   found: Communities | null,
+  /** A held result's groups and bundles in `sets` (board Graph087); they replace the label groups. */
+  held: HeldViewInput | null = null,
 ) {
   const model = useMemo(
     () => buildGraphModel(sets, { nodeLimit: options.nodeLimit, caption: options.caption }),
@@ -110,6 +113,7 @@ export function useGraph(
     );
   }, [model, parts, found, colorBy, property, labelGroup]);
   const cluster =
+    held === null &&
     grouping &&
     !unclustered &&
     shouldCluster(
@@ -130,8 +134,21 @@ export function useGraph(
         unlabelled,
         labelGroup,
         labelShape,
+        held,
       }),
-    [model, sizes, widths, groups, cluster, open, clusterText, unlabelled, labelGroup, labelShape],
+    [
+      model,
+      sizes,
+      widths,
+      groups,
+      cluster,
+      open,
+      clusterText,
+      unlabelled,
+      labelGroup,
+      labelShape,
+      held,
+    ],
   );
   const times = useMemo(
     () => edgeTimes(model, options.timeProperty),

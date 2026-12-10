@@ -243,6 +243,9 @@ describe("keys of a deferred area", () => {
       "panels/graph/exploration/pieces.ts",
       "panels/graph/exploration/errors.ts",
       "features/sharing/ExplorationShareDialog.tsx",
+      // Large results (board Graph087): the reading card and the held result's groups.
+      "panels/graph/held/ReadingCard.tsx",
+      "panels/graph/held/HeldGraphPanel.tsx",
     ],
     graphSteps: [
       "analysis/graphCatalog.ts",
@@ -307,7 +310,7 @@ describe("keys of a deferred area", () => {
     // pieces, which the drawn panel loads after it (GraphPanelBody.tsx, TIME_PIECES).
     // The exploration's parts: after the panel drew, and the key table of Explore's save dialog.
     // And the exploration's share dialog, behind both areas.
-    graphCanvas: 10,
+    graphCanvas: 11,
     // The handbook is one page behind one gate; the release notes on the About page are the other.
     handbook: 2,
     // The map's panel and its editor, the map under the graph layout "Karte" and Verwaltung >

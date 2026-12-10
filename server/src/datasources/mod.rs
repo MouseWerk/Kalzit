@@ -2313,6 +2313,30 @@ async fn execute(
     let first = steps.iter().find(|s| !s.disabled);
     let max_rows = limits.max_rows;
     let pushed = first.and_then(|s| kind.plugin.pushdown(&item.query, &s.kind, max_rows));
+    // In a stream, the query reports to its own tap, also when its time runs out, and its graph
+    // builders read up to the hold limits.
+    let graph_read = match crate::graph_hold::tap::active() {
+        Some(caps) if kind.plugin.shapes().contains(&Shape::Graph) => {
+            match registry.graph_read(state, ds, &caps, item.limit.map(u64::from)).await {
+                Ok(read) => Some(read),
+                Err(e) => return QueryOutcome::Err { error: api_error_body(e) },
+            }
+        }
+        _ => None,
+    };
+    // A graph pattern's `LIMIT` counts matches, which are nodes and edges: in a stream it may go
+    // up to what the graph builders read there (R2 of the held results), not the row limit. A
+    // pattern that counts its matches answers one row and keeps no limit anyway.
+    let limits = match &graph_read {
+        Some(read) => Limits {
+            pattern: pattern::PatternLimits {
+                max_limit: u32::try_from(read.max_rows).unwrap_or(u32::MAX).max(limits.pattern.max_limit),
+                ..limits.pattern
+            },
+            ..limits
+        },
+        None => limits,
+    };
     let run = async {
         // Waiting for a free slot counts against the query's own timeout.
         let _slots = registry.slots(state, &ctx.user.id).await?;
@@ -2343,17 +2367,6 @@ async fn execute(
         )
         .await;
         Ok::<_, SourceError>((conn, result))
-    };
-    // In a stream, the query reports to its own tap, also when its time runs out, and its graph
-    // builders read up to the hold limits.
-    let graph_read = match crate::graph_hold::tap::active() {
-        Some(caps) if kind.plugin.shapes().contains(&Shape::Graph) => {
-            match registry.graph_read(state, ds, &caps, item.limit.map(u64::from)).await {
-                Ok(read) => Some(read),
-                Err(e) => return QueryOutcome::Err { error: api_error_body(e) },
-            }
-        }
-        _ => None,
     };
     let outcome = tokio::time::timeout(timeout, crate::graph_hold::tap::for_ref(&item.ref_id, graph_read, run)).await;
     let ended = match &outcome {

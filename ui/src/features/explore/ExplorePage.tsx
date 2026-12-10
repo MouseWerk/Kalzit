@@ -123,6 +123,7 @@ import {
 } from "../datasources/api";
 import { preloadCodeEditor } from "../datasources/editors/CodeEditor";
 import { QueryEditor } from "../datasources/editors/QueryEditor";
+import { readGraphs, runQueryStreamed, STREAM_RETRY } from "../datasources/graphStream";
 import { addMatch, isMongoQuery, parseMongoQuery } from "../datasources/mongoQuery";
 import {
   emptyQuery,
@@ -132,6 +133,7 @@ import {
   parseLokiQuery,
   queryText,
 } from "../datasources/queryKinds";
+import { exploreReadingKey, GRAPH_STREAM_KINDS } from "../datasources/reading";
 import { parseTraceSearch, traceMode, traceSearchQuery } from "../datasources/traceQuery";
 import type { GraphSchemaView } from "../graphPatterns/GraphSchemaView";
 import type { PlanView } from "../graphPatterns/PlanView";
@@ -491,24 +493,30 @@ function Explore({
     staleTime: Number.POSITIVE_INFINITY,
     // Each run is a new answer of up to the response size limit; only the latest one stays.
     gcTime: RESULT_GC_MS,
-    ...BUSY_RETRY,
+    ...STREAM_RETRY,
     queryFn: async ({ signal, queryKey }) => {
       const run = submitted as Submitted;
       const timeRange = { from: run.from, to: run.to };
       const started = performance.now();
-      const response = await runQuery(
-        orgId,
-        {
-          queries: [{ refId: REF_ID, datasourceId: run.datasourceId, query: run.query }],
-          timeRange,
-          maxDataPoints: MAX_DATA_POINTS,
-          intervalMs: intervalFor(timeRange),
-          variables: run.variables,
-          // Explore keeps what the user ran, for them alone (docs/api/explore-history.md).
-          explore: true,
-        },
-        signal,
-      );
+      const body = {
+        queries: [{ refId: REF_ID, datasourceId: run.datasourceId, query: run.query }],
+        timeRange,
+        maxDataPoints: MAX_DATA_POINTS,
+        intervalMs: intervalFor(timeRange),
+        variables: run.variables,
+        // Explore keeps what the user ran, for them alone (docs/api/explore-history.md).
+        explore: true,
+      };
+      // Graph sources read as a stream (board Graph087, D3), with the reading card in the result.
+      const kind = list.find((d) => d.id === run.datasourceId)?.kind;
+      const response =
+        kind !== undefined && GRAPH_STREAM_KINDS.has(kind)
+          ? await readGraphs(
+              exploreReadingKey(orgId),
+              (options) => runQueryStreamed(orgId, body, options),
+              signal,
+            )
+          : await runQuery(orgId, body, signal);
       setTiming({ run, ms: Math.round(performance.now() - started) });
       void client.invalidateQueries({ queryKey: [HISTORY_KEY, orgId] });
       dropOlderResults(client, [EXPLORE_KEY, orgId], queryKey);
@@ -2063,6 +2071,11 @@ function Explore({
                                 : { from: submitted.from, to: submitted.to }
                             }
                             pending={result.isPending}
+                            reading={
+                              submittedKind !== undefined && GRAPH_STREAM_KINDS.has(submittedKind)
+                                ? exploreReadingKey(orgId)
+                                : undefined
+                            }
                             error={result.error}
                             onRetry={() => void result.refetch()}
                             fetching={result.isFetching}

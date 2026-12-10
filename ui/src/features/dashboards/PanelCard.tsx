@@ -20,6 +20,7 @@ import { asSteps, isProjection, type StepsRun, stepFrames } from "../../analysis
 import type { DocumentSet, GraphSet, TimeRange } from "../../api/generated/shapes";
 import { ContextMenu, menuInGroups, useContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import { LazyPiece } from "../../components/LazyPiece";
 import type { MenuEntry } from "../../components/Menu";
 import { Skeleton } from "../../components/Skeleton";
 import { useI18n } from "../../i18n/i18n";
@@ -30,6 +31,7 @@ import { useInView } from "../../live/useInView";
 import { useOrgPermissions } from "../../org/useOrg";
 import { parseFieldConfig, shownFieldConfig } from "../../panels/fieldConfig/fieldConfig";
 import { usePatternEngine, usesPatterns } from "../../panels/fieldConfig/pattern";
+import { READING_CARD } from "../../panels/graph/held/pieces";
 import { cutFrames, isActive } from "../../panels/interplay/model";
 import {
   type PanelPart,
@@ -51,6 +53,7 @@ import { EmptyPanel } from "../../panels/shared";
 import { useStyleVars } from "../../panels/styleVars";
 import type { DocumentFilter, PanelSeries } from "../../panels/types";
 import { hasQuery, normalizeQuery } from "../datasources/queryKinds";
+import { GRAPH_STREAM_PANELS } from "../datasources/reading";
 import { useSourceKinds, useSourceNames, useSourceReadable } from "../datasources/useSourceKinds";
 import type { DashboardMark } from "./annotations";
 import "./dashboards.css";
@@ -113,6 +116,7 @@ import {
   firstLoad,
   type PanelQueryInput,
   panelDistribution,
+  panelReadingKey,
   type TargetDistribution,
   usePanelResults,
 } from "./usePanelResults";
@@ -619,6 +623,9 @@ export function PanelCard({
       title={title}
       range={range}
       pending={stale === null && firstLoad(results)}
+      reading={
+        GRAPH_STREAM_PANELS.has(panel.type) ? panelReadingKey({ ...query, panel }) : undefined
+      }
       error={stale === null ? results.error : null}
       outcomes={outcomes}
       revision={
@@ -1236,6 +1243,11 @@ interface PanelBodyProps {
   title: string;
   range: TimeRange;
   pending: boolean;
+  /**
+   * The key of the panel's graph read in the reading store: while it waits for its first answer
+   * the panel shows the reading card instead of the skeleton (board Graph087, frame 3).
+   */
+  reading?: string | undefined;
   error: Error | null;
   outcomes: readonly TargetOutcome[];
   /**
@@ -1306,6 +1318,7 @@ export function PanelBody({
   problems = "inline",
   onInspect,
   problemView,
+  reading,
 }: PanelBodyProps) {
   const { t, language } = useI18n();
   const calendar = useAnalysisCalendar();
@@ -1419,7 +1432,12 @@ export function PanelBody({
     return <p className="panel-empty">{t("dashboards.panel.noQuery")}</p>;
   }
   if (pending) {
-    return <Skeleton variant="panel" className="panel-skeleton" />;
+    const skeleton = <Skeleton variant="panel" className="panel-skeleton" />;
+    return reading === undefined ? (
+      skeleton
+    ) : (
+      <LazyPiece source={READING_CARD} props={{ readingKey: reading }} pending={skeleton} />
+    );
   }
   // The graphs as the steps leave them: a top-N step keeps a smaller graph, a graph step that
   // makes a table leaves none.

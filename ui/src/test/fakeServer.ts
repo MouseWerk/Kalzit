@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { Me } from "../api/auth";
-import type { Permission } from "../api/generated/shapes";
+import type { Permission, QueryResponse } from "../api/generated/shapes";
 import { handleSsoRoute, ssoFake } from "../features/admin/sso/test/fakeSso";
 import { handleAdminRoute } from "../features/admin/test/fakeAdmin";
 import { serviceAccountsFake } from "../features/admin/test/fakeServiceAccounts";
@@ -11,6 +11,7 @@ import { analysesFake } from "../features/analyses/test/fakeAnalyses";
 import { dashboardFeaturesFake } from "../features/dashboards/test/fakeDashboardFeatures";
 import { dashboardsFake } from "../features/dashboards/test/fakeDashboards";
 import { datasourcesFake } from "../features/datasources/test/fakeDatasources";
+import { streamLines } from "../features/datasources/test/streamLines";
 import { exploreHistoryFake } from "../features/explore/test/fakeExploreHistory";
 import { catalogFake, handleCatalogRoute } from "../features/plugins/test/fakeCatalog";
 import { handlePluginAdminRoute, pluginsFake } from "../features/plugins/test/fakePlugins";
@@ -657,6 +658,16 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
       }
       if (route.endsWith("/appearance") && route.split("/").length === 5 && method === "GET") {
         return json(200, state.appearance);
+      }
+      // A graph read as a stream (board Graph087) answers what the plain query route answers,
+      // line by line: the fakes keep one query route each.
+      if (route.endsWith("/query/stream") && method === "POST") {
+        const plain = await handle(path.replace("/query/stream", "/query"), method, body);
+        if (!plain.ok) return plain;
+        return new Response(streamLines((await plain.json()) as QueryResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/x-ndjson" },
+        });
       }
       const request: FakeRequest = {
         method,
