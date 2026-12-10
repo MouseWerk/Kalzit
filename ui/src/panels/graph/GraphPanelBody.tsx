@@ -123,6 +123,7 @@ import { useFilterLimits, useGraphFilters } from "./filters/useGraphFilters";
 import { GraphState } from "./GraphState";
 import { GraphTable } from "./GraphTable";
 import { type GraphDisplay, GraphToolbar, TOOLBAR_DIRECTIONS } from "./GraphToolbar";
+import type { HeldCanvas } from "./held/heldView";
 import {
   capValues,
   labelCounts,
@@ -173,7 +174,7 @@ import { TimeHelp } from "./timebar/TimeHelp";
 import { useTimeBar } from "./timebar/useTimeBar";
 import type { Explorer, ExplorerStep } from "./useExplorer";
 import type { LayoutExtras } from "./useGraphLayout";
-import { allVisible, nodeIdOfKey, visibleAt } from "./view";
+import { allVisible, nodeIdOfKey, type ViewNode, visibleAt } from "./view";
 import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
 import "./graph.css";
 import "../panels.css";
@@ -275,6 +276,11 @@ const NO_PINS: ReadonlyMap<string, PinnedNode> = new Map();
 interface BodyProps extends GraphPanelProps {
   graphs: readonly PanelGraph[];
   explorer: Explorer | null;
+  /**
+   * A held result's overview (board Graph087): its groups and bundles are in `graphs`; opening,
+   * closing and pulling nodes out ask the server through these.
+   */
+  held?: HeldCanvas | null | undefined;
 }
 
 /**
@@ -287,7 +293,15 @@ interface BodyProps extends GraphPanelProps {
  * reads (no `ref.current = ...` in render, no `ref={size.measure}` on an object whose size render
  * reads), and build menu entries as one array rather than pushing closures into it.
  */
-export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: BodyProps) {
+export function GraphPanelBody({
+  graphs,
+  options,
+  title,
+  mode,
+  explorer,
+  timeRange,
+  held = null,
+}: BodyProps) {
   const { t, language } = useI18n();
   const host = usePanelHost();
   const linkValues = useLinkValues();
@@ -399,7 +413,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const restoreTimeBar = timeBarState.restore;
   // The bar shows once a source is set up, or as the person opened or closed it (T).
   const [timeBarOpen, setTimeBarOpen] = useState<boolean | null>(null);
-  const timeBarShown = timeBarOpen ?? timeBarState.bar.sources.length > 0;
+  // A held result has no filters, time bar or data export yet (they work on loaded nodes).
+  const timeBarShown = held === null && (timeBarOpen ?? timeBarState.bar.sources.length > 0);
   const [timeFocus, setTimeFocus] = useState(0);
   // A range under way (dragging, playing): drawn at once, kept when it ends.
   const [timePreview, setTimePreview] = useState<BarRange | null>(null);
@@ -407,7 +422,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const [onlyChanges, setOnlyChanges] = useState(false);
   // The bar shows while filters are set, or as the person opened or closed it (Shift+F).
   const [filterBarOpen, setFilterBarOpen] = useState<boolean | null>(null);
-  const filterBarShown = filterBarOpen ?? filters.set.filters.length > 0;
+  const filterBarShown = held === null && (filterBarOpen ?? filters.set.filters.length > 0);
   const [filterFocus, setFilterFocus] = useState(0);
   // Each pinned node as it was when pinned (kept while its step is gone).
   const [pinned, setPinned] = useState<ReadonlyMap<string, PinnedNode>>(NO_PINS);
@@ -504,7 +519,17 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       unlabelled: translate(language, "graph.cluster.unlabelled"),
     };
   }, [language]);
-  const graph = useGraph(sets, options, layout, mode === "force", open, unclustered, texts, found);
+  const graph = useGraph(
+    sets,
+    options,
+    layout,
+    mode === "force",
+    open,
+    unclustered,
+    texts,
+    found,
+    held?.view ?? null,
+  );
   const { model, parts, view, times, ranks, labelGroup, labelShape } = graph;
   // What the chosen layout reads from the result, and the layout drawn: the panel's own while
   // the chosen one cannot apply (no coordinates, no times, too many nodes for a hierarchy).
@@ -1152,11 +1177,23 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     const node = view.nodes[index];
     if (node === undefined) return;
     if (node.node < 0) {
-      openGroup(node.cluster, node.caption);
+      openNode(node);
       return;
     }
     if (options.clickAction === "variable") setVariableFrom(index);
     if (options.clickAction === "expand") expand(index);
+  }
+
+  /**
+   * Opens the group a cluster stands for: a held result's group on the server (an open one stays
+   * as it is; its menu closes it), else the label group.
+   */
+  function openNode(node: ViewNode) {
+    if (node.held !== undefined) {
+      if (held !== null && node.heldOpen !== true) held.open(node.held);
+      return;
+    }
+    openGroup(node.cluster, node.caption);
   }
 
   /** Opens a group, as a step of the history. */
@@ -1778,7 +1815,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     if (data === undefined) return;
     if (hiddenIds.includes(data.id)) showItems([data.id]);
     const node = view.nodes[view.nodeOf[hit.index] ?? -1];
-    if (node !== undefined && node.node < 0) openGroup(node.cluster, node.caption);
+    if (node !== undefined && node.node < 0) openNode(node);
     setJumpTarget(data.id);
   }
 
@@ -2577,7 +2614,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
               ]
             : []),
           // The selected nodes as a file: the export's dialog, where "Selection" is a scope.
-          ...(host.exportData?.allowed === true
+          ...(host.exportData?.allowed === true && held === null
             ? [
                 { kind: "separator" as const, key: "s2" },
                 {
@@ -2629,12 +2666,32 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
               },
             ]
           : []),
-        ...(node !== undefined && node.node < 0
+        ...(node !== undefined && node.node < 0 && node.heldOpen !== true
           ? [
               {
                 key: "open",
                 label: t("graphCanvas.menu.openGroup"),
-                onSelect: () => openGroup(node.cluster, node.caption),
+                onSelect: () => openNode(node),
+              },
+            ]
+          : []),
+        // A held result's open group closes from its ring; a pulled-out node goes back into its
+        // group (board Graph087, frames 8 and 12).
+        ...(node?.held !== undefined && node.heldOpen === true && held !== null
+          ? [
+              {
+                key: "close",
+                label: t("graphCanvas.held.close"),
+                onSelect: () => held.close(node.held as string),
+              },
+            ]
+          : []),
+        ...(data !== undefined && held?.isPulled(data.id) === true
+          ? [
+              {
+                key: "pullBack",
+                label: t("graphCanvas.held.pullBack"),
+                onSelect: () => held.pullBack(data.id),
               },
             ]
           : []),
@@ -2871,13 +2928,17 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
-        filters={{
-          count: filters.set.filters.length,
-          open: filterBarShown,
-          toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
-        }}
+        filters={
+          held !== null
+            ? undefined
+            : {
+                count: filters.set.filters.length,
+                open: filterBarShown,
+                toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
+              }
+        }
         time={
-          short
+          short || held !== null
             ? undefined
             : {
                 open: timeBarShown,
@@ -2932,6 +2993,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           own={own}
           open={exportOpen}
           onOpen={setExportOpen}
+          dataNote={held === null ? undefined : t("graphCanvas.held.noDataExport")}
           legend={{
             labels: legend,
             hidden: hiddenLabels,

@@ -2437,10 +2437,19 @@ Graph sources read up to the held-result limits instead of `maxNodes` (10,000) h
 `graph.hold_max_nodes` (100,000) and `graph.hold_max_edges` (500,000) by default, up to 1,000,000
 and 5,000,000 when a server admin raises them; a source's own `maxNodes` and `maxEdges` only
 lower them. Only graphs read past the row limit: a table or documents from the same sources keep
-`datasources.max_rows` and the usual response size limit. `POST /query` keeps its limits.
+`datasources.max_rows` and the usual response size limit. A graph pattern's `limit` of matches
+may go up to the same read limit here instead of `datasources.max_rows`. `POST /query` keeps its
+limits.
 
-Query `replaces=<resultId>` releases a held result of the caller before the new read (running a
-query again).
+Query `replaces=<resultId>` names a held result of the caller that the new read stands in for
+(running a query again): its memory counts as free for the new read (the read may use it once
+the rest is taken, at most its size, until it is released), and it goes first when the caller
+holds too many. It is released once the new read holds a result or ends with `done`; a read that
+fails or is stopped before either keeps it, so a view still showing it can work on. What a closed
+free read kept is held beside it, and the client releases the one it no longer shows; for room
+under `graph.hold_max_per_person` the caller's other results go first, and only when there are
+none does the caller hold one more for that while. Another
+person's id is left alone.
 
 Lines, each with `type` and the `refId` of its query:
 
@@ -2501,9 +2510,11 @@ asks a data source.
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
-  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) or `maxEdges` (100,000)
-  answer `409 conflict` with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the
-  best connected nodes that fit are sent instead.
+  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
+  with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
+  fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
+  `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
+  (on phones at most 5,000 nodes and 25,000 edges).
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`.

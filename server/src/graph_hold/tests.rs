@@ -357,15 +357,93 @@ fn reads_draw_from_the_memory_for_held_results() {
     let store = HeldResults::new("instance-1");
     let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: 600, server_bytes: 1_000 };
     let limits = HoldLimits { max_server_bytes: 1_000, ..limits() };
-    let reading = store.reading_budget(&caps);
+    let reading = store.reading_budget(&caps, None);
     assert!(reading.take(600));
     assert!(!reading.take(1), "one read stays within its result limit");
-    let other = store.reading_budget(&caps);
+    let other = store.reading_budget(&caps, None);
     assert!(!other.take(500), "reads together stay within the server's memory for held results");
     assert!(other.take(400));
     assert!(!store.has_room(&limits, 0));
     drop(reading);
     assert!(store.has_room(&limits, 0), "a finished read gives its memory back");
+}
+
+#[test]
+fn a_reread_on_a_nearly_full_server_reads_into_what_it_replaces() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_server_bytes: size + 100, ..limits() };
+    let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: size * 4, server_bytes: size + 100 };
+    store.insert(held("old", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    // 100 bytes are free; the result the read stands in for counts as free, so it is admitted.
+    assert!(store.has_room_replacing(&limits, 1, Some("old")));
+    let loan = store.lend("old");
+    assert!(Arc::ptr_eq(loan.as_ref().unwrap(), &store.lend("old").unwrap()), "one loan per result");
+    let reading = store.reading_budget(&caps, loan.clone());
+    assert!(reading.take(100 + size), "the free memory and then the old result's");
+    assert!(!reading.take(1), "never more than the old result's size");
+    // Another read without the loan finds nothing free.
+    assert!(!store.reading_budget(&caps, None).take(1));
+    // Given back, it may be drawn again; the old result is still held.
+    reading.give_back(size);
+    assert!(store.get("old", 2, |_| true).is_ok());
+    // The new answer is held: the old one goes, and what is still lent comes back when the read
+    // ends, so the memory counts right afterwards.
+    assert!(reading.take(size / 2));
+    drop(loan);
+    assert!(store.remove("old"));
+    drop(reading);
+    let whole = store.reading_budget(&caps, None);
+    assert!(whole.take(size + 100), "all memory is free again");
+    assert!(!whole.take(1));
+}
+
+#[test]
+fn a_reread_that_borrowed_holds_its_answer_in_place_of_the_old_one_with_exact_counts() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_server_bytes: size + 100, ..limits() };
+    let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: size * 4, server_bytes: size + 100 };
+    store.insert(held("old", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    let reading = store.reading_budget(&caps, store.lend("old"));
+    assert!(reading.take(size), "100 free bytes, the rest borrowed");
+    // The query ended: its budget gives back what it drew before the answer is held.
+    drop(reading);
+    store.insert_replacing(held("new", person("u"), shop().graph.clone()), &limits, 1, 0, Some("old")).unwrap();
+    assert_eq!(store.get("old", 2, |_| true).err(), Some(Gone::Gone));
+    assert_eq!(store.usage(), (size, 1));
+    let rest = store.reading_budget(&caps, None);
+    assert!(rest.take(100) && !rest.take(1), "exactly the 100 bytes beside the new result are free");
+}
+
+#[test]
+fn a_failed_reread_gives_the_loan_back_and_keeps_the_old_result() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_server_bytes: size, ..limits() };
+    let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: size, server_bytes: size };
+    store.insert(held("old", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    let reading = store.reading_budget(&caps, store.lend("old"));
+    assert!(reading.take(size));
+    drop(reading);
+    assert!(store.get("old", 1, |_| true).is_ok());
+    // Nothing leaked: releasing the old result frees exactly its size.
+    assert!(store.remove("old"));
+    let whole = store.reading_budget(&caps, None);
+    assert!(whole.take(size) && !whole.take(1));
+}
+
+#[test]
+fn a_spared_result_stays_beyond_the_persons_limit_and_the_oldest_goes() {
+    let store = HeldResults::new("instance-1");
+    let limits = HoldLimits { max_per_person: 2, ..limits() };
+    store.insert(held("a", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    store.insert(held("b", person("u"), shop().graph.clone()), &limits, 1, 0).unwrap();
+    // `a` is the oldest, but the view shows it: the kept partial takes `b`'s place instead.
+    store.insert_sparing(held("c", person("u"), shop().graph.clone()), &limits, 2, 0, Some("a")).unwrap();
+    assert!(store.get("a", 3, |_| true).is_ok());
+    assert_eq!(store.get("b", 3, |_| true).err(), Some(Gone::Gone));
+    assert!(store.get("c", 3, |_| true).is_ok());
 }
 
 #[test]
@@ -417,18 +495,18 @@ fn public_links_hold_at_most_a_quarter_of_the_memory() {
 fn a_changed_memory_limit_keeps_counting_what_running_reads_took() {
     let store = HeldResults::new("instance-1");
     let caps = |server: usize| tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: 5_000, server_bytes: server };
-    let first = store.reading_budget(&caps(1_000));
+    let first = store.reading_budget(&caps(1_000), None);
     assert!(first.take(500));
     // Raised: the running read's 500 bytes still count.
-    let raised = store.reading_budget(&caps(2_000));
+    let raised = store.reading_budget(&caps(2_000), None);
     assert!(!raised.take(1_501));
     assert!(raised.take(1_500));
     raised.give_back(1_500);
     // Lowered below what is in use: nothing is free until the read gives its bytes back.
-    let lowered = store.reading_budget(&caps(400));
+    let lowered = store.reading_budget(&caps(400), None);
     assert!(!lowered.take(1));
     drop(first);
-    let after = store.reading_budget(&caps(400));
+    let after = store.reading_budget(&caps(400), None);
     assert!(!after.take(401), "never more than the lowered limit");
     assert!(after.take(400));
 }
