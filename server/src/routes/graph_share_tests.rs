@@ -282,3 +282,187 @@ async fn a_public_snapshot_of_a_large_result_holds_nothing_on_the_server() {
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
     t.finish().await;
 }
+
+/// A dashboard with the one panel `panel`. Its id.
+async fn dashboard_of(t: &T, panel: Value) -> String {
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [], "panels": [panel]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    created.json()["id"].as_str().unwrap().to_string()
+}
+
+/// The nodes of query `ref_id` that a stream sends whole.
+fn streamed_nodes(lines: &[Value], ref_id: &str) -> usize {
+    of_type(lines, "nodes").iter().filter(|l| l["refId"] == ref_id).map(|l| l["items"].as_array().unwrap().len()).sum()
+}
+
+#[tokio::test]
+async fn a_small_graph_next_to_a_held_one_is_cut_as_the_canvas_cuts_it() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    // A: 6,000 nodes, held. B: 300 other nodes, more than the panel's 100 places.
+    let dashboard = dashboard_of(
+        &t,
+        json!({ "id": "g1", "type": "network", "title": "Zwei", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "nodeLimit": 100, "clickDetails": false, "caption": "name" },
+                "targets": [
+                    { "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 10 } },
+                    { "refId": "B", "datasourceId": source,
+                      "query": { "nodes": 300, "edges": 300, "label": "Klein", "prefix": "s" } }
+                ] }),
+    )
+    .await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let r = t
+        .send(Method::POST, &format!("/api/public/dashboards/{token}/panels/g1/query/stream"), Some(range()), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert_eq!(of_type(&lines, "summary")[0]["totals"]["nodes"], 6_000, "A is held whole");
+    // B keeps the places A's overview leaves: 100 less its two label groups.
+    assert_eq!(streamed_nodes(&lines, "B"), 98, "{:.600}", r.text());
+    let end_b: Vec<&Value> = of_type(&lines, "end").into_iter().filter(|l| l["refId"] == "B").collect();
+    assert_eq!(end_b[0]["held"], false);
+
+    // A snapshot keeps the same: A frozen, B cut.
+    let r = t
+        .post(&format!("~/dashboards/{dashboard}/snapshots"), json!({ "timeRange": range()["timeRange"] }), &t.owner)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+    let answer = stored(&t, &id).await;
+    assert!(answer["results"]["A"]["result"]["graph"]["frozen"].is_object());
+    assert_eq!(answer["results"]["B"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 98);
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_result_of_one_link_is_not_served_through_another_and_a_revoked_link_serves_none() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let first = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    let second = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    let created = t.post(&format!("~/dashboards/{first}/public-links"), json!({}), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let link_a = created.json()["link"]["id"].as_str().unwrap().to_string();
+    let token_a = created.json()["token"].as_str().unwrap().to_string();
+    let token_b = public_link(&t, &second, &t.owner).await;
+    let r = t
+        .send(Method::POST, &format!("/api/public/dashboards/{token_a}/panels/g1/query/stream"), Some(range()), None)
+        .await;
+    let id = result_id(&r.lines());
+
+    // Link B's token does not reach link A's result: no status, no nodes, no hits.
+    let through_b = format!("/api/public/dashboards/{token_b}/graph/results/{id}");
+    for r in [
+        t.send(Method::GET, &through_b, None, None).await,
+        t.send(Method::POST, &format!("{through_b}/open"), Some(json!({ "group": "g:Kunde" })), None).await,
+        t.send(Method::POST, &format!("{through_b}/search"), Some(json!({ "text": "Kunde" })), None).await,
+        t.send(Method::POST, &format!("{through_b}/summary"), Some(json!({})), None).await,
+    ] {
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text());
+        assert_eq!(r.json()["error"]["reason"], "graph.result_gone", "{}", r.text());
+        assert!(!r.text().contains("Kunde"), "{}", r.text());
+    }
+    // Through link A it works, until link A is revoked.
+    let through_a = format!("/api/public/dashboards/{token_a}/graph/results/{id}");
+    assert_eq!(t.send(Method::GET, &through_a, None, None).await.status, StatusCode::OK);
+    let revoked = t.post(&format!("~/public-links/{link_a}/revoke"), json!({}), &t.owner).await;
+    assert!(revoked.status.is_success(), "{}", revoked.text());
+    assert_unavailable(&t.send(Method::GET, &through_a, None, None).await);
+    assert_unavailable(&t.send(Method::POST, &format!("{through_a}/summary"), Some(json!({})), None).await);
+    assert_unavailable(
+        &t.send(Method::POST, &format!("{through_a}/open"), Some(json!({ "group": "g:Kunde" })), None).await,
+    );
+    assert_unavailable(
+        &t.send(Method::POST, &format!("{through_a}/search"), Some(json!({ "text": "Kunde" })), None).await,
+    );
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_member_without_public_rights_freezes_views_only_into_internal_snapshots() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    let (_, editor) = t.member("Grace", "editor").await;
+    let body = |public: bool| {
+        json!({ "timeRange": range()["timeRange"], "public": public,
+                "graphViews": { "g1": { "open": [{ "group": "g:Produkt", "max": 3_000 }] } } })
+    };
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body(false), &editor).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body(true), &editor).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text());
+    assert!(r.json().get("token").is_none());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_snapshot_groups_by_label_alone_never_by_a_property_the_panel_does_not_show() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    // `land` is not shown (the caption is `name`, no details): hidden.
+    let hidden = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    // Here a saved filter reads `land`, so it goes out for the filter, still not as text.
+    let filtered = dashboard_of(
+        &t,
+        json!({ "id": "g1", "type": "network", "title": "Gefiltert", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name", "filters": { "mode": "hide", "filters": [
+                    { "id": "a", "target": { "kind": "node" }, "property": "land",
+                      "condition": { "kind": "values", "values": ["DE", "AT", "CH"] } } ] } },
+                "targets": [ { "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 10 } } ] }),
+    )
+    .await;
+    let by_land = |public: bool| {
+        json!({ "timeRange": range()["timeRange"], "public": public,
+                "graphViews": { "g1": { "levels": [{ "by": "label" }, { "by": "property", "key": "land" }],
+                                        "expand": ["g:Kunde"] } } })
+    };
+    for dashboard in [&hidden, &filtered] {
+        let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), by_land(true), &t.owner).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
+        assert_eq!(r.json()["error"]["reason"], "graph.level_invalid", "{}", r.text());
+        assert_eq!(r.json()["error"]["field"], "graphViews", "{}", r.text());
+        // Members may open the dashboard anyway: an internal snapshot keeps that view.
+        let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), by_land(false), &t.owner).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    }
+    let r = t
+        .post(
+            &format!("~/dashboards/{hidden}/snapshots"),
+            json!({ "timeRange": range()["timeRange"], "public": true,
+                    "graphViews": { "g1": { "levels": [{ "by": "label" }] } } }),
+            &t.owner,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_view_that_draws_more_than_the_panels_places_is_refused() {
+    let t = T::new().await;
+    let source = t.source().await;
+    // The panel draws 5,000 nodes at most (its default).
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    let view = |open: Value, pulled: usize| {
+        let pulled: Vec<Value> = (0..pulled).map(|i| json!({ "id": format!("n{i}") })).collect();
+        json!({ "timeRange": range()["timeRange"], "graphViews": { "g1": { "open": open, "pulled": pulled } } })
+    };
+    let two = json!([{ "group": "g:Kunde", "max": 2_500 }, { "group": "g:Produkt", "max": 2_500 }]);
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), view(two.clone(), 1), &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
+    assert_eq!(r.json()["error"]["reason"], "graph.draw_budget", "{}", r.text());
+    assert_eq!(r.json()["error"]["params"]["max"], "5000", "{}", r.text());
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), view(two, 0), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    t.finish().await;
+}

@@ -9,11 +9,14 @@
 //! alone), each kept as positions into `nodes` and `edges`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::groups::{self, GraphSummary, Level, OpenRequest, SummaryRequest};
+use super::groups::{self, GraphSummary, Grouped, Level, OpenRequest, View};
 use super::{Held, Origin, Owner};
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{Edge, GraphSet, Node};
@@ -51,6 +54,8 @@ pub struct OpenView {
     pub partial: bool,
 }
 
+/// A node pulled out of a closed group. The browser sends its path too; the server does not
+/// keep it but works the path out from the result (`Grouped::path_of`).
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PulledView {
@@ -79,6 +84,66 @@ impl FrozenView {
         }
         Ok(())
     }
+
+    /// Refuses a view that draws more nodes than the panel's `limit` places: the places its open
+    /// groups were opened within and its pulled-out nodes.
+    pub fn check_places(&self, limit: usize) -> ApiResult<()> {
+        let places = self.open.iter().fold(self.pulled.len(), |sum, o| sum.saturating_add(o.max));
+        if places > limit {
+            return Err(ApiError::validation(format!("the view draws {places} nodes, the panel at most {limit}"))
+                .with_field("graphViews")
+                .because("graph.draw_budget")
+                .param("nodes", places)
+                .param("max", limit));
+        }
+        Ok(())
+    }
+
+    /// Refuses levels other than the panel's own (by label) for a view that may go public: a
+    /// group's caption would show the values of a property the panel does not show (D2, D18).
+    pub fn check_visitor_levels(&self) -> ApiResult<()> {
+        if self.levels.len() <= 1 && self.levels.iter().all(|l| *l == Level::Label) {
+            return Ok(());
+        }
+        Err(ApiError::validation("a public snapshot keeps the groups as the panel shows them: by label")
+            .with_field("graphViews")
+            .because("graph.level_invalid"))
+    }
+}
+
+/// When a freeze gives up: its time is up or its request went away (as `analysis::steps::Control`
+/// for a panel's steps).
+#[derive(Clone)]
+pub struct Stop {
+    deadline: Instant,
+    secs: u64,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Stop {
+    pub fn new(secs: u64, cancelled: Arc<AtomicBool>) -> Self {
+        Self { deadline: Instant::now() + Duration::from_secs(secs), secs, cancelled }
+    }
+
+    /// No limit (tests).
+    #[cfg(test)]
+    pub fn never() -> Self {
+        Self::new(3_600, Arc::new(AtomicBool::new(false)))
+    }
+
+    pub fn check(&self) -> ApiResult<()> {
+        if self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
+            return Err(timed_out(self.secs));
+        }
+        Ok(())
+    }
+}
+
+/// `query_timeout`: freezing took longer than queries may.
+pub fn timed_out(secs: u64) -> ApiError {
+    ApiError::new(axum::http::StatusCode::GATEWAY_TIMEOUT, "query_timeout", "the snapshot took too long")
+        .because("query.timeout")
+        .param("seconds", secs)
 }
 
 /// One answer of the canvas, by positions into the frozen graph's nodes and edges.
@@ -106,36 +171,53 @@ pub struct Frozen {
 /// Freezes `view` of `graph` (complete as `complete` says). A view whose levels the result cannot
 /// divide by falls back to the overview by label with nothing open; open groups the overview does
 /// not draw are left out, and a group that grew beyond its places keeps its best connected nodes.
-pub fn freeze(graph: GraphSet, complete: bool, view: &FrozenView) -> ApiResult<Frozen> {
+pub fn freeze(graph: GraphSet, complete: bool, view: &FrozenView, stop: &Stop) -> ApiResult<Frozen> {
     let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
     let origin = Origin::Free { sources: Vec::new() };
     let held = Held::new(String::new(), String::new(), owner, origin, graph, complete, 0);
-    let ask = |v: &FrozenView| {
-        groups::summary(&held, &SummaryRequest { levels: v.levels.clone(), filters: None, expand: v.expand.clone() })
+    // The result divided once for the overview and all openings.
+    let ask = |v: &FrozenView| -> ApiResult<(Grouped, GraphSummary)> {
+        let g = Grouped::of(&held, View { levels: &v.levels, filters: None })?;
+        let summary = groups::summary_in(&held, &g, &v.expand)?;
+        Ok((g, summary))
     };
-    let (view, summary) = match ask(view) {
-        Ok(summary) => (view.clone(), summary),
+    let (view, (g, summary)) = match ask(view) {
+        Ok(done) => (view.clone(), done),
         Err(_) => {
             let plain = FrozenView::default();
-            let summary = ask(&plain)?;
-            (plain, summary)
+            let done = ask(&plain)?;
+            (plain, done)
         }
     };
-    freeze_held(&held, view, summary)
+    stop.check()?;
+    freeze_held(&held, &g, view, summary, stop)
 }
 
-fn freeze_held(held: &Held, mut view: FrozenView, summary: GraphSummary) -> ApiResult<Frozen> {
+fn freeze_held(
+    held: &Held,
+    g: &Grouped,
+    mut view: FrozenView,
+    summary: GraphSummary,
+    stop: &Stop,
+) -> ApiResult<Frozen> {
     // Only drawn groups open, once each, as the canvas lets go of the others (`prune`).
     let drawn: HashMap<&str, &str> = summary.groups.iter().map(|g| (g.id.as_str(), g.caption.as_str())).collect();
     let mut seen = HashSet::new();
     view.open.retain(|o| drawn.contains_key(o.group.as_str()) && seen.insert(o.group.clone()));
+    // A pulled-out node keeps the path the result gives it, not the one the browser sent; one
+    // the result does not hold is left out.
     let mut seen = HashSet::new();
-    view.pulled.retain(|p| seen.insert(p.id.clone()));
+    view.pulled = std::mem::take(&mut view.pulled)
+        .into_iter()
+        .filter(|p| seen.insert(p.id.clone()))
+        .filter_map(|p| g.path_of(held, &p.id).map(|path| PulledView { id: p.id, path: path.to_vec() }))
+        .collect();
     let pulled: Vec<String> = view.pulled.iter().map(|p| p.id.clone()).collect();
     let mut out = Out::default();
     let mut answers = Vec::new();
     let mut sizes = Vec::new();
     for o in &mut view.open {
+        stop.check()?;
         let mut req = OpenRequest {
             levels: view.levels.clone(),
             filters: None,
@@ -145,13 +227,13 @@ fn freeze_held(held: &Held, mut view: FrozenView, summary: GraphSummary) -> ApiR
             max_edges: None,
             partial: o.partial,
         };
-        let opened = match groups::open(held, &req) {
+        let opened = match groups::open_in(held, g, &req) {
             Ok(opened) => opened,
             // The result was read again for the snapshot and the group grew: its best connected.
             Err(e) if e.reason.as_ref().is_some_and(|r| r.code == "graph.draw_budget") => {
                 req.partial = true;
                 o.partial = true;
-                groups::open(held, &req)?
+                groups::open_in(held, g, &req)?
             }
             Err(e) => return Err(e),
         };
@@ -171,7 +253,8 @@ fn freeze_held(held: &Held, mut view: FrozenView, summary: GraphSummary) -> ApiR
             max_edges: None,
             partial: true,
         };
-        let opened = groups::open(held, &req)?;
+        stop.check()?;
+        let opened = groups::open_in(held, g, &req)?;
         answers.push(out.add(None, &opened));
     }
     sizes.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
@@ -283,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_closed_view_keeps_only_the_overview() {
-        let frozen = freeze(graph(), true, &FrozenView::default()).unwrap();
+        let frozen = freeze(graph(), true, &FrozenView::default(), &Stop::never()).unwrap();
         assert_eq!(frozen.graph["nodes"].as_array().unwrap().len(), 0);
         assert_eq!(frozen.graph["edges"].as_array().unwrap().len(), 0);
         let groups = frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap();
@@ -299,7 +382,7 @@ mod tests {
             pulled: vec![PulledView { id: "n3".into(), path: vec!["g:Kunde".into()] }],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view).unwrap();
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
         let nodes = frozen.graph["nodes"].as_array().unwrap();
         // The 40 Produkt nodes and Kunde 3, nothing else of Kunde.
         assert_eq!(nodes.len(), 41);
@@ -327,7 +410,7 @@ mod tests {
             ],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view).unwrap();
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
         let open = frozen.graph["frozen"]["open"].as_array().unwrap();
         assert_eq!(open.len(), 1);
         assert_eq!(open[0]["partial"], true);
@@ -341,7 +424,7 @@ mod tests {
             open: vec![OpenView { group: "g:Kunde".into(), max: 100, partial: false }],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view).unwrap();
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
         assert_eq!(frozen.graph["frozen"]["levels"], json!([]));
         assert_eq!(frozen.graph["frozen"]["open"], json!([]));
     }
@@ -354,5 +437,48 @@ mod tests {
         };
         assert!(view.check().is_err());
         assert!(FrozenView::default().check().is_ok());
+    }
+
+    #[test]
+    fn pulled_nodes_keep_the_path_the_result_gives_them_and_unknown_ones_are_left_out() {
+        let view = FrozenView {
+            pulled: vec![
+                PulledView { id: "n3".into(), path: vec!["<b>anything</b>".into(), "g:Produkt".into()] },
+                PulledView { id: "nope".into(), path: vec!["g:Kunde".into()] },
+            ],
+            ..FrozenView::default()
+        };
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        assert_eq!(frozen.graph["frozen"]["pulled"], json!([{ "id": "n3", "path": ["g:Kunde"] }]));
+    }
+
+    #[test]
+    fn a_freeze_stops_when_its_request_went_away() {
+        let view = FrozenView {
+            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false }],
+            ..FrozenView::default()
+        };
+        let stop = Stop::new(60, Arc::new(AtomicBool::new(true)));
+        let refused = freeze(graph(), true, &view, &stop).err().unwrap();
+        assert_eq!(refused.code, "query_timeout");
+    }
+
+    #[test]
+    fn a_view_draws_at_most_the_panels_places_and_a_public_one_groups_by_label() {
+        let view = FrozenView {
+            open: vec![OpenView { group: "g:Produkt".into(), max: 90, partial: false }],
+            pulled: (0..11).map(|i| PulledView { id: format!("n{i}"), path: Vec::new() }).collect(),
+            ..FrozenView::default()
+        };
+        assert!(view.check_places(101).is_ok());
+        let refused = view.check_places(100).err().unwrap();
+        assert_eq!(refused.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(FrozenView::default().check_visitor_levels().is_ok());
+        assert!(FrozenView { levels: vec![Level::Label], ..FrozenView::default() }.check_visitor_levels().is_ok());
+        let by_name = FrozenView {
+            levels: vec![Level::Label, Level::Property { key: "name".into(), label: None, unit: None }],
+            ..FrozenView::default()
+        };
+        assert!(by_name.check_visitor_levels().is_err());
     }
 }

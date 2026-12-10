@@ -166,13 +166,30 @@ async fn panel_stream(
     Ok(graph_stream::respond(state.clone(), hold, job))
 }
 
-/// The result `id` when the link of `token` works now and holds it for one of its panels.
+/// Runs `work` on the result `id` of the link of `token` (`link_result`) for a visitor: in one
+/// of the organization's visitor slots (`SharingState::public_run`) and the visitors' turns of
+/// held-result work, so visitors never keep the organization's members waiting.
+async fn visitor_work<T: Send + 'static>(
+    state: &AppState,
+    info: &RequestInfo,
+    token: &str,
+    id: &str,
+    work: impl FnOnce(&crate::graph_hold::Held) -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    use super::graph_results::{Lane, blocking_in};
+    let (held, org_id) = link_result(state, info, token, id).await?;
+    let _slot = state.sharing.public_run(&org_id).await?;
+    blocking_in(Lane::Visitors, move || work(&held)).await
+}
+
+/// The result `id` when the link of `token` works now and holds it for one of its panels, with
+/// the link's organization.
 async fn link_result(
     state: &AppState,
     info: &RequestInfo,
     token: &str,
     id: &str,
-) -> ApiResult<std::sync::Arc<crate::graph_hold::Held>> {
+) -> ApiResult<(std::sync::Arc<crate::graph_hold::Held>, String)> {
     use crate::graph_hold::{Gone, Origin, Owner};
     let (row, link) = open_link(state, info, token).await?;
     let now = state.clock.monotonic_ms();
@@ -195,7 +212,7 @@ async fn link_result(
         state.graph_results.remove(id);
         return Err(Gone::Gone.error());
     }
-    Ok(held)
+    Ok((held, row.org_id))
 }
 
 /// A hash of what a public link's panel `at` shows: the stored dashboard, the panel and the
@@ -221,7 +238,7 @@ async fn public_result_status(
     Path((token, id)): Path<(String, String)>,
 ) -> Response {
     let answer = async {
-        let held = link_result(&state, &info, &token, &id).await?;
+        let (held, _) = link_result(&state, &info, &token, &id).await?;
         Ok::<_, ApiError>(Json(super::graph_results::status_of(&state, &held)))
     };
     public(answer.await)
@@ -236,9 +253,8 @@ async fn public_result_summary(
     let answer = async {
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
         let summary =
-            super::graph_results::blocking(held, move |h| crate::graph_hold::groups::summary(h, &req)).await?;
+            visitor_work(&state, &info, &token, &id, move |h| crate::graph_hold::groups::summary(h, &req)).await?;
         Ok::<_, ApiError>(Json(summary))
     };
     public(answer.await)
@@ -253,8 +269,8 @@ async fn public_result_open(
     let answer = async {
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
-        let lines = super::graph_results::blocking(held, move |h| super::graph_results::opened_body(h, &req)).await?;
+        let lines =
+            visitor_work(&state, &info, &token, &id, move |h| super::graph_results::opened_body(h, &req)).await?;
         Ok::<_, ApiError>(super::graph_results::lines_response(lines))
     };
     public(answer.await)
@@ -269,8 +285,8 @@ async fn public_result_search(
     let answer = async {
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
-        let held = link_result(&state, &info, &token, &id).await?;
-        let found = super::graph_results::blocking(held, move |h| crate::graph_hold::groups::search(h, &req)).await?;
+        let found =
+            visitor_work(&state, &info, &token, &id, move |h| crate::graph_hold::groups::search(h, &req)).await?;
         Ok::<_, ApiError>(Json(found))
     };
     public(answer.await)
@@ -1246,21 +1262,32 @@ mod held_snapshot {
     /// others by label with nothing open), every other answer as it is. With the open groups of
     /// the frozen view.
     pub async fn frozen_text(
+        state: &AppState,
         response: QueryResponse,
         panel: &model::Panel,
         view: Option<&FrozenView>,
     ) -> ApiResult<(String, OpenGroups)> {
+        use crate::routes::graph_results::{Lane, blocking_in};
         let order: Vec<String> = panel.targets.iter().map(|t| t.ref_id.clone()).collect();
         let view = view.cloned();
-        tokio::task::spawn_blocking(move || freeze_response(response, &order, view))
-            .await
-            .map_err(|e| ApiError::internal("snapshot", e))?
+        // Within the time queries may take, waiting for a turn included, as a panel's steps
+        // (`sharing::shown_response_as`); a request that went away stops the freeze.
+        let secs = crate::settings::get(state, "datasources.query_timeout_secs").await?.as_u64().unwrap_or(30);
+        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let _cancel = crate::sharing::CancelOnDrop(cancelled.clone());
+        let stop = frozen::Stop::new(secs, cancelled);
+        let work = blocking_in(Lane::Members, move || freeze_response(response, &order, view, &stop));
+        match tokio::time::timeout(std::time::Duration::from_secs(secs), work).await {
+            Ok(done) => done,
+            Err(_) => Err(frozen::timed_out(secs)),
+        }
     }
 
     fn freeze_response(
         response: QueryResponse,
         order: &[String],
         view: Option<FrozenView>,
+        stop: &frozen::Stop,
     ) -> ApiResult<(String, OpenGroups)> {
         let large = |o: &QueryOutcome| {
             matches!(o, QueryOutcome::Ok { result: QueryResult::Graph { graph }, .. }
@@ -1279,7 +1306,7 @@ mod held_snapshot {
             let mine = first.as_deref() == Some(ref_id.as_str());
             let fallback = FrozenView::default();
             let shown = if mine { view.as_ref().unwrap_or(&fallback) } else { &fallback };
-            let frozen = frozen::freeze(graph, complete, shown)?;
+            let frozen = frozen::freeze(graph, complete, shown, stop)?;
             if mine {
                 groups = frozen.groups;
             }
@@ -1369,8 +1396,17 @@ async fn create_snapshot(
         return Err(too_large(max));
     }
     let views = body.graph_views.clone().unwrap_or_default();
-    for view in views.values() {
+    for (panel_id, view) in &views {
         view.check()?;
+        // A view draws no more than its panel's places (board Graph087, D19).
+        if let Some(p) = panels.iter().find(|p| p.panel.id == *panel_id) {
+            view.check_places(sharing::node_limit(&p.panel))?;
+        }
+        // A public snapshot keeps the panel's groups, by label: groups by a property would show
+        // its values, which the panel may not show (D2).
+        if body.public {
+            view.check_visitor_levels()?;
+        }
     }
     state.sharing.admit_snapshot(&state, &ctx.user.id)?;
     // The answers by panel id, written out as they come so the size is known before the next runs.
@@ -1404,7 +1440,7 @@ async fn create_snapshot(
         let response = public_response(sharing::shown_response_as(&state, &p.panel, response, drawn).await?.0);
         let key = serde_json::to_string(&p.panel.id).map_err(internal)?;
         let (text, open_groups) = if grouped {
-            held_snapshot::frozen_text(response, &p.panel, views.get(&p.panel.id)).await?
+            held_snapshot::frozen_text(&state, response, &p.panel, views.get(&p.panel.id)).await?
         } else {
             (serde_json::to_string(&response).map_err(internal)?, Vec::new())
         };

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet, QueryResponse } from "../../api/generated/shapes";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
 import { fetchSummary, type HeldGraphSet, heldOf, openHeld } from "../datasources/heldResults";
-import { useRememberedView } from "../datasources/heldViews";
+import { heldViewOf, useRememberedView } from "../datasources/heldViews";
 import {
   graphViewsOf,
   queryPublicPanelStreamed,
@@ -245,6 +245,43 @@ describe("a snapshot of a dashboard with held results", () => {
     ]);
     unmount();
     expect(graphViewsOf(client, "o1", "d1")).toEqual({});
+
+    // A public snapshot keeps the label groups of a view grouped further.
+    const deeper = {
+      levels: [{ by: "label" as const }, { by: "property" as const, key: "land" }],
+      expand: ["g:Kunde"],
+      open: [
+        { group: "g:Kunde/land=DE", max: 10, partial: false },
+        { group: "g:Produkt", max: 10, partial: false },
+      ],
+      pulled: [{ id: "n1", path: ["g:Kunde", "g:Kunde/land=DE"] }],
+    };
+    const again = renderHook(() => useRememberedView("r_ab_7", deeper));
+    expect(graphViewsOf(client, "o1", "d1").g1).toEqual(deeper);
+    expect(graphViewsOf(client, "o1", "d1", {}, true).g1).toEqual({
+      levels: [],
+      expand: [],
+      open: [{ group: "g:Produkt", max: 10, partial: false }],
+      pulled: deeper.pulled,
+    });
+    again.unmount();
+  });
+
+  it("keeps the view of each canvas of one result until that canvas goes", () => {
+    const view = (group: string) => ({
+      levels: [],
+      expand: [],
+      open: [{ group, max: 10, partial: false }],
+      pulled: [],
+    });
+    const first = renderHook(() => useRememberedView("r_two", view("g:Kunde")));
+    const second = renderHook(() => useRememberedView("r_two", view("g:Produkt")));
+    expect(heldViewOf("r_two")).toEqual(view("g:Produkt"));
+    second.unmount();
+    // The other canvas still draws its view.
+    expect(heldViewOf("r_two")).toEqual(view("g:Kunde"));
+    first.unmount();
+    expect(heldViewOf("r_two")).toBeUndefined();
   });
 
   it("reads which group makes a snapshot fit", async () => {

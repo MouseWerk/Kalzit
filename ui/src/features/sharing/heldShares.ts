@@ -231,13 +231,15 @@ export function withFrozenViews(
 /**
  * What the canvases of a dashboard's graph panels draw of their held results now, by panel id:
  * a snapshot keeps those views (D19). `closed` names groups to leave closed per panel (a
- * snapshot that would be too large otherwise, frame 16).
+ * snapshot that would be too large otherwise, frame 16). A public snapshot groups by label
+ * alone, as visitors do (`byLabel`): a view grouped further keeps its label groups.
  */
 export function graphViewsOf(
   client: QueryClient,
   orgId: string,
   dashboardId: string,
   closed: Readonly<Record<string, readonly string[]>> = {},
+  byLabel = false,
 ): Record<string, FrozenHeld> {
   const views: Record<string, FrozenHeld> = {};
   for (const [key, data] of client.getQueriesData({
@@ -253,12 +255,18 @@ export function graphViewsOf(
       const view = held === undefined ? undefined : heldViewOf(held.resultId);
       if (view === undefined || views[panelId] !== undefined) continue;
       const shut = closed[panelId] ?? [];
-      views[panelId] = {
-        levels: view.levels,
-        expand: view.expand,
-        open: view.open.filter((o) => !shut.includes(o.group)),
-        pulled: view.pulled,
-      };
+      const open = view.open.filter((o) => !shut.includes(o.group));
+      const labelled = view.levels.length <= 1 && view.levels.every((l) => l.by === "label");
+      views[panelId] =
+        !byLabel || labelled
+          ? { levels: view.levels, expand: view.expand, open, pulled: view.pulled }
+          : {
+              levels: [],
+              expand: [],
+              // A label group's id has one step; deeper groups do not exist by label.
+              open: open.filter((o) => !o.group.includes("/")),
+              pulled: view.pulled,
+            };
     }
   }
   return views;

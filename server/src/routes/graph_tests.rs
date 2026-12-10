@@ -125,6 +125,8 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         let m = req.query["edges"].as_u64().unwrap_or(0) as usize;
         let pause = req.query["pauseMs"].as_u64().unwrap_or(0);
         let every = req.query["every"].as_u64().unwrap_or(1_000).max(1) as usize;
+        // Node and edge ids start with `prefix`, so two queries of a panel can read other nodes.
+        let prefix = req.query["prefix"].as_str().unwrap_or_default().to_string();
         let mut g =
             GraphBuilder::new(GraphLimits::from_settings(&json!({}), req.limits.max_rows, req.limits.budget.clone()));
         let mut rows = 0;
@@ -144,7 +146,7 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
                 ("name".to_string(), json!(format!("{label} {i}"))),
                 ("land".to_string(), json!(["DE", "AT", "CH"][i % 3])),
             ]);
-            if !g.add_node(Node { id: format!("n{i}"), labels: vec![label.into()], properties }) {
+            if !g.add_node(Node { id: format!("{prefix}n{i}"), labels: vec![label.into()], properties }) {
                 break;
             }
             row().await;
@@ -152,10 +154,10 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         for j in 0..m {
             let (from, to) = (j % n.max(1), (j * 7 + 1) % n.max(1));
             let edge = Edge {
-                id: format!("e{j}"),
+                id: format!("{prefix}e{j}"),
                 edge_type: "KAUFT".into(),
-                from: format!("n{from}"),
-                to: format!("n{to}"),
+                from: format!("{prefix}n{from}"),
+                to: format!("{prefix}n{to}"),
                 properties: BTreeMap::new(),
             };
             if !g.add_edge(edge, &[], &[]) {

@@ -615,7 +615,9 @@ fn levels_of(view: View<'_>) -> ApiResult<Vec<Level>> {
 }
 
 /// The nodes of a held result divided by a view's levels: each kept node's steps, top first.
-struct Grouped {
+/// Built once per request; a snapshot's freeze builds it once for all its openings
+/// (`frozen::freeze`).
+pub(super) struct Grouped {
     levels: Vec<Level>,
     dividers: Vec<Divider>,
     keep: Vec<bool>,
@@ -626,7 +628,7 @@ struct Grouped {
 }
 
 impl Grouped {
-    fn of(held: &Held, view: View<'_>) -> ApiResult<Self> {
+    pub(super) fn of(held: &Held, view: View<'_>) -> ApiResult<Self> {
         if let Some(f) = view.filters {
             check_filters(f)?;
         }
@@ -656,6 +658,13 @@ impl Grouped {
         Ok(Self { levels, dividers, keep, paths, steps })
     }
 
+    /// The group path of the node `id` (top first, as a search hit gives it); `None` for a node
+    /// the result does not hold or the view leaves out.
+    pub(super) fn path_of(&self, held: &Held, id: &str) -> Option<&[String]> {
+        let i = *held.index.by_id.get(id)? as usize;
+        self.keep[i].then(|| self.paths[i].as_slice())
+    }
+
     /// The drawn group of node `i`: its top group, or deeper while the group above is expanded.
     fn drawn<'a>(&'a self, i: usize, expand: &HashSet<&str>) -> Option<&'a str> {
         let path = &self.paths[i];
@@ -678,7 +687,17 @@ pub fn summary(held: &Held, req: &SummaryRequest) -> ApiResult<GraphSummary> {
         );
     }
     let g = Grouped::of(held, req.view())?;
-    let expand: HashSet<&str> = req.expand.iter().map(String::as_str).collect();
+    summary_in(held, &g, &req.expand)
+}
+
+/// `summary` over the groups `g` already divided.
+pub(super) fn summary_in(held: &Held, g: &Grouped, expand: &[String]) -> ApiResult<GraphSummary> {
+    if expand.len() > MAX_EXPAND {
+        return Err(
+            invalid("expand", "graph.level_invalid", format!("at most {MAX_EXPAND} groups")).param("max", MAX_EXPAND)
+        );
+    }
+    let expand: HashSet<&str> = expand.iter().map(String::as_str).collect();
     #[derive(Default)]
     struct Count {
         nodes: usize,
@@ -743,7 +762,7 @@ pub fn summary(held: &Held, req: &SummaryRequest) -> ApiResult<GraphSummary> {
     bundles.sort_by(|a, b| b.edges.cmp(&a.edges).then_with(|| (&a.from, &a.to).cmp(&(&b.from, &b.to))));
     totals.groups = groups.len();
     totals.bundles = bundles.len();
-    Ok(GraphSummary { levels: g.levels, groups, bundles, totals, complete: held.complete })
+    Ok(GraphSummary { levels: g.levels.clone(), groups, bundles, totals, complete: held.complete })
 }
 
 /// The label groups of a result being read (board frame 3: growing groups while reading).
@@ -777,12 +796,20 @@ pub fn reading_summary(labels: &BTreeMap<String, usize>) -> GraphSummary {
 /// The nodes of one group (or the whole result) and pulled-out nodes, best connected first,
 /// within the free places (D11, D17).
 pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
+    if req.ids.len() > MAX_IDS {
+        return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
+    }
+    let g = Grouped::of(held, req.view())?;
+    open_in(held, &g, req)
+}
+
+/// `open` within the groups `g` already divided by `req`'s levels and filters.
+pub(super) fn open_in<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest) -> ApiResult<Opened<'a>> {
     let max_nodes = req.max_nodes.unwrap_or(DRAW_MAX_NODES).min(DRAW_MAX_NODES);
     let max_edges = req.max_edges.unwrap_or(DRAW_MAX_EDGES).min(DRAW_MAX_EDGES);
     if req.ids.len() > MAX_IDS {
         return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
     }
-    let g = Grouped::of(held, req.view())?;
     let mut members: Vec<u32> = Vec::new();
     if let Some(group) = &req.group {
         let Some((depth, _)) = g.steps.get(group) else {

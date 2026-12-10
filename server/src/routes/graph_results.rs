@@ -104,18 +104,42 @@ pub(crate) async fn owned(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult
     Ok(held)
 }
 
+/// Whom work on held results runs for. Visitors of public links have their own turns, so many
+/// visitors cannot keep the organization's members waiting (and each organization's visitors
+/// wait for its `SharingState::public_run` slots first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lane {
+    Members,
+    Visitors,
+}
+
 /// Runs `work` on a held result off the request threads, a few at a time: grouping and search
 /// over a large result take a while, and many at once would fill the blocking pool (L5).
 pub(crate) async fn blocking<T: Send + 'static>(
     held: Arc<Held>,
     work: impl FnOnce(&Held) -> ApiResult<T> + Send + 'static,
 ) -> ApiResult<T> {
-    static RUNNING: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
-        let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-        tokio::sync::Semaphore::new(cpus.clamp(2, 8))
-    });
-    let _turn = RUNNING.acquire().await.map_err(|e| ApiError::internal("graph results", e))?;
-    tokio::task::spawn_blocking(move || work(&held)).await.map_err(|e| ApiError::internal("graph results", e))?
+    blocking_in(Lane::Members, move || work(&held)).await
+}
+
+/// Runs `work` off the request threads in a turn of `lane`.
+pub(crate) async fn blocking_in<T: Send + 'static>(
+    lane: Lane,
+    work: impl FnOnce() -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    fn cpus() -> usize {
+        std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get)
+    }
+    static MEMBERS: std::sync::LazyLock<tokio::sync::Semaphore> =
+        std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(cpus().clamp(2, 8)));
+    static VISITORS: std::sync::LazyLock<tokio::sync::Semaphore> =
+        std::sync::LazyLock::new(|| tokio::sync::Semaphore::new((cpus() / 2).clamp(1, 4)));
+    let turns = match lane {
+        Lane::Members => &*MEMBERS,
+        Lane::Visitors => &*VISITORS,
+    };
+    let _turn = turns.acquire().await.map_err(|e| ApiError::internal("graph results", e))?;
+    tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::internal("graph results", e))?
 }
 
 /// The lines of an opening: `nodes` and `edges` in pieces, then `end` with "N of M".

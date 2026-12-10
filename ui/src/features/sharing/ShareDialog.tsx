@@ -1046,7 +1046,7 @@ function SnapshotTab({
         expiresAt: expiryAt(days, limits.maxExpiryDays),
         public: isPublic,
         // Large graphs keep what their canvas draws now (D19).
-        graphViews: graphViewsOf(queryClient, orgId, dashboard.id, shut),
+        graphViews: graphViewsOf(queryClient, orgId, dashboard.id, shut, isPublic),
       }),
     onSuccess: async ({ snapshot, token }) => {
       const url = token === undefined ? null : publicUrl("snapshot", token);
