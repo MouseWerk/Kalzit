@@ -176,10 +176,16 @@ async fn visitor_work<T: Send + 'static>(
     id: &str,
     work: impl FnOnce(&crate::graph_hold::Held) -> ApiResult<T> + Send + 'static,
 ) -> ApiResult<T> {
-    use super::graph_results::{Lane, blocking_in};
+    use super::graph_results::{Lane, blocking_within};
     let (held, org_id) = link_result(state, info, token, id).await?;
-    let _slot = state.sharing.public_run(&org_id).await?;
-    blocking_in(Lane::Visitors, move || work(&held)).await
+    let slot = state.sharing.public_run(&org_id).await?;
+    // The organization's slot goes with the work, as the lane's turn does: a visitor who leaves
+    // frees neither while the work runs.
+    blocking_within(Lane::Visitors, state.sharing.public_wait(), sharing::busy, move || {
+        let _slot = slot;
+        work(&held)
+    })
+    .await
 }
 
 /// The result `id` when the link of `token` works now and holds it for one of its panels, with

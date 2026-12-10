@@ -35,6 +35,7 @@ export function useRememberedView(resultId: string, view: FrozenHeld | null): vo
       expand: view.expand,
       open: view.open,
       pulled: view.pulled,
+      ...(view.pulledEdges === undefined ? {} : { pulledEdges: view.pulledEdges }),
     });
     return () => {
       const now = views.get(resultId);

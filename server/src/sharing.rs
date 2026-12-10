@@ -426,6 +426,11 @@ impl Sharing {
             Err(_) => Err(busy()),
         }
     }
+    /// How long a visitor's request waits for a slot (`PUBLIC_SLOT_WAIT`).
+    pub fn public_wait(&self) -> std::time::Duration {
+        *self.public_wait.lock_or_recover()
+    }
+
     /// Takes every public slot of `org_id`, and makes a request wait `public_wait` for one: for
     /// tests of a busy organization.
     #[doc(hidden)]
@@ -504,7 +509,8 @@ impl Drop for Waiter {
     }
 }
 
-fn busy() -> ApiError {
+/// `sharing.busy`: the organization's slots for visitors stayed busy.
+pub fn busy() -> ApiError {
     ApiError::rate_limited("shared dashboards of this organization are busy; try again in a moment", RETRY_BUSY)
         .because("sharing.busy")
 }
@@ -1685,12 +1691,13 @@ struct DrawnNode {
 /// The properties of the nodes a graph panel draws, as `buildGraphModel` in
 /// `ui/src/panels/graph/model.ts` puts them together: the results in the order of the panel's
 /// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
-/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken within
-/// 1 and `MAX_NODE_LIMIT`, as the panel takes it.
+/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken up to
+/// `MAX_NODE_LIMIT`, as the panel takes it.
 fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: Option<usize>, held: &[bool]) -> Vec<DrawnNode> {
     let max = usize::try_from(crate::dashboards::panel_options::MAX_NODE_LIMIT).unwrap_or(usize::MAX);
-    // `None`: every node (a graph drawn as groups).
-    let limit = limit.map_or(usize::MAX, |l| l.clamp(1, max));
+    // `None`: every node (a graph drawn as groups). `Some(0)`: none but the held graphs' (their
+    // overview takes every place); a panel's own limit is at least 1 (`node_limit`).
+    let limit = limit.map_or(usize::MAX, |l| l.min(max));
     let mut order: Vec<&str> = Vec::new();
     let mut nodes: HashMap<&str, DrawnNode> = HashMap::new();
     let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();
@@ -1760,7 +1767,8 @@ fn held_drawing(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnN
     // Cutting the others can leave a held graph's edges to them out: until nothing changes.
     while held.iter().any(|h| *h) {
         let places = overview_places(graphs, &held);
-        let drawn = drawn_nodes(graphs, Some(limit.saturating_sub(places).max(1)), &held);
+        // No place left beside the overview: none of the other graphs' nodes (the canvas draws none).
+        let drawn = drawn_nodes(graphs, Some(limit.saturating_sub(places)), &held);
         let still = large(&Cut::of(graphs, ids(&drawn), false), &held);
         if still == held {
             return drawn;
@@ -3885,6 +3893,10 @@ mod tests {
         assert_eq!(count("L"), crate::graph_hold::HOLD_FROM_NODES + 1);
         // The overview of the held graph takes one place (one label).
         assert_eq!(count("S"), 99);
+        // Its overview takes every place: no node of the other graph goes out, not even one.
+        let drawn = held_drawing(&[&large, &small], 1);
+        assert_eq!(drawn.iter().filter(|n| n.id.starts_with('S')).count(), 0);
+        assert_eq!(drawn.len(), crate::graph_hold::HOLD_FROM_NODES + 1);
 
         // Large only by edges to nodes no result holds: not held, so cut with the others.
         let dangling = set_of(

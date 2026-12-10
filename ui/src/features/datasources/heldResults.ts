@@ -66,6 +66,8 @@ export interface FrozenHeld {
   expand: string[];
   open: { group: string; max: number; edges?: number; partial: boolean }[];
   pulled: { id: string; path: string[] }[];
+  /** The edges free for the pulled-out nodes when the last one was pulled out. */
+  pulledEdges?: number;
   /** Where the dashboard is, for readers who may open it; absent on public pages. */
   dashboardHref?: string | undefined;
 }

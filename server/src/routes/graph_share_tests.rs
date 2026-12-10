@@ -466,3 +466,27 @@ async fn a_view_that_draws_more_than_the_panels_places_is_refused() {
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
     t.finish().await;
 }
+
+#[tokio::test]
+async fn a_snapshot_whose_freeze_cannot_run_in_time_answers_a_timeout() {
+    use crate::routes::graph_results::Lane;
+    let t = T::new().await;
+    let source = t.source().await;
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 10 })).await;
+    t.setting("server", "datasources.query_timeout_secs", json!(1)).await;
+    // Every member's turn is taken (as by long work on held results): the freeze waits its
+    // whole time for one.
+    let all = u32::try_from(Lane::Members.size()).unwrap();
+    let taken = Lane::Members.turns().clone().acquire_many_owned(all).await.unwrap();
+    let r = t
+        .post(&format!("~/dashboards/{dashboard}/snapshots"), json!({ "timeRange": range()["timeRange"] }), &t.owner)
+        .await;
+    drop(taken);
+    assert_eq!(r.status, StatusCode::GATEWAY_TIMEOUT, "{}", r.text());
+    assert_eq!(r.json()["error"]["code"], "query_timeout", "{}", r.text());
+    assert_eq!(r.json()["error"]["reason"], "query.timeout", "{}", r.text());
+    // Nothing was stored.
+    let list = t.get(&format!("~/dashboards/{dashboard}/snapshots"), &t.owner).await;
+    assert_eq!(list.json()["items"], json!([]), "{}", list.text());
+    t.finish().await;
+}

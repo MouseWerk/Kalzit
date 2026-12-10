@@ -148,9 +148,10 @@ test.describe("Large graph results on shared pages", () => {
     const hits = panel.getByRole("region", { name: t("graphCanvas.held.search.hits") });
     await expect(hits.getByText("Mia Schulz", { exact: true })).toBeVisible({ timeout: STEP_MS });
     await hits.getByRole("button", { name: t("graphCanvas.held.search.show") }).click();
+    // The edges free when it was pulled out: the draw limit (100,000) less the one bundle drawn.
     await expect
       .poll(() => asked.find((a) => a.path.endsWith("/open"))?.body, { timeout: STEP_MS })
-      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 100_000 });
+      .toEqual({ levels: [{ by: "label" }], ids: ["c7"], maxNodes: 1, maxEdges: 99_999 });
     expect(paths.filter((p) => p.startsWith("/api/orgs/"))).toEqual([]);
   });
 

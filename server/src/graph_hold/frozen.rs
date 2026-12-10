@@ -41,6 +41,10 @@ pub struct FrozenView {
     /// Nodes pulled out of closed groups.
     #[serde(default)]
     pub pulled: Vec<PulledView>,
+    /// The edges free for the pulled-out nodes and the nodes beside them, when the last one was
+    /// pulled out (the canvas's edge budget for that answer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulled_edges: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -266,7 +270,7 @@ fn freeze_held(
             group: None,
             max_nodes: Some(ids.len()),
             ids,
-            max_edges: None,
+            max_edges: view.pulled_edges,
             partial: false,
         };
         stop.check()?;
@@ -288,6 +292,7 @@ fn freeze_held(
         "expand": view.expand,
         "open": view.open,
         "pulled": view.pulled,
+        "pulledEdges": view.pulled_edges,
         "summary": summary,
         "answers": answers,
         "complete": held.complete,
@@ -469,6 +474,21 @@ mod tests {
         };
         let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
         assert_eq!(frozen.graph["frozen"]["pulled"], json!([{ "id": "n3", "path": ["g:Kunde"] }]));
+    }
+
+    #[test]
+    fn the_pulled_out_nodes_keep_to_the_edges_free_for_them() {
+        let view = FrozenView {
+            open: vec![OpenView { group: "g:Produkt".into(), max: 100, partial: false, edges: None }],
+            pulled: vec![PulledView { id: "n3".into(), path: Vec::new() }],
+            pulled_edges: Some(5),
+            ..FrozenView::default()
+        };
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
+        assert_eq!(answers[1]["edges"].as_array().unwrap().len(), 5);
+        assert_eq!(answers[1]["edgesOf"], 40);
+        assert_eq!(frozen.graph["frozen"]["pulledEdges"], 5);
     }
 
     #[test]

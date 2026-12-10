@@ -358,9 +358,13 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   const taken = placesTaken(data ?? null, (composed?.nodes ?? 0) + pending.nodes);
   const freeEdges = Math.max(0, edgeLimit - (composed?.graph.edges.length ?? 0) - pending.edges);
   // A smaller limit (the window narrowed to a phone's): open groups close, the latest first,
-  // then the pulled-out nodes, until what is drawn fits; a note says so.
+  // then the pulled-out nodes, until what is drawn fits; a note says so. A snapshot's view stays
+  // as it was frozen: what closes there could not open again.
   const over =
-    data !== undefined && taken > limit && (state.open.length > 0 || pulledIds.length > 0);
+    frozen === undefined &&
+    data !== undefined &&
+    taken > limit &&
+    (state.open.length > 0 || pulledIds.length > 0);
   const onOver = useEffectEvent(() => {
     setState((s) =>
       s.open.length > 0

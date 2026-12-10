@@ -171,7 +171,9 @@ every source of its panels, all as they are now.
   does not hold (another link's included) answers `404 graph.result_gone`; a link that stopped
   working answers `sharing.unavailable` like every other public route. This work runs in the
   organization's query slots for visitors (`429 sharing.busy` as below) and in turns of its own,
-  apart from the members' work on held results.
+  apart from the members' work on held results (the stream's overview of a held result too); a
+  request that waits 10 seconds for such a turn is refused the same way. A slot and a turn stay
+  taken until the work ends, also when the visitor goes away before it.
 
 `PublicDashboard` holds what draws the dashboard: title, time zone and week settings, rows, and
 per panel its id, type, title, description, grid, row, own range or shift, its shown queries as
@@ -213,7 +215,8 @@ as a stream or frozen in a snapshot whose graph is larger than the server sends 
 nodes or 20,000 edges once trimmed, as the stream decides) draws that graph as groups of all its
 nodes (board Graph087, D18): no node of it is cut for `nodeLimit`, while hidden queries, steps
 and properties are trimmed as described here. The panel's other graphs are cut as the canvas
-cuts them, to `nodeLimit` less the places the held graph's overview takes (one per label group).
+cuts them, to `nodeLimit` less the places the held graph's overview takes (one per label group;
+none of their nodes when the overview takes every place).
 A graph that is large only by edges whose ends the panel does not draw is not held and is cut
 like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of

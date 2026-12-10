@@ -143,6 +143,7 @@ function frozenOf(graph: GraphSet): FrozenEntry | undefined {
     expand: Array.isArray(frozen.expand) ? (frozen.expand as string[]) : [],
     open: frozen.open as FrozenHeld["open"],
     pulled: frozen.pulled as FrozenHeld["pulled"],
+    ...(typeof frozen.pulledEdges === "number" ? { pulledEdges: frozen.pulledEdges } : {}),
     summary: frozen.summary as unknown as HeldSummary,
     answers: frozen.answers as FrozenAnswer[],
     complete: frozen.complete !== false,
@@ -180,6 +181,7 @@ export function frozenHeldSource(
       expand: entry.expand,
       open: entry.open,
       pulled: entry.pulled,
+      ...(entry.pulledEdges === undefined ? {} : { pulledEdges: entry.pulledEdges }),
       dashboardHref,
     },
   };
@@ -259,13 +261,14 @@ export function graphViewsOf(
       const labelled = view.levels.length <= 1 && view.levels.every((l) => l.by === "label");
       views[panelId] =
         !byLabel || labelled
-          ? { levels: view.levels, expand: view.expand, open, pulled: view.pulled }
+          ? { ...view, open }
           : {
               levels: [],
               expand: [],
               // A label group's id has one step; deeper groups do not exist by label.
               open: open.filter((o) => !o.group.includes("/")),
               pulled: view.pulled,
+              ...(view.pulledEdges === undefined ? {} : { pulledEdges: view.pulledEdges }),
             };
     }
   }

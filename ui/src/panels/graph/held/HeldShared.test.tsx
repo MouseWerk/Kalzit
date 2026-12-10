@@ -9,7 +9,7 @@ import type {
 } from "../../../features/datasources/heldResults";
 import { heldViewOf } from "../../../features/datasources/heldViews";
 import type { PanelGraph } from "../../types";
-import { HeldGraphPanel } from "./HeldGraphPanel";
+import { HeldGraphPanel, PHONE_NODES } from "./HeldGraphPanel";
 import { groupNodeId, type HeldCanvas } from "./heldView";
 
 /*
@@ -151,5 +151,37 @@ describe("a held result in a snapshot", () => {
     act(() => canvas?.close("g:Produkt"));
     expect(ids()).toContain("p1");
     expect(from.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what it froze on a phone, more than a phone's places", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    const from = source({
+      levels: [{ by: "label" }],
+      expand: [],
+      open: [{ group: "g:Kunde", max: 20_000, partial: false }],
+      pulled: [],
+    });
+    const many = Array.from({ length: PHONE_NODES + 10 }, (_, i) => ({
+      id: `k${String(i)}`,
+      labels: ["Kunde"],
+      properties: {},
+    }));
+    from.open = vi.fn(async () => ({
+      nodes: many,
+      edges: [],
+      nodesOf: many.length,
+      edgesOf: 0,
+      missing: 0,
+    }));
+    show(heldGraph("frozen:2:g1:A", from));
+    await waitFor(() => expect(ids()).toContain("k0"));
+    // Nothing closed itself: a snapshot could not open it again.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ids()).toContain(`k${String(PHONE_NODES + 9)}`);
+    expect(screen.queryByText(/graphCanvas.held.narrowed/)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
