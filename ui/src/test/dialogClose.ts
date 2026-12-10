@@ -1,5 +1,4 @@
-import deCore from "../i18n/de/core.json";
-import enCore from "../i18n/en/core.json";
+import { de, en } from "../i18n/catalogs";
 
 /**
  * Dialog-close guard for tests (owner rule of 2026-12-04: every dialog has exactly one Close,
@@ -15,7 +14,7 @@ import enCore from "../i18n/en/core.json";
 const CONTROLS = 'button, [role="button"], a[href], [role="link"], [role="menuitem"]';
 const DIALOGS = '[role="dialog"], [role="alertdialog"], dialog[open]';
 /** The kit's close label in every UI language. */
-const CLOSE_NAMES = [enCore["common.dialog.close"], deCore["common.dialog.close"]];
+const CLOSE_NAMES = [en["common.dialog.close"], de["common.dialog.close"]];
 
 /** The element with this id: on the page, else near `from` (markup not on the page). */
 function byId(from: Element, id: string): Element | null {

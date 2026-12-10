@@ -38,6 +38,7 @@ const SERVER_ERROR_CODE_SET: Record<ServerErrorCode, true> = {
   query_rejected: true,
   ai_unavailable: true,
   ai_provider_error: true,
+  network_profile_unavailable: true,
   busy: true,
   internal: true,
 };

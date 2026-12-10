@@ -1146,16 +1146,29 @@ async fn categories_are_signed_and_filter_the_list() {
     t.finish().await;
 }
 
-/// A stand-in proxy that counts connections and closes each at once.
+/// A stand-in proxy that counts connections and refuses every request (`403`): a save of it
+/// passes the proxy check (a refused `CONNECT` to its own address still means it answered), and
+/// nothing gets through it.
 async fn closing_proxy() -> (SocketAddr, Arc<AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Arc::new(AtomicUsize::new(0));
     let count = seen.clone();
     tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
+        while let Ok((mut stream, _)) = listener.accept().await {
             count.fetch_add(1, Ordering::SeqCst);
-            drop(stream);
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut byte = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") {
+                    if stream.read(&mut byte).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    head.push(byte[0]);
+                }
+                let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await;
+            });
         }
     });
     (addr, seen)

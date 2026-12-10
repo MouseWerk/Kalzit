@@ -507,14 +507,20 @@ export const STREAM_RETRY = {
 /**
  * The held results each cached answer stands for, by the hash of its query cache entry (one
  * panel instance's key with its variables, one Explore run). They live as long as the entry: a
- * refetch of the entry replaces them (`replaces`), the entry's removal from the cache releases
- * them, and so does leaving the page. Every view that shows the entry (the grid panel and its
- * View panel, a page left and come back to within the cache time) works on the same result.
+ * refetch of the entry replaces them (`replaces`: the server releases the old one once the new
+ * read holds a result or ends well, and keeps it when the read fails; a stopped read's answer
+ * takes its place and it is released here), the entry's
+ * removal from the cache releases them, and so does leaving the page. Every view that shows the
+ * entry (the grid panel and its View panel, a page left and come back to within the cache time)
+ * works on the same result.
  */
 const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
 
 /** Entries gone from the cache whose results a view still shows (as a placeholder). */
 const waiting = new Set<string>();
+
+/** The query client of each entry that holds results, while the entry is in its cache. */
+const clientOf = new Map<string, QueryClient>();
 
 /** Releases what an entry holds (the entry left the cache). */
 export function releaseOwner(owner: string): void {
@@ -523,9 +529,6 @@ export function releaseOwner(owner: string): void {
   lastHeld.delete(owner);
   releaseHeld(held.orgId, held.ids, 1);
 }
-
-/** Query clients whose cache releases held results when an entry goes. */
-const bound = new Set<QueryClient>();
 
 /** Whether some view of `client` shows one of `ids` (its own answer or a placeholder). */
 function shown(client: QueryClient, ids: readonly string[]): boolean {
@@ -554,7 +557,10 @@ function outcomeHolds(outcome: unknown, ids: readonly string[]): boolean {
  */
 function releaseWhenUnseen(client: QueryClient, owner: string): void {
   const held = lastHeld.get(owner);
-  if (held === undefined) return;
+  if (held === undefined) {
+    waiting.delete(owner);
+    return;
+  }
   if (shown(client, held.ids)) {
     waiting.add(owner);
     return;
@@ -564,51 +570,103 @@ function releaseWhenUnseen(client: QueryClient, owner: string): void {
 }
 
 /**
+ * A client's binding, kept on the client itself under a global symbol: a module loaded again
+ * (hot reload) replaces the binding of the one before instead of adding a second.
+ */
+const BINDING = Symbol.for("kalzit.heldResults.binding");
+type Binding = { module: object; unsubscribe: () => void };
+type Bindable = QueryClient & { [BINDING]?: Binding };
+
+/** This module's instance, to tell its bindings from those of an earlier load. */
+const thisModule = {};
+
+/**
  * Ties held results to the cache entries that hold them: an entry the cache drops releases its
  * results. Leaving the page releases them all and marks the entries, so a page restored from
  * the browser's back-forward cache reads them again instead of opening released results.
  */
 export function bindHeldResults(client: QueryClient): void {
-  if (bound.has(client)) return;
-  bound.add(client);
-  client.getQueryCache().subscribe((event) => {
-    if (event.type === "removed") releaseWhenUnseen(client, event.query.queryHash);
-    // A view that showed a waiting result has its own answer now, or went.
-    else if (
-      waiting.size > 0 &&
-      (event.type === "observerRemoved" ||
-        (event.type === "updated" && event.action.type === "success"))
-    ) {
+  const bindable = client as Bindable;
+  const before = bindable[BINDING];
+  if (before?.module === thisModule) return;
+  before?.unsubscribe();
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type === "removed") {
+      const owner = event.query.queryHash;
+      clientOf.delete(owner);
+      releaseWhenUnseen(client, owner);
+    }
+    // A view that showed a waiting result has its own answer or an error now, or went.
+    else if (waiting.size > 0 && (event.type === "observerRemoved" || event.type === "updated")) {
       for (const owner of [...waiting]) releaseWhenUnseen(client, owner);
     }
   });
-  if (typeof window === "undefined") return;
-  const released = new Set<string>();
-  window.addEventListener("pagehide", () => {
-    for (const owner of [...lastHeld.keys()]) {
+  bindable[BINDING] = { module: thisModule, unsubscribe };
+  listenToPage();
+}
+
+/** The entries each client released when the page was left, to read again if it comes back. */
+const releasedOnLeave = new Map<QueryClient, Set<string>>();
+
+function leavePage(): void {
+  for (const owner of [...lastHeld.keys()]) {
+    const client = clientOf.get(owner);
+    if (client !== undefined) {
+      const released = releasedOnLeave.get(client) ?? new Set<string>();
       released.add(owner);
-      releaseOwner(owner);
+      releasedOnLeave.set(client, released);
     }
-  });
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted || released.size === 0) return;
-    const again = new Set(released);
-    released.clear();
-    void client.invalidateQueries({ predicate: (query) => again.has(query.queryHash) });
-  });
+    releaseOwner(owner);
+  }
+  waiting.clear();
+}
+
+function showPage(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  for (const [client, released] of [...releasedOnLeave]) {
+    releasedOnLeave.delete(client);
+    void client.invalidateQueries({ predicate: (query) => released.has(query.queryHash) });
+  }
+}
+
+/** The page listeners, once for all clients; a module loaded again replaces the earlier ones. */
+const PAGE = Symbol.for("kalzit.heldResults.page");
+type PageHolder = { [PAGE]?: { module: object; remove: () => void } };
+
+function listenToPage(): void {
+  if (typeof window === "undefined") return;
+  const holder = globalThis as PageHolder;
+  const before = holder[PAGE];
+  if (before?.module === thisModule) return;
+  before?.remove();
+  window.addEventListener("pagehide", leavePage);
+  window.addEventListener("pageshow", showPage);
+  holder[PAGE] = {
+    module: thisModule,
+    remove: () => {
+      window.removeEventListener("pagehide", leavePage);
+      window.removeEventListener("pageshow", showPage);
+    },
+  };
 }
 
 /** The owner of a read's held results: the hash of its cache entry, in a bound cache. */
 export function heldOwnerOf(client: QueryClient, queryKey: QueryKey): string {
   bindHeldResults(client);
-  return hashKey(queryKey);
+  const owner = hashKey(queryKey);
+  clientOf.set(owner, client);
+  return owner;
 }
 
 /**
  * Reads a view's graph queries as a stream with its reading card: the counts go to the card
  * (`key`), the card's Abbrechen stops the read, and the results its cache entry (`owner`, the
- * entry's hash) held before go with the new read: the first as `replaces`, any other released
- * once the new answer is there. A read that fails keeps them: the entry still shows them.
+ * entry's hash) held before go with the new read: the first as `replaces` (the server releases
+ * it once the new read holds a result or ends well), any other released once the new answer is
+ * there. A read that fails keeps them: the entry still shows them. A stopped read answers with
+ * what it kept (or nothing held), which the entry shows from then on: the first is released here
+ * too, since the server keeps it after a stop. An answer that comes after its read was cancelled
+ * or its entry left the cache belongs to nobody: released.
  */
 export async function readGraphs(
   key: string,
@@ -619,6 +677,7 @@ export async function readGraphs(
 ): Promise<QueryResponse> {
   const reading = startReading(key);
   const before = lastHeld.get(owner);
+  const client = clientOf.get(owner);
   const [replaces, ...others] = before?.ids ?? [];
   try {
     const response = await run({
@@ -627,10 +686,20 @@ export async function readGraphs(
       onProgress: reading.update,
       replaces,
     });
-    // The server released the first with the new read; the others go now.
-    if (before !== undefined && others.length > 0) releaseHeld(before.orgId, others, 1);
     const held = heldIdsOf(response);
-    if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
+    // A read that ended released the first on the server. A stopped one did not: the server keeps
+    // it beside what the stop kept (a free query) or answers without anything held (a panel), so
+    // it goes here, since the new answer is what the view shows now. The others go in any case.
+    const stopped = reading.stop.aborted && replaces !== undefined && !held.includes(replaces);
+    const gone = stopped ? [replaces, ...others] : others;
+    if (before !== undefined && gone.length > 0) releaseHeld(before.orgId, gone, 1);
+    const unowned =
+      signal?.aborted === true ||
+      (client !== undefined && client.getQueryCache().get(owner) === undefined);
+    if (unowned) {
+      releaseHeld(orgId, held, 1);
+      if (lastHeld.get(owner) === before) lastHeld.delete(owner);
+    } else if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
     else lastHeld.delete(owner);
     return response;
   } finally {

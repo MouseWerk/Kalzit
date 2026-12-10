@@ -130,13 +130,14 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
     conn.shared(|| async {
         let s: Settings = conn.settings_as()?;
         let base = parse_url(&s.url, true).map_err(SourceError::Failed)?;
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: s.ca_cert,
-            skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: s.ca_cert,
+                skip_tls_verify: s.tls_skip_verify.unwrap_or(false),
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut headers = HeaderMap::new();
         headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
         let invalid = "http_json.credentials_invalid";

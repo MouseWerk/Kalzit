@@ -3,7 +3,7 @@ import type { Field, Frame, GraphSet, RanIn } from "../api/generated/shapes";
 import { Checkbox } from "../components/Checkbox";
 import { LazyPiece, pieceSource } from "../components/LazyPiece";
 import { reasonText } from "../features/datasources/reasons";
-import { hasMessage, loadArea, type MessageKey, type Translate, useI18n } from "../i18n/i18n";
+import { hasMessage, type MessageKey, type Translate, useI18n } from "../i18n/i18n";
 import type { DateLocale } from "../lib/regionalFormat";
 import { formatValue, isNumeric } from "../panels/frame";
 import type { ResultUse } from "./AlgoOutcome";
@@ -74,9 +74,7 @@ import { aggLabel, isTableFormStep, TableStepForm } from "./TableStepForms";
 
 // The forms of the trace steps load with the texts of the trace screens, when a step is opened.
 const TRACE_FORM = pieceSource<TraceStepFormProps>(() =>
-  loadArea("traces")
-    .then(() => import("./TraceStepForm"))
-    .then((module) => ({ default: module.TraceStepForm })),
+  import("./TraceStepForm").then((module) => ({ default: module.TraceStepForm })),
 );
 
 /** Rows the preview shows. */
@@ -328,12 +326,10 @@ export function StepsEditor({
   useEffect(() => {
     if (!wantsWords || words !== null) return;
     let current = true;
-    void loadArea("graphSteps")
-      .then(() => import("./graphCatalog"))
-      .then((module) => {
-        graphWords.current = module.GRAPH_WORDS;
-        if (current) setWords(module.GRAPH_WORDS);
-      });
+    void import("./graphCatalog").then((module) => {
+      graphWords.current = module.GRAPH_WORDS;
+      if (current) setWords(module.GRAPH_WORDS);
+    });
     return () => {
       current = false;
     };
@@ -568,14 +564,18 @@ export function StepsEditor({
     const help = `analysis.help.${type}` as MessageKey;
     const words = `analysis.keywords.${type}` as MessageKey;
     const needsTwo = (type === "join" || type === "stack") && refIds.length < 2;
+    // An algorithm step's words are graphSteps' (graphEntryOf); analysis has none for it.
+    const algo = isAlgoType(type);
     return {
       key: type,
       type,
       label:
         type === "toFrame"
           ? t("analysis.kind.graphToFrame")
-          : t(`analysis.kind.${type}` as MessageKey),
-      about: t(`analysis.about.${type}` as MessageKey),
+          : algo
+            ? type
+            : t(`analysis.kind.${type}` as MessageKey),
+      about: algo ? "" : t(`analysis.about.${type}` as MessageKey),
       ...(hasMessage(help) ? { help: t(help) } : {}),
       keywords: [
         ...(hasMessage(words)
