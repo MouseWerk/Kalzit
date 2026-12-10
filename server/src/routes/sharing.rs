@@ -204,6 +204,18 @@ fn content_hash(link: &OpenLink, at: usize, variables: &BTreeMap<String, Value>)
     Ok(hex::encode(sha2::Sha256::digest(&content)))
 }
 
+/// The bounds of a visitor's request on a link's held result: the link's organization's filter
+/// limits, at most `VISITOR_LIMITS`, and the query timeout.
+async fn visitor_work(
+    state: &AppState,
+    held: &crate::graph_hold::Held,
+) -> ApiResult<(crate::graph_hold::groups::Work, super::graph_results::CancelOnDrop)> {
+    let crate::graph_hold::Owner::Link { org_id, .. } = &held.owner else {
+        return Err(crate::graph_hold::Gone::Gone.error());
+    };
+    super::graph_results::work_for(state, org_id, Some(super::graph_results::VISITOR_LIMITS)).await
+}
+
 /// Visitors see the groups as the panel shows them: by label (D18, "Gruppieren ändern: nein").
 fn visitor_levels(levels: &[crate::graph_hold::groups::Level]) -> ApiResult<()> {
     use crate::graph_hold::groups::Level;
@@ -236,8 +248,12 @@ async fn public_result_summary(
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
         let held = link_result(&state, &info, &token, &id).await?;
-        let summary =
-            super::graph_results::blocking(held, move |h| crate::graph_hold::groups::summary(h, &req)).await?;
+        let (work, _cancel) = visitor_work(&state, &held).await?;
+        let summary = super::graph_results::blocking(held, move |h| {
+            use crate::graph_hold::groups;
+            groups::summary_with(h, &req, groups::no_partitions(), &work)
+        })
+        .await?;
         Ok::<_, ApiError>(Json(summary))
     };
     public(answer.await)
@@ -253,7 +269,9 @@ async fn public_result_open(
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
         let held = link_result(&state, &info, &token, &id).await?;
-        let lines = super::graph_results::blocking(held, move |h| super::graph_results::opened_body(h, &req)).await?;
+        let (work, _cancel) = visitor_work(&state, &held).await?;
+        let lines =
+            super::graph_results::blocking(held, move |h| super::graph_results::opened_body(h, &req, &work)).await?;
         Ok::<_, ApiError>(super::graph_results::lines_response(lines))
     };
     public(answer.await)
@@ -269,7 +287,12 @@ async fn public_result_search(
         let JsonBody(req) = body?;
         visitor_levels(&req.levels)?;
         let held = link_result(&state, &info, &token, &id).await?;
-        let found = super::graph_results::blocking(held, move |h| crate::graph_hold::groups::search(h, &req)).await?;
+        let (work, _cancel) = visitor_work(&state, &held).await?;
+        let found = super::graph_results::blocking(held, move |h| {
+            use crate::graph_hold::groups;
+            groups::search_with(h, &req, groups::no_partitions(), &work)
+        })
+        .await?;
         Ok::<_, ApiError>(Json(found))
     };
     public(answer.await)

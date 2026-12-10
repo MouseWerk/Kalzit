@@ -238,6 +238,30 @@ fn text_keeps_the_most_frequent_values_and_refuses_unique_ones() {
 }
 
 #[test]
+fn the_rest_and_the_nodes_without_a_value_come_after_the_named_groups() {
+    // 20 towns of 3 nodes each and 30 nodes without a town: the 12 named towns hold 3 each, "8
+    // weitere" 24 and "ohne stadt" 30, both larger, and still after them (board Graph087).
+    let mut nodes = Vec::new();
+    for i in 0..60 {
+        nodes.push(node(&format!("n{i}"), "Ort", json!({ "stadt": format!("Stadt {:02}", i % 20) })));
+    }
+    for i in 60..90 {
+        nodes.push(node(&format!("n{i}"), "Ort", json!({})));
+    }
+    let h = held("r", person("u"), graph(nodes, vec![]));
+    let levels = vec![Level::Property { key: "stadt".into(), label: None, unit: None }];
+    let s = groups::summary(&h, &SummaryRequest { levels, ..Default::default() }).unwrap();
+    let shown: Vec<(GroupKind, usize)> = s.groups.iter().map(|g| (g.kind, g.nodes)).collect();
+    let mut want = vec![(GroupKind::Value, 3); groups::MAX_VALUES];
+    want.push((GroupKind::Other, 24));
+    want.push((GroupKind::None, 30));
+    assert_eq!(shown, want);
+    assert_eq!(s.groups[groups::MAX_VALUES].values, Some(8));
+    // Equal named groups keep a stable order: by id.
+    assert_eq!(s.groups[0].id, "g:stadt=Stadt 00");
+}
+
+#[test]
 fn ids_escape_what_would_break_the_path() {
     let h = held("r", person("u"), graph(vec![node("a", "A/B", json!({ "x": "1=2%" }))], vec![]));
     let levels = vec![Level::Label, Level::Property { key: "x".into(), label: None, unit: None }];
@@ -245,6 +269,42 @@ fn ids_escape_what_would_break_the_path() {
         groups::summary(&h, &SummaryRequest { levels, expand: vec!["g:A%2FB".into()], ..Default::default() }).unwrap();
     assert_eq!(s.groups[0].id, "g:A%2FB/x=1%3D2%25");
     assert_eq!(s.groups[0].caption, "1=2%");
+}
+
+#[test]
+fn filters_keep_to_the_limits_given_and_stop_in_time() {
+    use crate::analysis::steps::Control;
+    use crate::dashboards::graph_filters::Limits;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    let h = shop();
+    let with = |values: Vec<String>| -> SummaryRequest {
+        let filters = serde_json::from_value(json!({ "mode": "hide", "filters": [
+            { "id": "f", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+              "keepMissing": false, "condition": { "kind": "values", "values": values } }
+        ] }))
+        .unwrap();
+        SummaryRequest { filters: Some(filters), ..Default::default() }
+    };
+    // A long list is one set: "DE" among 10,000 values finds the 3 customers from Germany.
+    let mut many: Vec<String> = (0..9_999).map(|i| format!("X{i}")).collect();
+    many.push("DE".into());
+    let s = groups::summary(&h, &with(many.clone())).unwrap();
+    assert_eq!(s.groups.iter().find(|g| g.id == "g:Kunde").unwrap().nodes, 3);
+    // The limits given, not only the ceilings.
+    let tight =
+        groups::Work { limits: Limits { max_filters: 5, max_filter_values: 100 }, control: Control::unbounded() };
+    let e = groups::summary_with(&h, &with(many), groups::no_partitions(), &tight).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.filter_invalid");
+    // A request that went away, or ran out of time, stops.
+    let gone = groups::Work { limits: Limits::CEILING, control: Control::new(Arc::new(AtomicBool::new(true)), 30) };
+    let e = groups::summary_with(&h, &with(vec!["DE".into()]), groups::no_partitions(), &gone).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "steps.cancelled");
+    let late = groups::Work { limits: Limits::CEILING, control: Control::new(Arc::new(AtomicBool::new(false)), 0) };
+    let e = groups::summary_with(&h, &with(vec!["DE".into()]), groups::no_partitions(), &late).unwrap_err();
+    assert_eq!((e.status, e.reason.unwrap().code.as_str()), (axum::http::StatusCode::GATEWAY_TIMEOUT, "steps.timeout"));
+    // Without filters nothing is checked against the time.
+    assert!(groups::summary_with(&h, &SummaryRequest::default(), groups::no_partitions(), &late).is_ok());
 }
 
 #[test]
@@ -341,7 +401,13 @@ fn component_levels_group_what_hangs_together_largest_first() {
     let level = Level::Component { label: None };
     let parts = partition_of(&h, &level);
     assert_eq!(parts[&0].count, 3);
-    let s = groups::summary_with(&h, &SummaryRequest { levels: vec![level], ..Default::default() }, &parts).unwrap();
+    let s = groups::summary_with(
+        &h,
+        &SummaryRequest { levels: vec![level], ..Default::default() },
+        &parts,
+        &groups::Work::unbounded(),
+    )
+    .unwrap();
     let sizes: Vec<(&str, usize, GroupKind)> = s.groups.iter().map(|g| (g.id.as_str(), g.nodes, g.kind)).collect();
     assert_eq!(
         sizes,
@@ -362,8 +428,13 @@ fn community_levels_find_the_two_triangles_with_the_steps_code() {
     assert_eq!(rank[1], rank[2]);
     assert_eq!(rank[3], rank[4]);
     assert_ne!(rank[0], rank[3], "the two triangles are two communities");
-    let s = groups::summary_with(&h, &SummaryRequest { levels: vec![level.clone()], ..Default::default() }, &parts)
-        .unwrap();
+    let s = groups::summary_with(
+        &h,
+        &SummaryRequest { levels: vec![level.clone()], ..Default::default() },
+        &parts,
+        &groups::Work::unbounded(),
+    )
+    .unwrap();
     assert!(s.groups.iter().all(|g| g.kind == GroupKind::Community));
     assert_eq!(s.groups.iter().map(|g| g.nodes).sum::<usize>(), 9);
     // The same level asked again names the same groups (the ranking is stable).

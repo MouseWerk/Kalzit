@@ -249,6 +249,23 @@ test.describe("Large graph results on the canvas", () => {
                 },
         });
       }
+      if (request.method() === "GET") {
+        // The state, saying this person may have communities worked out (an editor in Explore).
+        return route.fulfill({
+          json: {
+            id: "r_e2e_analysis",
+            nodes: 97_600,
+            edges: 431_600,
+            bytes: 180_000_000,
+            complete: true,
+            readAt: Date.now(),
+            readMs: 4_200,
+            expiresInS: 900,
+            schema: { labels: [], edgeTypes: [], propertyKeys: {} },
+            mayWorkOut: true,
+          },
+        });
+      }
       if (path.endsWith("/export")) {
         return route.fulfill({
           body: '<?xml version="1.0"?><graphml/>',
@@ -268,7 +285,8 @@ test.describe("Large graph results on the canvas", () => {
     });
     await expect(groupsButton).toBeVisible({ timeout: STEP_MS });
 
-    // Communities as the first level (frame 5): worked out on the server, which says where.
+    // Communities as the first level (frame 5): asked first, as they take time (D7), then
+    // worked out on the server, which says where.
     await groupsButton.click();
     const levels = result.getByRole("region", { name: t("graphCanvas.held.levels.title") });
     await selectOption(
@@ -277,6 +295,9 @@ test.describe("Large graph results on the canvas", () => {
         value: "c:louvain",
       },
     );
+    await levels
+      .getByRole("button", { name: t("graphCanvas.held.levels.askConfirm"), exact: true })
+      .click();
     await expect
       .poll(() => asked.filter((a) => a.path.endsWith("/summary")).at(-1)?.body, {
         timeout: STEP_MS,

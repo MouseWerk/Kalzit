@@ -5,6 +5,7 @@ import {
   goneCauseOf,
   type HeldRef,
   releaseHeld,
+  HELD_STATUS_KEY as STATUS_KEY,
 } from "../../../features/datasources/heldResults";
 import { errorReason, reasonText } from "../../../features/datasources/reasons";
 import { useI18n } from "../../../i18n/i18n";
@@ -14,8 +15,6 @@ import { rereadHeld } from "./HeldGraphPanel";
 import { useHeldInspect } from "./inspectStore";
 // Its facts stand in Inspect's own layout.
 import "../../../features/dashboards/dashboards.css";
-
-const STATUS_KEY = "graph-held-status";
 
 /** Bytes in the largest unit that keeps the number at or above 1. */
 function bytesText(bytes: number, language: string): string {

@@ -285,7 +285,15 @@ export interface HeldStatus {
   readAt: number;
   readMs: number;
   expiresInS: number;
+  /**
+   * Whether the person may have community and component levels worked out: what the
+   * "Communities" step needs (on a panel's result, `datasources:query` on its source).
+   */
+  mayWorkOut?: boolean;
 }
+
+/** The query key of a held result's state, shared by Inspect and the levels card. */
+export const HELD_STATUS_KEY = "graph-held-status";
 
 export async function fetchHeldStatus(held: HeldRef, signal?: AbortSignal): Promise<HeldStatus> {
   const answer = await send("GET", resultPath(held), undefined, signal);

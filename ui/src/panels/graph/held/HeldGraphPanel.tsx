@@ -11,9 +11,11 @@ import { Select } from "../../../components/Select";
 import { Skeleton } from "../../../components/Skeleton";
 import {
   drawBudgetOf,
+  fetchHeldStatus,
   fetchSummary,
   type GroupLevel,
   goneCauseOf,
+  HELD_STATUS_KEY,
   type HeldGroup,
   type HeldHit,
   type HeldRef,
@@ -168,6 +170,15 @@ export function HeldGraphPanel({
   const [card, setCard] = useState<"levels" | "filters" | "time" | "export" | null>(null);
   const levelsOpen = card === "levels";
   const setLevelsOpen = (open: boolean) => setCard(open ? "levels" : null);
+  // Community and component levels need what the "Communities" step needs; the server says
+  // whether this person has it, and the levels card offers them only then.
+  const status = useQuery({
+    queryKey: [HELD_STATUS_KEY, held.orgId, held.resultId],
+    queryFn: ({ signal }) => fetchHeldStatus(held, signal),
+    enabled: levelsOpen,
+    retry: false,
+  });
+  const mayWorkOut = status.data?.mayWorkOut === true;
   const toggle = (which: "levels" | "filters" | "time" | "export") =>
     setCard((c) => (c === which ? null : which));
   // The filters of this view, from the panel's own; the server works out those it reads (all
@@ -549,8 +560,9 @@ export function HeldGraphPanel({
     if (addStep === undefined) return;
     const made = filterSteps(filterSet, frame);
     for (const step of made.steps) addStep(step as unknown as StepKind);
-    const text =
-      made.refused.length === 0
+    const text = made.dimmed
+      ? t("graphCanvas.held.adopt.dimmed")
+      : made.refused.length === 0
         ? t("graphCanvas.held.adopt.added")
         : t("graphCanvas.held.adopt.filtersLeft", { count: number.format(made.refused.length) });
     setAnnouncement(text);
@@ -753,6 +765,7 @@ export function HeldGraphPanel({
         <LevelsCard
           levels={state.levels}
           schema={panelGraph.graph.schema}
+          partitions={mayWorkOut}
           onChange={setLevels}
           onAdopt={addStep === undefined ? undefined : adoptLevel}
           onClose={() => setLevelsOpen(false)}
@@ -1076,17 +1089,22 @@ function levelOf(value: string, scope: string | undefined): GroupLevel {
 /**
  * "Gruppen": up to three levels, from outside in (frame 5, D8 and D9): label, property,
  * community (Louvain or Leiden) or what hangs together. Communities are worked out on the server
- * the first time a level needs them, in the source's library where it has one.
+ * once a level is chosen, in the source's library where it has one, so the card asks first (D7:
+ * ask only when it costs something); components cost little and apply at once. Both are offered
+ * only to those who may run the "Communities" step.
  */
 function LevelsCard({
   levels,
   schema,
+  partitions,
   onChange,
   onAdopt,
   onClose,
 }: {
   levels: readonly GroupLevel[];
   schema: GraphSet["schema"];
+  /** Whether community and component levels may be chosen. */
+  partitions: boolean;
   onChange: (levels: GroupLevel[]) => void;
   /** "Als Schritt übernehmen", where the panel takes steps. */
   onAdopt?: (() => void) | undefined;
@@ -1097,8 +1115,31 @@ function LevelsCard({
   const allKeys = [...new Set(Object.values(schema.propertyKeys).flat())].sort();
   const keysOf = (label: string | undefined) =>
     label === undefined ? allKeys : [...(schema.propertyKeys[label] ?? [])].sort();
-  const set = (at: number, level: GroupLevel) =>
+  // A community level chosen and not yet confirmed: its place and the level.
+  const [asking, setAsking] = useState<{ at: number; level: GroupLevel } | null>(null);
+  const set = (at: number, level: GroupLevel) => {
+    setAsking(null);
     onChange(levels.map((l, i) => (i === at ? level : l)));
+  };
+  const choose = (at: number, level: GroupLevel) => {
+    const before = levels[at];
+    const costly =
+      level.by === "community" &&
+      (before?.by !== "community" || before.algorithm !== level.algorithm);
+    if (costly) {
+      setAsking({ at, level });
+    } else {
+      set(at, level);
+    }
+  };
+  // Without community levels, a new level divides by a property, else by what hangs together.
+  const firstKey = allKeys[0];
+  const fresh: GroupLevel | undefined =
+    firstKey !== undefined
+      ? { by: "property", key: firstKey }
+      : partitions
+        ? { by: "component" }
+        : undefined;
   return (
     <Card
       className="graph-held__levels"
@@ -1127,14 +1168,20 @@ function LevelsCard({
                 <Select
                   aria-label={t("graphCanvas.held.levels.by", { n: at + 1 })}
                   value={levelValue(level)}
-                  onChange={(value) => set(at, levelOf(value, scope))}
+                  onChange={(value) => choose(at, levelOf(value, scope))}
                 >
                   {at === 0 || levels.slice(0, at).every((l) => l.by !== "label") ? (
                     <option value="label">{t("graphCanvas.held.level.label")}</option>
                   ) : null}
-                  <option value="c:louvain">{t("graphCanvas.held.level.louvain")}</option>
-                  <option value="c:leiden">{t("graphCanvas.held.level.leiden")}</option>
-                  <option value="k">{t("graphCanvas.held.level.component")}</option>
+                  {partitions || level.by === "community" ? (
+                    <>
+                      <option value="c:louvain">{t("graphCanvas.held.level.louvain")}</option>
+                      <option value="c:leiden">{t("graphCanvas.held.level.leiden")}</option>
+                    </>
+                  ) : null}
+                  {partitions || level.by === "component" ? (
+                    <option value="k">{t("graphCanvas.held.level.component")}</option>
+                  ) : null}
                   {keysOf(scope).map((key) => (
                     <option key={key} value={`p:${key}`}>
                       {key}
@@ -1181,6 +1228,19 @@ function LevelsCard({
                 {level.by === "community" || level.by === "component" ? (
                   <span className="graph-held__hint">{t("graphCanvas.held.levels.computes")}</span>
                 ) : null}
+                {asking?.at === at ? (
+                  <div className="graph-held__ask">
+                    <span className="graph-held__hint" role="status">
+                      {t("graphCanvas.held.levels.ask")}
+                    </span>
+                    <Button size="small" onClick={() => set(asking.at, asking.level)}>
+                      {t("graphCanvas.held.levels.askConfirm")}
+                    </Button>
+                    <Button size="small" variant="ghost" onClick={() => setAsking(null)}>
+                      {t("graphCanvas.held.levels.askCancel")}
+                    </Button>
+                  </div>
+                ) : null}
                 {at === 0 ? null : (
                   <Button
                     size="small"
@@ -1197,13 +1257,11 @@ function LevelsCard({
         <div className="graph-held__actions">
           <Button
             size="small"
-            disabled={levels.length >= MAX_LEVELS}
+            disabled={levels.length >= MAX_LEVELS || fresh === undefined}
             onClick={() => {
-              const key = allKeys[0];
-              onChange([
-                ...levels,
-                key === undefined ? { by: "community" } : { by: "property", key },
-              ]);
+              if (fresh !== undefined) {
+                onChange([...levels, fresh]);
+              }
             }}
           >
             {t("graphCanvas.held.levels.add")}

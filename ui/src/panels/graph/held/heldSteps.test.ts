@@ -66,10 +66,12 @@ describe("held results' filters and steps", () => {
     const scoped = filter({ id: "e", target: { kind: "node", label: "Kunde" } });
     const edge = filter({ id: "g", target: { kind: "edge" }, property: "@type" });
     const several = filter({ id: "h", condition: { kind: "values", values: ["DE", "AT"] } });
-    const made = filterSteps(
-      { mode: "dim", filters: [labels, range, one, keeps, scoped, edge, several] },
-      "A",
-    );
+    const all = [labels, range, one, keeps, scoped, edge, several];
+    // Dimming leaves the nodes on the canvas; a step would remove them, so nothing is taken.
+    const dimmed = filterSteps({ mode: "dim", filters: all }, "A");
+    expect(dimmed).toEqual({ steps: [], refused: all, dimmed: true });
+    const made = filterSteps({ mode: "hide", filters: all }, "A");
+    expect(made.dimmed).toBe(false);
     expect(made.steps).toEqual([
       { type: "filterGraph", frame: "A", labels: ["Kunde", "Produkt"] },
       { type: "filterGraph", frame: "A", property: { key: "alter", op: "gte", value: 18 } },

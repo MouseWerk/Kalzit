@@ -530,6 +530,24 @@ async fn only_the_owner_with_the_right_behind_it_reaches_a_held_result() {
     let id = result_id(&r.lines());
     let opened = t.post(&format!("~/graph/results/{id}/open"), json!({ "group": "g:Produkt" }), &viewer).await;
     assert_eq!(of_type(&opened.lines(), "end")[0]["nodes"], 3_500);
+    // A viewer may group by label and property, but not have communities or components worked
+    // out: that is what the "Communities" step needs (`datasources:query`), and they have none.
+    let status = t.get(&format!("~/graph/results/{id}"), &viewer).await;
+    assert_eq!(status.json()["mayWorkOut"], false, "{}", status.text());
+    for level in [json!({ "by": "community" }), json!({ "by": "component" })] {
+        let r = t.post(&format!("~/graph/results/{id}/summary"), json!({ "levels": [level] }), &viewer).await;
+        assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::FORBIDDEN, "graph.level_forbidden"), "{}", r.text());
+    }
+    let by_land = json!({ "levels": [{ "by": "property", "key": "land" }] });
+    assert_eq!(t.post(&format!("~/graph/results/{id}/summary"), by_land, &viewer).await.status, StatusCode::OK);
+    // The owner reading the same panel holds query rights on its source, and may.
+    let body = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW }, "cursors": {} });
+    let own =
+        result_id(&t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &t.owner).await.lines());
+    assert_eq!(t.get(&format!("~/graph/results/{own}"), &t.owner).await.json()["mayWorkOut"], true);
+    let r =
+        t.post(&format!("~/graph/results/{own}/summary"), json!({ "levels": [{ "by": "component" }] }), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
     let r = t.send(Method::DELETE, &format!("~/dashboards/{dashboard}"), None, Some(&t.owner)).await;
     assert!(r.status.is_success(), "{}", r.text());
     let r = t.get(&format!("~/graph/results/{id}"), &viewer).await;
@@ -635,6 +653,24 @@ async fn a_public_link_holds_one_result_for_all_visitors() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = visit(format!("/graph/results/{id}/open"), Some(json!({ "group": "g:Kunde" }))).await;
     assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], 3_000);
+    // The panel's filter bar works for them within small bounds, however large the settings
+    // allow: 10 filters of 100 values at most.
+    let land = |id: usize, values: usize| {
+        json!({ "id": format!("f{id}"), "target": { "kind": "node" }, "property": "land", "keepMissing": false,
+                "condition": { "kind": "values", "values": (0..values).map(|v| format!("L{v}")).collect::<Vec<_>>() } })
+    };
+    let filters = |list: Vec<Value>| json!({ "filters": { "mode": "hide", "filters": list } });
+    let fits = visit(format!("/graph/results/{id}/summary"), Some(filters(vec![land(0, 100)]))).await;
+    assert_eq!(fits.status, StatusCode::OK, "{}", fits.text());
+    let long = visit(format!("/graph/results/{id}/summary"), Some(filters(vec![land(0, 101)]))).await;
+    assert_eq!(long.reason().0, "graph.filter_invalid", "{}", long.text());
+    let many = visit(
+        format!("/graph/results/{id}/search"),
+        Some(json!({ "text": "Kunde", "filters": { "mode": "dim",
+        "filters": (0..11).map(|i| land(i, 1)).collect::<Vec<_>>() } })),
+    )
+    .await;
+    assert_eq!(many.reason().0, "graph.filter_invalid", "{}", many.text());
     // Members cannot use the link's result as their own.
     assert_eq!(t.get(&format!("~/graph/results/{id}"), &t.owner).await.status, StatusCode::NOT_FOUND);
 
@@ -953,6 +989,13 @@ async fn held_results_group_by_communities_filter_and_export_on_the_server() {
         .await;
     let end = of_type(&opened.lines(), "end")[0].clone();
     assert!(!end["fadedNodes"].as_array().unwrap().is_empty(), "{end}");
+    // The organization's limits apply, not only the fixed ceilings: one value per list here.
+    t.setting("org", "graph.max_filter_values", json!(1)).await;
+    let two = json!({ "mode": "dim", "filters": [{ "id": "f", "target": { "kind": "node" }, "property": "land",
+                      "keepMissing": false, "condition": { "kind": "values", "values": ["DE", "AT"] } }] });
+    let r = t.post(&path("/summary"), json!({ "filters": two }), &editor).await;
+    assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "graph.filter_invalid"));
+    assert_eq!(t.post(&path("/summary"), json!({ "filters": de }), &editor).await.status, StatusCode::OK);
 
     // Files: `data:export`, the whole result or what is drawn, groups as a table.
     let file = t.post(&path("/export"), json!({ "format": "graphml" }), &editor).await;

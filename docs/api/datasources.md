@@ -2473,7 +2473,8 @@ another Kalzit server holds answers `cause` `elsewhere`: run the query again her
 asks a data source.
 
 - `GET` the state: `id`, `nodes`, `edges`, `bytes`, `complete`, `readAt`, `readMs`,
-  `expiresInS`, `schema`, `truncated`, `notices`. Every request moves the expiry.
+  `expiresInS`, `schema`, `truncated`, `notices`, `mayWorkOut` (whether the caller may have
+  community and component levels worked out, see below). Every request moves the expiry.
 - `DELETE` releases it (`204`).
 - `POST …/summary` `{"levels", "filters", "expand"}`: the groups. `levels` (at most 3, default
   `[{"by": "label"}]`) are `{"by": "label"}`, `{"by": "property", "key", "label", "unit"}`,
@@ -2487,7 +2488,9 @@ asks a data source.
   catalog), otherwise and for components in Kalzit with the step's own code, under the limits of
   graph steps (`steps.algorithm_too_large`, `steps.algorithm_memory`, `steps.timeout`). The answer's
   `places` say per such level where it ran: `level`, `ranIn` (`database` or `server`), `reason`
-  (`algorithm.*`, why not in the library) and `communities`.
+  (`algorithm.*`, why not in the library) and `communities`. These levels need what the step
+  needs: on a panel's result `datasources:query` on its source, otherwise `403` with
+  `graph.level_forbidden`, also for levels already worked out.
   Numbers divide into 5 classes, dates (`unit` `year`, `quarter` or `month`) into periods, text
   into its 12 most frequent values plus one group of the rest; text with mostly distinct values
   is refused (`graph.property_unsuitable`). `expand` lists group ids to show divided by the next
@@ -2496,9 +2499,13 @@ asks a data source.
   `min`, `max`, `values`, `nodes`, `innerEdges`, `hasNext`, `matched`), `bundles` (`from`, `to`,
   `edges`, `types`, `matched`: the edges between two shown groups per direction), `totals`
   (with filters also `matchedNodes`, `matchedEdges`, `allNodes`, `allEdges`), `complete`,
-  `places`. Group ids are paths such as
+  `places`. Groups come largest first, the groups of the rest (`other`) and without a value
+  (`none`) after the named ones of their level. Group ids are paths such as
   `g:Kunde/land=DE` with `%`, `/`, `=` and `~` percent-encoded (`~none` and `~other` name the
   groups without a value and of the rest).
+- `filters` take the organization's limits (`graph.max_filters`, `graph.max_filter_values`;
+  `graph.filter_invalid` beyond them) and run over the whole result within the query timeout
+  (`504 query_timeout` with `steps.timeout`).
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
@@ -2538,7 +2545,8 @@ panel; a large answer is held once per link and panel for every visitor until th
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
 `/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
 panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`). While a public stream reads it sends no `start`, `progress` or
+(other `levels` answer `403`) and send at most 10 filters of at most 100 values each, within the
+organization's limits. While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
 

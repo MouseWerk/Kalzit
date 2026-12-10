@@ -239,6 +239,15 @@
     gap: var(--space-1);
   }
 
+  /* The question before a community level is worked out, on its own line under the level. */
+  .graph-held__ask {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
   .graph-held__level-number {
     min-inline-size: var(--space-6);
     color: var(--text-muted);

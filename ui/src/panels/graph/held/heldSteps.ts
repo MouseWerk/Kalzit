@@ -76,11 +76,16 @@ export function levelSteps(level: GroupLevel, numeric: boolean, frame: string): 
  * The filters as "Teilgraph filtern" steps, each only where it is the same: labels picked under
  * the label of all nodes, a range or a single value of a node property that leaves out nodes
  * without one. Anything else is said, not turned into something that filters differently.
+ * Dimming filters leave every node on the canvas, a step would remove them: then nothing is
+ * taken over and `dimmed` says why.
  */
 export function filterSteps(
   set: GraphFilterSet,
   frame: string,
-): { steps: Record<string, unknown>[]; refused: GraphFilter[] } {
+): { steps: Record<string, unknown>[]; refused: GraphFilter[]; dimmed: boolean } {
+  if (set.mode === "dim") {
+    return { steps: [], refused: [...set.filters], dimmed: true };
+  }
   const steps: Record<string, unknown>[] = [];
   const refused: GraphFilter[] = [];
   for (const filter of set.filters) {
@@ -88,7 +93,7 @@ export function filterSteps(
     if (made === null) refused.push(filter);
     else steps.push(...made);
   }
-  return { steps, refused };
+  return { steps, refused, dimmed: false };
 }
 
 function filterStep(filter: GraphFilter, frame: string): Record<string, unknown>[] | null {

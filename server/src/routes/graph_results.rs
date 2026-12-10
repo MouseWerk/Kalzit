@@ -32,13 +32,13 @@ use crate::analysis::algo::{self, AlgoLimits};
 use crate::analysis::steps::Control;
 use crate::app::AppState;
 use crate::authz::{Access, DatasourceAccess, OrgCtx, Permission};
-use crate::dashboards::graph_filters::GraphFilters;
+use crate::dashboards::graph_filters::{GraphFilters, Limits as FilterLimits};
 use crate::datasources::detail::Detail;
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::graph_hold::groups::{
     self, Bundle, DistributionAnswer, DistributionRequest, GraphSummary, GroupOut, Level, OpenRequest, Partition,
-    Partitions, SearchAnswer, SearchRequest, SummaryRequest,
+    Partitions, SearchAnswer, SearchRequest, SummaryRequest, Work,
 };
 use crate::graph_hold::{Gone, Held, Origin, Owner};
 use crate::net::RequestInfo;
@@ -88,6 +88,9 @@ pub(crate) struct ResultStatus {
     pub truncated: Option<Truncated>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notices: Option<Vec<Notice>>,
+    /// Whether the caller may have community and component levels worked out on it (what the
+    /// "Communities" step needs); never for a public link's visitors.
+    pub may_work_out: bool,
 }
 
 pub(crate) fn status_of(state: &AppState, held: &Held) -> ResultStatus {
@@ -103,6 +106,7 @@ pub(crate) fn status_of(state: &AppState, held: &Held) -> ResultStatus {
         schema: held.graph.schema.clone(),
         truncated: held.graph.truncated.clone(),
         notices: held.graph.notices.clone(),
+        may_work_out: false,
     }
 }
 
@@ -149,15 +153,20 @@ pub(crate) async fn blocking<T: Send + 'static>(
 }
 
 /// The lines of an opening: `nodes` and `edges` in pieces, then `end` with "N of M".
-pub(crate) fn opened_body(held: &Held, req: &OpenRequest) -> ApiResult<Vec<axum::body::Bytes>> {
-    opened_body_with(held, req, &Partitions::new())
+pub(crate) fn opened_body(held: &Held, req: &OpenRequest, work: &Work) -> ApiResult<Vec<axum::body::Bytes>> {
+    opened_body_with(held, req, groups::no_partitions(), work)
 }
 
 /// `opened_body` with the partitions of the request's community and component levels; with
 /// dimming filters, `end` names the drawn nodes and edges that do not match (`fadedNodes`,
 /// `fadedEdges`).
-fn opened_body_with(held: &Held, req: &OpenRequest, partitions: &Partitions) -> ApiResult<Vec<axum::body::Bytes>> {
-    let opened = groups::open_with(held, req, partitions)?;
+fn opened_body_with(
+    held: &Held,
+    req: &OpenRequest,
+    partitions: &Partitions,
+    work: &Work,
+) -> ApiResult<Vec<axum::body::Bytes>> {
+    let opened = groups::open_with(held, req, partitions, work)?;
     let mut lines = Vec::new();
     for chunk in opened.nodes.chunks(2_000) {
         lines.push(line(&json!({ "type": "nodes", "items": chunk })));
@@ -189,7 +198,9 @@ async fn status(
     Path((_, id)): Path<(String, String)>,
 ) -> ApiResult<Json<ResultStatus>> {
     let held = owned(&state, &ctx, &id).await?;
-    Ok(Json(status_of(&state, &held)))
+    let mut status = status_of(&state, &held);
+    status.may_work_out = may_work_out(&state, &ctx, &held).await.is_ok();
+    Ok(Json(status))
 }
 
 async fn release(
@@ -211,7 +222,8 @@ async fn summary(
 ) -> ApiResult<Json<GraphSummary>> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    Ok(Json(blocking(held, move |h| groups::summary_with(h, &req, &parts)).await?))
+    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    Ok(Json(blocking(held, move |h| groups::summary_with(h, &req, &parts, &work)).await?))
 }
 
 async fn open(
@@ -222,7 +234,8 @@ async fn open(
 ) -> ApiResult<Response> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    let lines = blocking(held, move |h| opened_body_with(h, &req, &parts)).await?;
+    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    let lines = blocking(held, move |h| opened_body_with(h, &req, &parts, &work)).await?;
     Ok(lines_response(lines).into_response())
 }
 
@@ -234,7 +247,8 @@ async fn search(
 ) -> ApiResult<Json<SearchAnswer>> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    Ok(Json(blocking(held, move |h| groups::search_with(h, &req, &parts)).await?))
+    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    Ok(Json(blocking(held, move |h| groups::search_with(h, &req, &parts, &work)).await?))
 }
 
 /// The filter bar's catalog, or one property's histogram or values, over the whole result.
@@ -251,12 +265,56 @@ async fn distribution(
 // ---------------------------------------------------------------------------------------------
 // Community and component levels
 
-/// Stops a level's work when the request goes away.
-struct CancelOnDrop(Arc<AtomicBool>);
+/// Stops a level's or a request's work when the request goes away.
+pub(crate) struct CancelOnDrop(Arc<AtomicBool>);
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The filters a visitor of a public link may send at most: the panel's filter bar works for
+/// them, but a link is open to anyone, so each request stays small whatever the settings allow.
+pub(crate) const VISITOR_LIMITS: FilterLimits = FilterLimits { max_filters: 10, max_filter_values: 100 };
+
+/// The bounds of one request's work on a held result of `org_id`: its filter limits (at most
+/// `cap`), the query timeout, and a stop when the request goes away (keep the guard alive while
+/// the work runs).
+pub(crate) async fn work_for(
+    state: &AppState,
+    org_id: &str,
+    cap: Option<FilterLimits>,
+) -> ApiResult<(Work, CancelOnDrop)> {
+    let mut limits = FilterLimits::load(state, org_id).await?;
+    if let Some(cap) = cap {
+        limits.max_filters = limits.max_filters.min(cap.max_filters);
+        limits.max_filter_values = limits.max_filter_values.min(cap.max_filter_values);
+    }
+    let secs = crate::settings::get(state, "datasources.query_timeout_secs").await?.as_u64().unwrap_or(30).max(1);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let work = Work { limits, control: Control::new(cancelled.clone(), secs) };
+    Ok((work, CancelOnDrop(cancelled)))
+}
+
+/// Whether `ctx` may have community and component levels worked out on `held`: what the
+/// "Communities" step needs (board Graph087, "Community-Ebenen brauchen, was der Schritt
+/// braucht"), `datasources:query` on the source. A free query's reader has it already; a panel's
+/// viewer does not, and a panel without one source gives nobody a level that runs on it.
+async fn may_work_out(state: &AppState, ctx: &OrgCtx, held: &Held) -> ApiResult<()> {
+    let allowed = match (&held.origin, held.source.as_deref()) {
+        (Origin::Free { .. }, _) => true,
+        (Origin::Panel { .. }, Some(source)) => {
+            DatasourceAccess::load(&state.db, ctx).await?.check(Permission::DatasourcesQuery, source).is_ok()
+        }
+        _ => false,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("community and component levels need query rights on the data source")
+            .with_field("levels")
+            .because("graph.level_forbidden"))
     }
 }
 
@@ -267,6 +325,8 @@ async fn partitions_for(state: &AppState, ctx: &OrgCtx, held: &Arc<Held>, levels
     if !levels.iter().any(Level::is_partition) {
         return Ok(parts);
     }
+    // Who may not run the step gets no level that runs it, kept or not.
+    may_work_out(state, ctx, held).await?;
     // The levels are checked before anything is worked out for them.
     let levels = groups::checked_levels(levels)?;
     for (at, level) in levels.iter().enumerate() {
@@ -290,12 +350,7 @@ async fn partitions_for(state: &AppState, ctx: &OrgCtx, held: &Arc<Held>, levels
 /// A level's failure as an answer: the time limit as `query_timeout`, the limits and anything
 /// else as a `validation` of the levels.
 fn level_error(detail: Detail) -> ApiError {
-    let e = if detail.reason == "steps.timeout" {
-        ApiError::new(StatusCode::GATEWAY_TIMEOUT, "query_timeout", detail.message)
-    } else {
-        ApiError::validation(detail.message).with_field("levels")
-    };
-    e.with_reason(detail.reason, detail.params)
+    groups::work_error(detail, "levels")
 }
 
 /// The nodes and edges a level works on, without properties: what the library's job needs.
@@ -464,11 +519,12 @@ async fn export(
     let (format, content, scope) = match req.format {
         HeldFormat::CsvGroups | HeldFormat::CsvBundles => {
             let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
+            let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
             let bundles = req.format == HeldFormat::CsvBundles;
             let wanted =
                 SummaryRequest { levels: req.levels.clone(), filters: req.filters.clone(), expand: req.expand.clone() };
             let frame = blocking(held.clone(), move |h| {
-                let summary = groups::summary_with(h, &wanted, &parts)?;
+                let summary = groups::summary_with(h, &wanted, &parts, &work)?;
                 if bundles { bundles_frame(&summary) } else { groups_frame(&summary) }
             })
             .await?;

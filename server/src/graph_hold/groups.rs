@@ -193,6 +193,31 @@ pub struct View<'a> {
     pub partitions: Option<&'a Partitions>,
 }
 
+/// The bounds of one request's work on a held result: how many filters and values it takes, and
+/// when it stops (the query timeout, or the request going away).
+pub struct Work {
+    pub limits: Limits,
+    pub control: Control,
+}
+
+impl Work {
+    /// Only the fixed ceilings: for tests and the server's own summaries.
+    pub fn unbounded() -> Self {
+        Self { limits: Limits::CEILING, control: Control::unbounded() }
+    }
+}
+
+/// A filter's or level's work stopped: the time limit as `query_timeout`, a cancelled request
+/// and anything else as a `validation` of `field`.
+pub fn work_error(detail: Detail, field: &'static str) -> ApiError {
+    let e = if detail.reason == "steps.timeout" {
+        ApiError::new(axum::http::StatusCode::GATEWAY_TIMEOUT, "query_timeout", detail.message)
+    } else {
+        ApiError::validation(detail.message).with_field(field)
+    };
+    e.with_reason(detail.reason, detail.params)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SummaryRequest {
@@ -255,7 +280,7 @@ view_of!(OpenRequest);
 view_of!(SearchRequest);
 
 /// The empty set of partitions, for requests without community or component levels.
-fn no_partitions() -> &'static Partitions {
+pub fn no_partitions() -> &'static Partitions {
     static NONE: std::sync::LazyLock<Partitions> = std::sync::LazyLock::new(HashMap::new);
     &NONE
 }
@@ -482,8 +507,9 @@ const TYPE_PROPERTY: &str = "@type";
 
 /// Filters on nodes and edges by number, text or time; lifetimes (`until`) and times read from
 /// other values (`format`) run in the browser only, for results it holds.
-fn check_filters(filters: &GraphFilters) -> ApiResult<()> {
-    filters.check("filters", Limits::CEILING).map_err(|m| invalid("filters", "graph.filter_invalid", m))?;
+/// `limits` are the organization's (`graph_filters::Limits::load`), tighter for public visitors.
+fn check_filters(filters: &GraphFilters, limits: Limits) -> ApiResult<()> {
+    filters.check("filters", limits).map_err(|m| invalid("filters", "graph.filter_invalid", m))?;
     for f in &filters.filters {
         let unsupported =
             matches!(&f.condition, FilterCondition::Time { until, format, .. } if until.is_some() || format.is_some());
@@ -499,16 +525,30 @@ fn check_filters(filters: &GraphFilters) -> ApiResult<()> {
     Ok(())
 }
 
-fn passes(condition: &FilterCondition, value: &Read) -> bool {
-    match (condition, value) {
-        (FilterCondition::Range { min, max }, Read::Number(v)) => {
-            min.is_none_or(|m| *v >= m) && max.is_none_or(|m| *v <= m)
+/// A filter's condition made ready to test many values: a list of values as a set, so each test
+/// costs the same however long the list is.
+enum Test<'a> {
+    Range { min: Option<f64>, max: Option<f64> },
+    Time { from: Option<f64>, to: Option<f64> },
+    Values(HashSet<&'a str>),
+}
+
+impl<'a> Test<'a> {
+    fn of(condition: &'a FilterCondition) -> Self {
+        match condition {
+            FilterCondition::Range { min, max } => Test::Range { min: *min, max: *max },
+            FilterCondition::Time { from, to, .. } => Test::Time { from: *from, to: *to },
+            FilterCondition::Values { values } => Test::Values(values.iter().map(String::as_str).collect()),
         }
-        (FilterCondition::Time { from, to, .. }, Read::Time(v)) => {
-            from.is_none_or(|m| *v >= m) && to.is_none_or(|m| *v <= m)
+    }
+
+    fn passes(&self, value: &Read) -> bool {
+        match (self, value) {
+            (Test::Range { min, max }, Read::Number(v)) => min.is_none_or(|m| *v >= m) && max.is_none_or(|m| *v <= m),
+            (Test::Time { from, to }, Read::Time(v)) => from.is_none_or(|m| *v >= m) && to.is_none_or(|m| *v <= m),
+            (Test::Values(values), Read::Text(v)) => values.contains(v.as_str()),
+            _ => false,
         }
-        (FilterCondition::Values { values }, Read::Text(v)) => values.iter().any(|c| c == v),
-        _ => false,
     }
 }
 
@@ -539,12 +579,12 @@ fn edge_values(target: &FilterTarget, property: &str, edge: &Edge) -> Option<Vec
     })
 }
 
-fn matches_values(filter: &GraphFilter, values: Option<Vec<Read>>) -> bool {
+fn matches_values(filter: &GraphFilter, test: &Test, values: Option<Vec<Read>>) -> bool {
     match values {
         // Not in the filter's target: the filter does not speak about it.
         None => true,
         Some(values) if values.is_empty() => filter.keep_missing,
-        Some(values) => values.iter().any(|v| passes(&filter.condition, v)),
+        Some(values) => values.iter().any(|v| test.passes(v)),
     }
 }
 
@@ -560,52 +600,64 @@ struct Passes {
 }
 
 impl Passes {
-    fn of(held: &Held, filters: Option<&GraphFilters>) -> Self {
+    /// Stops with `control` (the query timeout, or the request going away): the filters run over
+    /// the whole result.
+    fn of(held: &Held, filters: Option<&GraphFilters>, control: &Control) -> Result<Self, Detail> {
         let (n, m) = (held.graph.nodes.len(), held.graph.edges.len());
         let hide = filters.is_some_and(|f| f.mode == FilterMode::Hide);
         let all = |active| Self { nodes: vec![true; n], edges: vec![true; m], active, hide };
-        let Some(f) = filters.filter(|f| !f.filters.is_empty()) else { return all(false) };
+        let Some(f) = filters.filter(|f| !f.filters.is_empty()) else { return Ok(all(false)) };
         let degree = &held.index.degree;
         // A filter whose property no element of its target has rests (the filter bar's
         // "missing"), kept for a result that has it.
-        let present = |filter: &GraphFilter| {
+        let present = |filter: &GraphFilter| -> Result<bool, Detail> {
             let has = |values: Option<Vec<Read>>| values.is_some_and(|v| !v.is_empty());
             match filter.target {
-                FilterTarget::Node { .. } => held
-                    .graph
-                    .nodes
-                    .iter()
-                    .enumerate()
-                    .any(|(i, node)| has(node_values(&filter.target, &filter.property, node, degree[i]))),
+                FilterTarget::Node { .. } => {
+                    for (i, node) in held.graph.nodes.iter().enumerate() {
+                        control.every(i)?;
+                        if has(node_values(&filter.target, &filter.property, node, degree[i])) {
+                            return Ok(true);
+                        }
+                    }
+                }
                 FilterTarget::Edge { .. } => {
-                    held.graph.edges.iter().any(|e| has(edge_values(&filter.target, &filter.property, e)))
+                    for (k, e) in held.graph.edges.iter().enumerate() {
+                        control.every(k)?;
+                        if has(edge_values(&filter.target, &filter.property, e)) {
+                            return Ok(true);
+                        }
+                    }
                 }
             }
+            Ok(false)
         };
-        let working: Vec<&GraphFilter> = f.filters.iter().filter(|filter| present(filter)).collect();
-        if working.is_empty() {
-            return all(false);
+        let mut working: Vec<(&GraphFilter, Test)> = Vec::new();
+        for filter in &f.filters {
+            if present(filter)? {
+                working.push((filter, Test::of(&filter.condition)));
+            }
         }
-        let nodes = held
-            .graph
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, node)| {
-                working.iter().all(|filter| {
-                    matches_values(filter, node_values(&filter.target, &filter.property, node, degree[i]))
-                })
-            })
-            .collect();
-        let edges = held
-            .graph
-            .edges
-            .iter()
-            .map(|e| {
-                working.iter().all(|filter| matches_values(filter, edge_values(&filter.target, &filter.property, e)))
-            })
-            .collect();
-        Self { nodes, edges, active: true, hide }
+        if working.is_empty() {
+            return Ok(all(false));
+        }
+        let mut nodes = Vec::with_capacity(n);
+        for (i, node) in held.graph.nodes.iter().enumerate() {
+            control.every(i)?;
+            nodes.push(working.iter().all(|(filter, test)| {
+                matches_values(filter, test, node_values(&filter.target, &filter.property, node, degree[i]))
+            }));
+        }
+        let mut edges = Vec::with_capacity(m);
+        for (k, e) in held.graph.edges.iter().enumerate() {
+            control.every(k)?;
+            edges.push(
+                working.iter().all(|(filter, test)| {
+                    matches_values(filter, test, edge_values(&filter.target, &filter.property, e))
+                }),
+            );
+        }
+        Ok(Self { nodes, edges, active: true, hide })
     }
 
     /// Whether the edge at `k` with its ends at `a` and `b` matches: itself and both ends.
@@ -934,12 +986,12 @@ struct Grouped {
 }
 
 impl Grouped {
-    fn of(held: &Held, view: View<'_>) -> ApiResult<Self> {
+    fn of(held: &Held, view: View<'_>, work: &Work) -> ApiResult<Self> {
         if let Some(f) = view.filters {
-            check_filters(f)?;
+            check_filters(f, work.limits)?;
         }
         let levels = levels_of(view)?;
-        let passes = Passes::of(held, view.filters);
+        let passes = Passes::of(held, view.filters, &work.control).map_err(|d| work_error(d, "filters"))?;
         let keep: Vec<bool> = (0..held.graph.nodes.len()).map(|i| !passes.left_out(i)).collect();
         let partitions: &Partitions = view.partitions.unwrap_or(no_partitions());
         let dividers = levels
@@ -987,17 +1039,22 @@ impl Grouped {
 /// The groups and bundles of a held result as `req` asks (D10, D11), without community or
 /// component levels.
 pub fn summary(held: &Held, req: &SummaryRequest) -> ApiResult<GraphSummary> {
-    summary_with(held, req, no_partitions())
+    summary_with(held, req, no_partitions(), &Work::unbounded())
 }
 
-/// `summary` with the partitions of the request's community and component levels.
-pub fn summary_with(held: &Held, req: &SummaryRequest, partitions: &Partitions) -> ApiResult<GraphSummary> {
+/// `summary` with the partitions of the request's community and component levels, within `work`.
+pub fn summary_with(
+    held: &Held,
+    req: &SummaryRequest,
+    partitions: &Partitions,
+    work: &Work,
+) -> ApiResult<GraphSummary> {
     if req.expand.len() > MAX_EXPAND {
         return Err(
             invalid("expand", "graph.level_invalid", format!("at most {MAX_EXPAND} groups")).param("max", MAX_EXPAND)
         );
     }
-    let g = Grouped::of(held, req.view(partitions))?;
+    let g = Grouped::of(held, req.view(partitions), work)?;
     let expand: HashSet<&str> = req.expand.iter().map(String::as_str).collect();
     let dims = g.passes.dims();
     #[derive(Default)]
@@ -1134,17 +1191,17 @@ pub fn reading_summary(labels: &BTreeMap<String, usize>) -> GraphSummary {
 /// The nodes of one group (or the whole result) and pulled-out nodes, best connected first,
 /// within the free places (D11, D17), without community or component levels.
 pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
-    open_with(held, req, no_partitions())
+    open_with(held, req, no_partitions(), &Work::unbounded())
 }
 
-/// `open` with the partitions of the request's community and component levels.
-pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions) -> ApiResult<Opened<'a>> {
+/// `open` with the partitions of the request's community and component levels, within `work`.
+pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions, work: &Work) -> ApiResult<Opened<'a>> {
     let max_nodes = req.max_nodes.unwrap_or(DRAW_MAX_NODES).min(DRAW_MAX_NODES);
     let max_edges = req.max_edges.unwrap_or(DRAW_MAX_EDGES).min(DRAW_MAX_EDGES);
     if req.ids.len() > MAX_IDS {
         return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
     }
-    let g = Grouped::of(held, req.view(partitions))?;
+    let g = Grouped::of(held, req.view(partitions), work)?;
     let mut members: Vec<u32> = Vec::new();
     if let Some(group) = &req.group {
         let Some((depth, _)) = g.steps.get(group) else {
@@ -1244,19 +1301,19 @@ fn too_many(nodes: usize, max: usize, next: bool) -> ApiError {
 /// Nodes whose labels or property values hold `text` (case does not matter), over the whole
 /// result with its filters, each with its group path (D17); without community or component levels.
 pub fn search(held: &Held, req: &SearchRequest) -> ApiResult<SearchAnswer> {
-    search_with(held, req, no_partitions())
+    search_with(held, req, no_partitions(), &Work::unbounded())
 }
 
 /// `search` with the partitions of the request's community and component levels. Only what
 /// matches the filters is found, whether they hide or dim.
-pub fn search_with(held: &Held, req: &SearchRequest, partitions: &Partitions) -> ApiResult<SearchAnswer> {
+pub fn search_with(held: &Held, req: &SearchRequest, partitions: &Partitions, work: &Work) -> ApiResult<SearchAnswer> {
     let text = req.text.trim();
     if text.is_empty() || text.chars().count() > MAX_SEARCH_CHARS {
         return Err(invalid("text", "graph.search_invalid", format!("search for 1 to {MAX_SEARCH_CHARS} characters")));
     }
     let limit = req.limit.unwrap_or(50).clamp(1, MAX_HITS);
     let needle = text.to_lowercase();
-    let g = Grouped::of(held, req.view(partitions))?;
+    let g = Grouped::of(held, req.view(partitions), work)?;
     let holds = |value: &Value| -> bool {
         match value {
             Value::Array(items) => items.iter().filter_map(text_of).any(|t| t.to_lowercase().contains(&needle)),

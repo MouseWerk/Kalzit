@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
 import type { HeldGraphSet } from "../../../features/datasources/heldResults";
+import { chooseOption, optionValues } from "../../../test/select";
 import type { PanelGraph } from "../../types";
 import type { GraphFilterSet } from "../filters/model";
 import { HeldGraphPanel } from "./HeldGraphPanel";
@@ -86,6 +87,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
   canvas = null;
   drawn = [];
+});
+
+describe("a held result's levels", () => {
+  /** The panel with its state saying `mayWorkOut`, and the summaries it asks for. */
+  function withRights(mayWorkOut: boolean) {
+    const summaries: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if ((init?.method ?? "GET") === "GET") {
+          return Response.json({ id: "r_1", nodes: 78_403, bytes: 1, mayWorkOut });
+        }
+        const body = JSON.parse(String(init?.body));
+        if (path.endsWith("/summary")) summaries.push(body);
+        return Response.json(summary([group("g:Kunde", 78_400), group("g:Produkt", 3)]));
+      }),
+    );
+    screenOf([heldGraph()]);
+    return summaries;
+  }
+
+  it("offers communities and components only to those who may run the step", async () => {
+    withRights(false);
+    fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.groups" }));
+    const by = screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/r_1$/), expect.anything()),
+    );
+    expect(optionValues(by)).not.toContain("c:louvain");
+    expect(optionValues(by)).not.toContain("k");
+  });
+
+  it("asks before working out communities, and applies components at once", async () => {
+    const summaries = withRights(true);
+    fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.groups" }));
+    const by = screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ });
+    await waitFor(() => expect(optionValues(by)).toContain("c:louvain"));
+    const before = summaries.length;
+    chooseOption(by, "c:louvain");
+    expect(screen.getByText("graphCanvas.held.levels.ask")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "graphCanvas.held.levels.askCancel" }));
+    expect(summaries.length).toBe(before);
+    chooseOption(by, "c:louvain");
+    fireEvent.click(screen.getByRole("button", { name: "graphCanvas.held.levels.askConfirm" }));
+    await waitFor(() =>
+      expect(summaries.at(-1)?.levels).toEqual([{ by: "community", algorithm: "louvain" }]),
+    );
+    chooseOption(screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ }), "k");
+    expect(screen.queryByText("graphCanvas.held.levels.ask")).toBeNull();
+    await waitFor(() => expect(summaries.at(-1)?.levels).toEqual([{ by: "component" }]));
+  });
 });
 
 describe("a held result on the canvas", () => {
