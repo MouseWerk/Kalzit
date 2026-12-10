@@ -57,13 +57,14 @@ impl Client {
     /// or with `skip_verify` ("Don't verify certificate", `datasources::tls`) any certificate.
     pub fn open(conn: &Connection, url: &str, ca_cert: Option<String>, skip_verify: bool) -> Result<Self, SourceError> {
         let endpoint = endpoint(url).map_err(SourceError::Failed)?;
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: ca_cert,
-            skip_tls_verify: skip_verify,
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: ca_cert,
+                skip_tls_verify: skip_verify,
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut scrubber = Scrubber::new(conn);
         let auth = conn
             .secret("apiToken")

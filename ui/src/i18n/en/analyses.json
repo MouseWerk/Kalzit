@@ -1,5 +1,4 @@
 {
-  "analyses.nav": "Saved",
   "analyses.justNow": "just now",
   "analyses.queriesOne": "{count} query",
   "analyses.queriesMany": "{count} queries",
@@ -88,7 +87,6 @@
   "analyses.change.stepCount": "Steps: {to} instead of {from}",
   "analyses.change.visualization": "Visualization: {to} instead of {from}",
   "analyses.change.options": "Visualization options changed",
-  "analyses.list.title": "Saved analyses",
   "analyses.list.lead": "Queries from Explore with their steps and visualization. You see everything in the folders and team spaces you may read.",
   "analyses.list.all": "All analyses",
   "analyses.list.newInExplore": "New query in Explore",
@@ -247,7 +245,6 @@
   "analyses.view.place": "In {place}",
   "analyses.view.run": "Run again",
   "analyses.view.readOnly": "View only: the query runs as saved. People who may query its data source can change it.",
-  "analyses.navReaders": "Analyses",
   "analyses.leave.title": "Discard the changes?",
   "analyses.leave.text": "“{title}” has changes that are not saved. If you discard them, only queries you ran stay in the Explore history.",
   "analyses.leave.discard": "Discard",

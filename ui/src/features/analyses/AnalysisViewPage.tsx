@@ -9,7 +9,7 @@ import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { Page } from "../../components/Page";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 import { PanelHostContext } from "../../panels/host";
@@ -51,14 +51,12 @@ const appRoute = getRouteApi("/_app");
 
 // A search template's inputs and "Über diese Suche" load with the texts of graph patterns.
 const TEMPLATE_RUN = pieceSource<ComponentProps<typeof TemplateRunInputs>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/TemplateInputs"))
-    .then((module) => ({ default: module.TemplateRunInputs })),
+  import("../graphPatterns/TemplateInputs").then((module) => ({
+    default: module.TemplateRunInputs,
+  })),
 );
 const ABOUT = pieceSource<ComponentProps<typeof AboutTemplate>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/TemplateInputs"))
-    .then((module) => ({ default: module.AboutTemplate })),
+  import("../graphPatterns/TemplateInputs").then((module) => ({ default: module.AboutTemplate })),
 );
 
 /** The view page saves nothing, so it reads nothing from the graph panel. */

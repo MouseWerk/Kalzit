@@ -8,7 +8,7 @@ import { Icon } from "../../../components/Icon";
 import { List, Row } from "../../../components/List";
 import { TabPanel, Tabs } from "../../../components/Tabs";
 import { ToolbarMenu } from "../../../components/ToolbarMenu";
-import { loadArea, type MessageKey, useI18n } from "../../../i18n/i18n";
+import { type MessageKey, useI18n } from "../../../i18n/i18n";
 import { isOrgGateCode, type OrgGateCode, OrgGatePageContext } from "../../../org/gateCodes";
 import { switchOrg } from "../../../org/useOrg";
 import { useConfirmedCalls } from "../../security/ConfirmFactorDialog";
@@ -39,11 +39,7 @@ import {
 import { TeamGroupProvidersDialog } from "./OrgsPage";
 
 // The audit tab names its entries with the server administration's texts, which load with it.
-const AuditPage = lazy(() =>
-  loadArea("serverAdmin").then(() =>
-    import("../org/AuditPage").then((m) => ({ default: m.AuditPage })),
-  ),
-);
+const AuditPage = lazy(() => import("../org/AuditPage").then((m) => ({ default: m.AuditPage })));
 
 /** A tab of the organization detail (board Access084, frame 3; RG-2, D11): the route's list. */
 export type OrgTab = OrgTabKey;

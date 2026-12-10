@@ -478,12 +478,13 @@ pub async fn build(state: &AppState, row: &ProviderRow) -> ApiResult<Box<dyn Pro
     })?;
     let token_limit_field =
         row.token_limit_field.as_deref().and_then(TokenLimitField::parse).unwrap_or(TokenLimitField::Auto);
-    build_from(state, kind, base_url, row.model.clone(), api_key, token_limit_field).await
+    build_from(state, Some(&row.id), kind, base_url, row.model.clone(), api_key, token_limit_field).await
 }
 
 /// The client for a provider's settings, stored or not yet (a connection test before saving).
 pub async fn build_from(
     state: &AppState,
+    provider_id: Option<&str>,
     kind: ProviderKind,
     base_url: url::Url,
     model: String,
@@ -492,9 +493,20 @@ pub async fn build_from(
 ) -> ApiResult<Box<dyn Provider>> {
     let timeout = Duration::from_secs(setting_u64(state, "ai.request_timeout_secs").await?);
     let local_guard = local_guard(state, &base_url);
-    let config = ProviderConfig { kind, base_url, model, api_key, timeout, token_limit_field, local_guard };
+    let config = ProviderConfig {
+        kind,
+        base_url,
+        model,
+        api_key,
+        timeout,
+        token_limit_field,
+        local_guard,
+        provider_id: provider_id.map(String::from),
+    };
     let policy = state.datasources.policy(state).await?;
-    let proxy = crate::outbound::current(state).await?;
+    // The provider's own route (`ai:<id>`), else the one of AI.
+    let route = provider_id.map_or_else(|| "ai".to_string(), |id| format!("ai:{id}"));
+    let proxy = crate::network::proxy_for(state, &route).await?;
     super::provider(config, policy, proxy).map_err(|e| provider_error(&e))
 }
 

@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 const ENV_PREFIX: &str = "KALZIT_";
 const SECTIONS: &[&str] = &["server", "tls", "security", "sessions", "database", "paths", "log", "smtp", "metrics"];
+/// `KALZIT_NETWORK_ROUTE_<KEY>`: the route of a service or item (`AI__OPENAI` is `ai:openai`).
+const NETWORK_ROUTE_PREFIX: &str = "NETWORK_ROUTE_";
 /// `KALZIT_*` variables that are not settings. Any other `KALZIT_*` name is a typo and an error.
 const OTHER_VARIABLES: &[&str] = &[
     "CONFIG",
@@ -64,6 +66,9 @@ pub struct Config {
     /// Cross-origin requests (`cors`): a value set here locks that setting in the UI. Not a
     /// `KALZIT_CORS_*` section; the environment sets them as `KALZIT_SETTING_CORS_*`.
     pub cors: CorsConfig,
+    /// Outbound network profiles and routes from the file (`network`): shown read-only in
+    /// Verwaltung > Ausgehende Verbindungen. `KALZIT_NETWORK_ROUTE_<KEY>` sets a route.
+    pub network: NetworkConfig,
     /// The settings `kalzit.toml` sets, as `section.key`, so the settings page can tell a value
     /// from the file from the default even when both are equal.
     #[serde(skip)]
@@ -110,7 +115,41 @@ pub struct ServerConfig {
     pub base_path: String,
 }
 
-/// `/metrics` in the Prometheus text format (`metrics`).
+/// `[network]` of `kalzit.toml`: profiles (`[[network.profile]]`) and routes (`[network.routes]`,
+/// service or item key to profile id). Both are locked in the UI (`network`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkConfig {
+    pub profile: Vec<NetworkProfileConfig>,
+    pub routes: std::collections::BTreeMap<String, String>,
+}
+
+/// One `[[network.profile]]`. The password never stands in the file: `password_env` names an
+/// environment variable, `password_file` a file (relative to the configuration file).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkProfileConfig {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// "direct", "system" or "manual".
+    pub mode: String,
+    pub proxy: String,
+    pub resolve_by_proxy: bool,
+    pub no_proxy: Vec<String>,
+    pub username: String,
+    pub password_env: String,
+    pub password_file: Option<PathBuf>,
+    /// PEM files of extra root certificates (relative to the configuration file).
+    pub ca_files: Vec<PathBuf>,
+    /// SHA-256 of the proxy's own certificate (hex, colons allowed), for an `https://` proxy.
+    pub proxy_pin_sha256: String,
+    /// "10s"; 1 to 60 seconds.
+    pub connect_timeout: String,
+    /// Organization slugs or ids the profile is shared with; `["*"]` for all.
+    pub orgs: Vec<String>,
+}
+
 /// `[cors]` of `kalzit.toml`: each key set here is the value of the setting `cors.<key>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -145,6 +184,7 @@ impl CorsConfig {
     }
 }
 
+/// `/metrics` in the Prometheus text format (`metrics`).
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetricsConfig {
@@ -459,6 +499,13 @@ impl Config {
         if let Some(base) = from_file(&config, "tls.key_file") {
             config.tls.key_file = config.tls.key_file.as_ref().map(|p| base.join(p));
         }
+        // Network profiles come only from the file; their files are relative to it.
+        if let Some(base) = &file_dir {
+            for profile in &mut config.network.profile {
+                profile.ca_files = profile.ca_files.iter().map(|p| base.join(p)).collect();
+                profile.password_file = profile.password_file.as_ref().map(|p| base.join(p));
+            }
+        }
         if config.source("smtp.password") == Source::File && !config.smtp.password.is_empty() {
             config.warnings.push(
                 "smtp.password in the configuration file is readable by everyone who may read the file; give it in \
@@ -536,10 +583,19 @@ impl Config {
             .collect();
         let defaults = toml::Table::try_from(Config::default()).context("serializing the defaults")?;
         let mut env_keys = BTreeSet::new();
+        let mut env_routes = Vec::new();
         for (name, raw) in env {
             let Some(rest) = name.strip_prefix(ENV_PREFIX) else { continue };
             // Runtime settings (`KALZIT_SETTING_<KEY>`) are checked by `settings::check_environment`.
             if OTHER_VARIABLES.contains(&rest) || rest.to_ascii_uppercase().starts_with(SETTING_PREFIX) {
+                continue;
+            }
+            if let Some(key) = rest.to_ascii_uppercase().strip_prefix(NETWORK_ROUTE_PREFIX) {
+                let key = key.to_ascii_lowercase().replace("__", ":");
+                if key.is_empty() || raw.trim().is_empty() {
+                    bail!("{name} needs a service key and a profile id");
+                }
+                env_routes.push((key, raw.trim().to_string()));
                 continue;
             }
             let lower = rest.to_ascii_lowercase();
@@ -564,6 +620,10 @@ impl Config {
         let mut config: Config = toml::Value::Table(doc).try_into().context("reading settings")?;
         config.file_keys = file_keys;
         config.env_keys = env_keys;
+        for (key, profile) in env_routes {
+            config.env_keys.insert(format!("network.routes.{key}"));
+            config.network.routes.insert(key, profile);
+        }
         config.server.base_path = normalize_base_path(&config.server.base_path)?;
         config.validate()?;
         config.warnings.extend(metrics_network_warnings(&config));
@@ -574,6 +634,28 @@ impl Config {
         crate::settings::check_file_values(self).map_err(|e| anyhow::anyhow!("[cors] in the configuration: {e}"))?;
         if self.server.http_addr.is_empty() && self.server.https_addr.is_empty() {
             bail!("server.http_addr and server.https_addr are both empty; nothing to listen on");
+        }
+        // A route of a service that does not exist would be ignored silently; a typo must not
+        // leave a service on another way out than the admin wrote.
+        for (key, profile) in &self.network.routes {
+            if !crate::network::is_route_key(key) {
+                bail!(
+                    "network.routes: {key} is not a route; routes are {} or ai:<provider id>",
+                    crate::network::SERVICES.iter().map(|s| s.key).collect::<Vec<_>>().join(", ")
+                );
+            }
+            if profile.trim().is_empty() {
+                bail!("network.routes: {key} names no profile");
+            }
+        }
+        let mut ids = std::collections::HashSet::new();
+        for profile in &self.network.profile {
+            if profile.id.trim().is_empty() {
+                bail!("[[network.profile]]: every profile has an id");
+            }
+            if !ids.insert(profile.id.as_str()) {
+                bail!("[[network.profile]]: the id {} is used twice", profile.id);
+            }
         }
         for (key, addr) in [("http_addr", &self.server.http_addr), ("https_addr", &self.server.https_addr)] {
             if !addr.is_empty() {
@@ -1135,6 +1217,27 @@ mod tests {
         let c = Config::from_sources("", env(&[])).unwrap();
         assert_eq!(c.http_addr().unwrap().port(), 3000);
         assert!(c.https_addr().is_none());
+    }
+
+    #[test]
+    fn network_route_keys_are_checked_when_the_configuration_loads() {
+        let ok = Config::from_sources(
+            "[network.routes]\ncatalog = \"direct\"\n\"ai:openai\" = \"standard\"\n",
+            env(&[("KALZIT_NETWORK_ROUTE_MAP", "direct")]),
+        )
+        .unwrap();
+        assert_eq!(ok.network.routes.get("map").map(String::as_str), Some("direct"));
+        assert!(ok.env_keys.contains("network.routes.map"));
+        // A typo in the file or in a variable is an error, never a route that is ignored.
+        let e = Config::from_sources("[network.routes]\ncatlog = \"direct\"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("catlog is not a route"), "{e:#}");
+        let e = Config::from_sources("", env(&[("KALZIT_NETWORK_ROUTE_MAPS", "direct")])).unwrap_err();
+        assert!(format!("{e:#}").contains("maps is not a route"), "{e:#}");
+        let e = Config::from_sources("[network.routes]\nmap = \" \"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("map names no profile"), "{e:#}");
+        let twice = "[[network.profile]]\nid = \"p\"\nname = \"P\"\n[[network.profile]]\nid = \"p\"\nname = \"Q\"\n";
+        let e = Config::from_sources(twice, env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("the id p is used twice"), "{e:#}");
     }
 
     #[test]

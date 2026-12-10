@@ -1069,28 +1069,28 @@ pub const REGISTRY: &[SettingDef] = &[
         scope: Scope::Server,
         default: || json!(true),
         ui_editable: true,
-        description: "Load the catalog and its packages through the outbound proxy (network.proxy_url) when one is set. Off, they go out directly.",
+        description: "Off: the catalog goes out directly (profile Direkt) while Outbound connections sets no route of its own for it. Kept for clients of earlier versions; the route is the place to choose now.",
     },
     SettingDef {
         key: "network.proxy_url",
         scope: Scope::Server,
         default: || json!(""),
         ui_editable: true,
-        description: "HTTP or HTTPS proxy for Kalzit's own requests to the internet: plugin catalog, updates, ACME and AI providers. Empty: they go out directly. Data sources never use it.",
+        description: "The proxy of the network profile Standard (Outbound connections): HTTP, HTTPS or SOCKS5. Set here through the environment or kalzit.toml, it locks that profile.",
     },
     SettingDef {
         key: "network.no_proxy",
         scope: Scope::Server,
         default: || json!([]),
         ui_editable: true,
-        description: "Hosts, domains (.example.com), addresses and networks those requests reach directly, past the proxy; * for all.",
+        description: "The exceptions of the network profile Standard: hosts, domains (.example.com), addresses and networks reached directly; * for all.",
     },
     SettingDef {
         key: "network.proxy_username",
         scope: Scope::Server,
         default: || json!(""),
         ui_editable: true,
-        description: "User name for the proxy, if it asks for one; the password is stored encrypted on its own.",
+        description: "The user name of the network profile Standard, if its proxy asks for one; the password is stored encrypted on its own.",
     },
     SettingDef {
         key: "dashboards.default_time_range",
@@ -2050,7 +2050,7 @@ fn check_rule(key: &str, rule: &Rule, value: &Value, kept: bool) -> Result<(), S
             None => Err(format!("{key} must be a text")),
         },
         Rule::NoProxy => {
-            check_basic(key, &Rule::Strings { max_items: 100, max_chars: 253 }, value)?;
+            check_basic(key, &Rule::Strings { max_items: 500, max_chars: 253 }, value)?;
             for entry in value.as_array().into_iter().flatten().filter_map(Value::as_str) {
                 crate::outbound::check_bypass(entry).map_err(|e| format!("{key}: {e}"))?;
             }

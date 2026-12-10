@@ -6,6 +6,7 @@ import { Button, buttonClass } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
 import { Field, Input } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
+import { Progress as ProgressBar } from "../../../components/Progress";
 import { type MessageKey, type Translate, useI18n } from "../../../i18n/i18n";
 import { formatBytes } from "../../../lib/bytes";
 import { fromWall, wallOf } from "../../../lib/zonedTime";
@@ -949,10 +950,8 @@ function Progress({ job }: { job: Job }) {
         <div className="updates-muted">
           {formatBytes(job.bytesDone, language)} / {formatBytes(job.bytesTotal, language)}
         </div>
-        <progress
-          className="updates-bar"
-          aria-label={t("admin.updates.downloading", { version: job.version })}
-          max={100}
+        <ProgressBar
+          label={t("admin.updates.downloading", { version: job.version })}
           value={percent}
         />
       </section>
@@ -974,12 +973,7 @@ function Progress({ job }: { job: Job }) {
           ? t("admin.updates.restarting", { version: job.version })
           : t("admin.updates.installing", { version: job.version })}
       </div>
-      <progress
-        className="updates-bar"
-        aria-label={t("admin.updates.progress")}
-        max={100}
-        value={percent}
-      />
+      <ProgressBar label={t("admin.updates.progress")} value={percent} />
       <ol className="updates-steps">
         {STEPS.map((step, index) => (
           <li

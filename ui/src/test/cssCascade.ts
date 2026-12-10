@@ -82,9 +82,11 @@ export function layerOfSheet(file: string): string {
 export const KIT_COMPOSED_SHEETS: ReadonlySet<string> = new Set([
   "components/contextMenu.css",
   "components/dialog.css",
+  "components/drawer.css",
   "components/emptyState.css",
   "components/iconButton.css",
   "components/listToolbar.css",
+  "components/pagination.css",
   "components/queryPreview.css",
   "components/toast.css",
 ]);
@@ -98,6 +100,7 @@ export const VENDOR_SHEETS: ReadonlySet<string> = new Set(["panels/timeseries/up
  * `button--ghost` too). cascade.test.ts checks that every such component is listed.
  */
 export const KIT_ROOTS: Readonly<Record<string, readonly string[]>> = {
+  Avatar: ["avatar"],
   Badge: ["badge"],
   Button: ["button", "link-button"],
   LinkButton: ["button", "link-button"],
@@ -105,6 +108,8 @@ export const KIT_ROOTS: Readonly<Record<string, readonly string[]>> = {
   Checkbox: ["checkbox", "checkbox__box", "checkbox-field"],
   CutText: [],
   Dialog: ["dialog"],
+  Disclosure: ["disclosure-block"],
+  Drawer: ["drawer"],
   Field: ["field"],
   FigureTiles: ["figure-tiles"],
   FloatingTooltip: ["floating-tooltip"],
@@ -119,11 +124,15 @@ export const KIT_ROOTS: Readonly<Record<string, readonly string[]>> = {
   Menu: ["menu"],
   NativeSelect: ["select"],
   Notice: ["notice"],
+  Pagination: ["pagination"],
+  Progress: ["progress"],
   Row: ["list__row"],
   SegmentedControl: ["segmented-control"],
   Select: ["select"],
   Skeleton: ["skeleton", "skeleton-group"],
   Switch: ["settings-switch"],
+  Table: ["table"],
+  Tag: ["tag"],
   Textarea: ["input"],
   ToolbarMenu: ["button", "icon-button", "toolbar-menu__button"],
 };

@@ -1,14 +1,12 @@
 import { lazy, memo, Suspense, useEffect, useState } from "react";
-import { loadArea, useI18n } from "../../../i18n/i18n";
+import { useI18n } from "../../../i18n/i18n";
 import type { LayoutGuide } from "../layoutProtocol";
 import "./layouts.css";
 import { type DateLocale, dateTimeFormat, languageOf } from "../../../lib/regionalFormat";
 
 /** The map under the layout "Karte": loads with the map panel's texts, on the first map only. */
 const MapBackdrop = lazy(() =>
-  loadArea("map")
-    .then(() => import("../../map/MapBackdrop"))
-    .then((m) => ({ default: m.MapBackdrop })),
+  import("../../map/MapBackdrop").then((m) => ({ default: m.MapBackdrop })),
 );
 
 /** Maps a point of the layout (graph units) to the stage (px from its top left). */

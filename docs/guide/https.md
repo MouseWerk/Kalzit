@@ -103,8 +103,8 @@ default, `proxy_set_header X-Forwarded-For $remote_addr;` replaces the client's 
 
 ## Set it up
 
-As a server administrator, open **Settings** (Einstellungen) > **Network, HTTPS and proxy**
-(Netzwerk, HTTPS und Proxy). Below the addresses are two cards: the certificate in use, and
+As a server administrator, open **Settings** (Einstellungen) > **Network and HTTPS**
+(Netzwerk und HTTPS). Below the addresses are two cards: the certificate in use, and
 **Automatic certificates (ACME)** (Automatische Zertifikate). The fields depend on each other, so
 they apply only with **Save** (Speichern), never one by one:
 

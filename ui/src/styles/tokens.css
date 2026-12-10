@@ -887,6 +887,10 @@
     /* A short number field, such as an opacity in percent. */
     --size-number-short: 4.5rem;
     --size-drawer: 22rem;
+    /* A popover next to its button (Popover.tsx): room for a heading and a few short lines. */
+    --size-popover: 22rem;
+    /* The thickness of a progress bar (Progress.tsx). */
+    --size-progress: 0.375rem;
     /* The handbook (src/handbook): its contents, the article's line length and "On this page". */
     --size-handbook-nav: 15rem;
     --size-handbook-article: 45rem;

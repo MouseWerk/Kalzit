@@ -42,9 +42,9 @@ Each of these is off, or only used after an administrator configured it:
 | Update check and download | `api.github.com` and GitHub's file hosts | Check only on request; "Check automatically" is off |
 | Map images | The map image source you enter under Settings > Map; the Kalzit server fetches the pictures, browsers never do | Off; maps draw their places on outlines that ship with Kalzit |
 
-A proxy for these outgoing requests is set under **Settings** > **Network, HTTPS and proxy**
-([Administration](administration.md#outbound-proxy)). Hosts in your own network can be listed
-there so they are reached directly.
+A proxy for these outgoing requests is set under **Settings** > **Outbound connections**
+([Administration](administration.md#outbound-connections)). Hosts in your own network can be
+listed there as exceptions so they are reached directly.
 
 Two things lead outside. Help links open the built-in handbook, which ships inside Kalzit; only
 when an administrator turns the handbook off (Settings > Appearance and brand) do they open the

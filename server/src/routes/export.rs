@@ -11,9 +11,12 @@
 //! GraphML or JSON; a format that does not fit the shape is refused (`export.format_unsupported`).
 //!
 //! Resources: at most `MAX_EXPORTS` exports make files at once on a server (more answer `busy`);
-//! steps and encoding run off the request threads, stop when the client goes away (a drop guard
-//! sets the cancel flag) and when the query timeout (`datasources.query_timeout_secs`) has passed,
-//! and the run's cell and text budget bounds what they build.
+//! the queries run as they do in Explore, each within the query timeout
+//! (`datasources.query_timeout_secs`); steps and encoding run off the request threads, stop when
+//! the client goes away (a drop guard sets the cancel flag) and when `Limits::make` has passed
+//! (`export.too_slow`), and the run's cell and text budget bounds what they build. The query
+//! timeout is the source's limit: a source that answered in time never loses its export because
+//! writing a large file on a busy server takes longer than that.
 //!
 //! The file is made first and sent afterwards. Steps and encoder write it to a spool file in
 //! `<data dir>/export-tmp` (Excel in constant memory mode, CSV and JSON row by row), so memory
@@ -27,7 +30,7 @@
 //! download passes `Limits::download` (15 minutes). The audit entry `data.exported` is written
 //! before the last chunk is sent, and a failing write breaks the download off; one that ends
 //! early writes `data.export_aborted` with a reason and the bytes sent. The query time limit
-//! covers the queries, the steps and the encoder, not the download.
+//! covers the queries; `Limits::make` the steps and the encoder; neither the download.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Write as _;
@@ -65,8 +68,6 @@ use crate::shapes::{
 
 /// Exports that make their file at the same time, per server (`AppState::exports`).
 pub const MAX_EXPORTS: usize = 3;
-/// The steps' and the encoder's time limit when the setting cannot be read.
-const DEFAULT_TIMEOUT_SECS: u64 = 30;
 /// Chunks waiting between the sending task and the response body.
 const QUEUED_CHUNKS: usize = 2;
 /// Where an export's temporary files go, inside the data directory.
@@ -89,8 +90,9 @@ pub struct Limits {
     pub keep_free: u64,
     /// The most events an audit log export holds (`routes::audit`).
     pub audit_events: usize,
-    /// The longest an audit log export takes to make its file, holding a slot of the server; a
-    /// data export's work ends at the query timeout instead.
+    /// The longest an export takes to make its file while holding a slot of the server: an
+    /// audit log export from its start, a data export from the queries' answers on (its steps
+    /// and its encoder; the queries have the query timeout).
     pub make: Duration,
 }
 
@@ -481,11 +483,6 @@ async fn produce(
     // that goes away ends the request, not the work.
     slots: Slots,
 ) -> ApiResult<Spooled> {
-    let timeout = crate::settings::get(state, "datasources.query_timeout_secs")
-        .await
-        .ok()
-        .and_then(|v| v.as_u64())
-        .unwrap_or(DEFAULT_TIMEOUT_SECS);
     let mut inputs = Vec::new();
     // Graph steps that ran with their query (in the database or on the server); their results
     // are the inputs here.
@@ -504,9 +501,12 @@ async fn produce(
     let scope = wanted.graph.clone();
     let cancelled = Arc::new(AtomicBool::new(false));
     let _cancel = CancelOnDrop(cancelled.clone());
-    let control = Control::new(cancelled, timeout).with_calendar(wanted.calendar);
     let spool = state.config.paths.data_dir.join(SPOOL_DIR);
     let limits = *state.export_limits.read_or_recover();
+    // The query timeout ended with the answers above. Steps and file have the export's own
+    // limit: the source answered in time, and writing a large file on a busy server is no
+    // reason to throw that answer away.
+    let control = Control::new(cancelled, limits.make.as_secs()).with_calendar(wanted.calendar);
     let Slots { permit, user } = slots;
     // Steps and encoding take CPU time and disk; they run off the request threads.
     let work = move || -> Result<Spooled, ApiError> {
@@ -621,15 +621,13 @@ fn choose<'a>(
     Ok((found_name, content))
 }
 
-/// A step's failure as an answer: the time limit as `query_timeout`, anything else as a
-/// `validation` of the steps.
+/// A step's or the encoder's failure as an answer: the export's time limit (`Limits::make`) as
+/// `export.too_slow`, anything else as a `validation` of the steps.
 fn step_error(message: String, detail: Detail) -> ApiError {
-    let e = if detail.reason == "steps.timeout" {
-        ApiError::new(StatusCode::GATEWAY_TIMEOUT, "query_timeout", message)
-    } else {
-        ApiError::validation(message).with_field("steps")
-    };
-    e.with_reason(detail.reason, detail.params)
+    if detail.reason == "steps.timeout" {
+        return super::audit::too_slow();
+    }
+    ApiError::validation(message).with_field("steps").with_reason(detail.reason, detail.params)
 }
 
 async fn record(

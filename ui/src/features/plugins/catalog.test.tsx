@@ -230,22 +230,11 @@ describe("Plugins, catalog", () => {
     expect(screen.getByRole("heading", { name: "Map" })).toBeTruthy();
   });
 
-  it("switches whether the catalog loads via the proxy, with undo", async () => {
-    const { user, server } = await openCatalog((s) => ready(s));
-    const proxy = await screen.findByRole("switch", { name: "Load via proxy" });
-    expect((proxy as HTMLInputElement).checked).toBe(true);
-    expect(proxy.classList.contains("settings-switch")).toBe(true);
-    await user.click(proxy);
-    await waitFor(() => expect(server.areas.pluginCatalog.useProxy).toBe(false));
-    expect(
-      calls(server, "PATCH", "/api/admin/settings/plugins.catalog_use_proxy")[0]?.body,
-    ).toEqual({
-      value: false,
-      version: 0,
-    });
-    expect(await screen.findByText("The catalog loads directly, without the proxy.")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(server.areas.pluginCatalog.useProxy).toBe(true));
+  it("leads to the catalog's route under outbound connections instead of a proxy switch", async () => {
+    await openCatalog((s) => ready(s));
+    const link = await screen.findByRole("link", { name: "Open routing" });
+    expect(link.getAttribute("href")).toBe("/settings/outbound");
+    expect(screen.queryByRole("switch", { name: "Load via proxy" })).toBeNull();
   });
 
   it("installs through the same check as a file: steps, grant, approve", async () => {

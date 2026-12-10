@@ -80,13 +80,14 @@ impl JsonApi {
         reasons: Reasons,
     ) -> Result<Self, SourceError> {
         let base = parse_base_url(url).map_err(SourceError::Failed)?;
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: ca_cert,
-            skip_tls_verify: skip_verify,
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: ca_cert,
+                skip_tls_verify: skip_verify,
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut scrubber = Scrubber::new(conn);
         let auth = match user.filter(|u| !u.is_empty()) {
             Some(user) => Some(
