@@ -1092,6 +1092,29 @@ pub async fn shown_response(
     panel: &model::Panel,
     response: QueryResponse,
 ) -> ApiResult<(QueryResponse, bool)> {
+    shown_response_as(state, panel, response, Drawn::Nodes).await
+}
+
+/// How a graph panel draws an answer, for what of it a shared page may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// Node by node, up to its node limit: only the nodes it draws go out.
+    Nodes,
+    /// As a held result's groups when a graph is larger than the server sends whole
+    /// (`graph_hold::HOLD_FROM_NODES`; board Graph087, D18 and D19): visitors and snapshot
+    /// readers see the overview of all nodes and may open its groups, so no node is cut for the
+    /// node limit. Hidden queries, steps and properties are trimmed as for `Nodes`.
+    Groups,
+}
+
+/// `shown_response` for a panel that draws its answer as `drawn` says: public streams and
+/// snapshots of graph panels, whose large results are held and grouped.
+pub async fn shown_response_as(
+    state: &AppState,
+    panel: &model::Panel,
+    response: QueryResponse,
+    drawn: Drawn,
+) -> ApiResult<(QueryResponse, bool)> {
     let timeout = crate::settings::get(state, "datasources.query_timeout_secs").await?.as_u64().unwrap_or(30);
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let keepable = |r: QueryResponse| {
@@ -1105,11 +1128,11 @@ pub async fn shown_response(
     if !has_steps {
         // Trimming a large graph still takes its time, off the request threads.
         if graph_items(&response) <= BLOCKING_GRAPH_ITEMS {
-            return Ok(keepable(shown(panel, response, timeout, cancelled)));
+            return Ok(keepable(shown_as(panel, response, timeout, cancelled, drawn)));
         }
         let panel = panel.clone();
         let _cancel = CancelOnDrop(cancelled.clone());
-        return tokio::task::spawn_blocking(move || keepable(shown(&panel, response, timeout, cancelled)))
+        return tokio::task::spawn_blocking(move || keepable(shown_as(&panel, response, timeout, cancelled, drawn)))
             .await
             .map_err(|e| ApiError::internal("sharing", e));
     }
@@ -1123,7 +1146,7 @@ pub async fn shown_response(
     let _cancel = CancelOnDrop(cancelled.clone());
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
-        keepable(shown(&panel, response, timeout, cancelled))
+        keepable(shown_as(&panel, response, timeout, cancelled, drawn))
     })
     .await
     .map_err(|e| ApiError::internal("sharing", e))
@@ -1163,11 +1186,23 @@ fn neutral_failure() -> QueryOutcome {
     }
 }
 
+/// `shown_as` for a panel that draws node by node.
+#[cfg(test)]
 fn shown(
+    panel: &model::Panel,
+    response: QueryResponse,
+    timeout_secs: u64,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> QueryResponse {
+    shown_as(panel, response, timeout_secs, cancelled, Drawn::Nodes)
+}
+
+fn shown_as(
     panel: &model::Panel,
     mut response: QueryResponse,
     timeout_secs: u64,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    drawn: Drawn,
 ) -> QueryResponse {
     use crate::analysis::steps::{self, Control, Input};
     let hidden: BTreeSet<&str> = panel.targets.iter().filter(|t| t.hide).map(|t| t.ref_id.as_str()).collect();
@@ -1249,7 +1284,15 @@ fn shown(
                     _ => None,
                 })
                 .collect();
-            drawn_nodes(&graphs, usize::try_from(limit).unwrap_or(usize::MAX))
+            // A graph the page draws as groups shows all its nodes (`Drawn::Groups`).
+            let grouped = drawn == Drawn::Groups
+                && panel.kind != PATH_PANEL
+                && graphs.iter().any(|g| {
+                    g.nodes.len() > crate::graph_hold::HOLD_FROM_NODES
+                        || g.edges.len() > crate::graph_hold::HOLD_FROM_EDGES
+                });
+            let limit = if grouped { None } else { Some(usize::try_from(limit).unwrap_or(usize::MAX)) };
+            drawn_nodes(&graphs, limit)
         };
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
@@ -1638,9 +1681,10 @@ struct DrawnNode {
 /// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
 /// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken within
 /// 1 and `MAX_NODE_LIMIT`, as the panel takes it.
-fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNode> {
+fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: Option<usize>) -> Vec<DrawnNode> {
     let max = usize::try_from(crate::dashboards::panel_options::MAX_NODE_LIMIT).unwrap_or(usize::MAX);
-    let limit = limit.clamp(1, max);
+    // `None`: every node (a graph drawn as groups).
+    let limit = limit.map_or(usize::MAX, |l| l.clamp(1, max));
     let mut order: Vec<&str> = Vec::new();
     let mut nodes: HashMap<&str, DrawnNode> = HashMap::new();
     let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();

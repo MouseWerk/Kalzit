@@ -157,7 +157,8 @@ async fn panel_stream(
             let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
             let run = crate::usage::PanelRun::of(&response, ms);
             crate::usage::record_panel(&state, &org_id, &dashboard_id, &panel_id, run).await;
-            let (answer, _) = sharing::shown_response(&state, panel, response).await?;
+            // A large graph goes to visitors as the panel draws it: all its nodes in groups (D18).
+            let (answer, _) = sharing::shown_response_as(&state, panel, response, sharing::Drawn::Groups).await?;
             Ok(public_response(answer))
         })
     };
@@ -440,6 +441,13 @@ pub struct CreateSnapshot {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub public: bool,
+    /// What the canvas of a network or hierarchy panel with a held graph result draws, by panel
+    /// id (board Graph087, D19): its levels, divided and open groups and pulled-out nodes. The
+    /// snapshot keeps that view of the result, not the whole result; a large result of a panel
+    /// without one keeps its overview by label.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional, type = "Record<string, unknown>"))]
+    pub graph_views: Option<BTreeMap<String, crate::graph_hold::frozen::FrozenView>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1203,6 +1211,104 @@ async fn fetch_snapshot(conn: &mut sqlx::AnyConnection, org_id: &str, id: &str) 
         .await?)
 }
 
+mod held_snapshot {
+    //! Snapshots of graph panels whose results the canvas draws as held groups (board Graph087,
+    //! frame 16, D19).
+
+    use std::future::Future;
+
+    use super::{internal, too_large};
+    use crate::app::AppState;
+    use crate::dashboards::model;
+    use crate::error::{ApiError, ApiResult};
+    use crate::graph_hold::frozen::{self, FrozenView};
+    use crate::graph_hold::{HOLD_FROM_EDGES, HOLD_FROM_NODES, HoldLimits, tap};
+    use crate::shapes::{QueryOutcome, QueryResponse, QueryResult};
+
+    /// The panels that read graphs as a stream and draw held results as groups
+    /// (`GRAPH_STREAM_PANELS` in `ui/src/features/datasources/reading.ts`).
+    pub const GROUPED_PANELS: &[&str] = &["network", "hierarchy"];
+
+    /// Runs `run` as a streamed graph read: within the hold limits of the organization instead
+    /// of the source's answer limits, with its memory counted against the held results'. A full
+    /// server refuses (`graph.hold_busy`) instead of waiting.
+    pub async fn read<T>(state: &AppState, org_id: &str, run: impl Future<Output = T>) -> ApiResult<T> {
+        let limits = HoldLimits::load(state, org_id).await?;
+        crate::routes::graph_stream::check_room(state, &limits)?;
+        Ok(tap::run(tap::StreamTap::new(limits.caps()), run).await)
+    }
+
+    /// The open groups of a frozen view: id, caption and the bytes they add, largest first.
+    pub type OpenGroups = Vec<(String, String, usize)>;
+
+    /// The text a panel's answer is stored as: a graph too large to go to the browser whole is
+    /// frozen as `view` draws it (the first such graph of the panel, as its canvas draws it;
+    /// others by label with nothing open), every other answer as it is. With the open groups of
+    /// the frozen view.
+    pub async fn frozen_text(
+        response: QueryResponse,
+        panel: &model::Panel,
+        view: Option<&FrozenView>,
+    ) -> ApiResult<(String, OpenGroups)> {
+        let order: Vec<String> = panel.targets.iter().map(|t| t.ref_id.clone()).collect();
+        let view = view.cloned();
+        tokio::task::spawn_blocking(move || freeze_response(response, &order, view))
+            .await
+            .map_err(|e| ApiError::internal("snapshot", e))?
+    }
+
+    fn freeze_response(
+        response: QueryResponse,
+        order: &[String],
+        view: Option<FrozenView>,
+    ) -> ApiResult<(String, OpenGroups)> {
+        let large = |o: &QueryOutcome| {
+            matches!(o, QueryOutcome::Ok { result: QueryResult::Graph { graph }, .. }
+                if graph.nodes.len() > HOLD_FROM_NODES || graph.edges.len() > HOLD_FROM_EDGES)
+        };
+        let first = order.iter().find(|r| response.results.get(*r).is_some_and(large)).cloned();
+        let mut results = serde_json::Map::new();
+        let mut groups = Vec::new();
+        for (ref_id, outcome) in response.results {
+            if !large(&outcome) {
+                results.insert(ref_id, serde_json::to_value(&outcome).map_err(internal)?);
+                continue;
+            }
+            let QueryOutcome::Ok { result: QueryResult::Graph { graph }, .. } = outcome else { continue };
+            let complete = !graph.notices.iter().flatten().any(|n| n.code == "graph.incomplete");
+            let mine = first.as_deref() == Some(ref_id.as_str());
+            let fallback = FrozenView::default();
+            let shown = if mine { view.as_ref().unwrap_or(&fallback) } else { &fallback };
+            let frozen = frozen::freeze(graph, complete, shown)?;
+            if mine {
+                groups = frozen.groups;
+            }
+            results.insert(ref_id, serde_json::json!({ "result": { "shape": "graph", "graph": frozen.graph } }));
+        }
+        let mut out = serde_json::Map::new();
+        out.insert("results".into(), serde_json::Value::Object(results));
+        if let Some(options) = response.panel_options {
+            out.insert("panelOptions".into(), serde_json::to_value(options).map_err(internal)?);
+        }
+        Ok((serde_json::to_string(&out).map_err(internal)?, groups))
+    }
+
+    /// `sharing.snapshot_too_large`, naming the smallest open group of `panel_id` whose closing
+    /// makes the snapshot fit, if one does (frame 16, "Snapshot zu groß").
+    pub fn too_large_by(max: usize, size: usize, panel_id: &str, groups: &[(String, String, usize)]) -> ApiError {
+        let fits = groups.iter().filter(|g| size.saturating_sub(g.2) <= max).min_by_key(|g| g.2);
+        match fits {
+            Some((group, caption, bytes)) => too_large(max)
+                .param("size", size)
+                .param("panelId", panel_id)
+                .param("group", group)
+                .param("groupCaption", caption)
+                .param("groupBytes", bytes),
+            None => too_large(max).param("size", size),
+        }
+    }
+}
+
 fn too_large(max: usize) -> ApiError {
     ApiError::validation(format!("the snapshot would be larger than {max} bytes"))
         .because("sharing.snapshot_too_large")
@@ -1262,6 +1368,10 @@ async fn create_snapshot(
     if size > max {
         return Err(too_large(max));
     }
+    let views = body.graph_views.clone().unwrap_or_default();
+    for view in views.values() {
+        view.check()?;
+    }
     state.sharing.admit_snapshot(&state, &ctx.user.id)?;
     // The answers by panel id, written out as they come so the size is known before the next runs.
     let mut results = String::from("{");
@@ -1279,18 +1389,28 @@ async fn create_snapshot(
             refresh: None,
         };
         let rights = if body.public { AllRights::Query } else { AllRights::Reader };
+        // A network or hierarchy panel reads as the canvas does (a stream within the hold limits)
+        // and keeps a large result as the view its canvas draws (board Graph087, D19).
+        let grouped = held_snapshot::GROUPED_PANELS.contains(&p.panel.kind.as_str());
+        let run = run_stored_panel(&state, &ctx, &model, &p.panel, req, rights);
+        let ran = if grouped { held_snapshot::read(&state, &ctx.org_id, run).await? } else { run.await };
         // A failed "All" keeps its source's words only for a creator who may read or query that
         // source (`query::for_reader`); the answers themselves are stored neutral below.
-        let response = match run_stored_panel(&state, &ctx, &model, &p.panel, req, rights).await {
+        let response = match ran {
             Ok(response) => response,
             Err(e) => return Err(crate::routes::query::reader_request_error(&state, &ctx, &model, e).await?),
         };
-        let response = public_response(sharing::shown_response(&state, &p.panel, response).await?.0);
+        let drawn = if grouped { sharing::Drawn::Groups } else { sharing::Drawn::Nodes };
+        let response = public_response(sharing::shown_response_as(&state, &p.panel, response, drawn).await?.0);
         let key = serde_json::to_string(&p.panel.id).map_err(internal)?;
-        let text = serde_json::to_string(&response).map_err(internal)?;
+        let (text, open_groups) = if grouped {
+            held_snapshot::frozen_text(response, &p.panel, views.get(&p.panel.id)).await?
+        } else {
+            (serde_json::to_string(&response).map_err(internal)?, Vec::new())
+        };
         size += key.len() + text.len() + 2;
         if size > max {
-            return Err(too_large(max));
+            return Err(held_snapshot::too_large_by(max, size, &p.panel.id, &open_groups));
         }
         if results.len() > 1 {
             results.push(',');

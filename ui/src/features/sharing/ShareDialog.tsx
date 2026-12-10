@@ -56,6 +56,7 @@ import {
   shareOf,
   sharesQuery,
 } from "./api";
+import { graphViewsOf, tooLargeByGroup } from "./heldShares";
 import {
   isPublicOff,
   type PublicBlock,
@@ -942,6 +943,51 @@ function PublicLinkTab({
   );
 }
 
+/**
+ * Why a snapshot was refused. One too large that fits once an open group of a graph closes says
+ * which and offers to save without it (board Graph087, frame 16, "Snapshot zu groß").
+ */
+function SnapshotRefusal({
+  error,
+  onCloseGroup,
+  onCancel,
+}: {
+  error: unknown;
+  onCloseGroup: (panelId: string, group: string) => void;
+  onCancel: () => void;
+}) {
+  const { t, language } = useI18n();
+  const byGroup = tooLargeByGroup(error);
+  if (byGroup === null) {
+    return (
+      <p className="notice notice--danger" role="alert">
+        {sharingErrorText(t, error, language)}
+      </p>
+    );
+  }
+  const name = byGroup.caption === "" ? t("sharing.snapshot.aGroup") : byGroup.caption;
+  return (
+    <div className="notice notice--danger" role="alert">
+      <p>
+        {t("sharing.snapshot.tooLargeGroup", {
+          size: bytesText(byGroup.size, language),
+          max: bytesText(byGroup.max, language),
+          name,
+          groupSize: bytesText(byGroup.groupBytes, language),
+        })}
+      </p>
+      <div className="share__inline-actions">
+        <Button size="small" onClick={() => onCloseGroup(byGroup.panelId, byGroup.group)}>
+          {t("sharing.snapshot.closeAndSave", { name })}
+        </Button>
+        <Button size="small" variant="ghost" onClick={onCancel}>
+          {t("dashboards.dialog.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function SnapshotTab({
   orgId,
   dashboard,
@@ -981,8 +1027,10 @@ function SnapshotTab({
     .filter((panel) => withoutResult.has(panel.id))
     .map((panel) => (panel.title === "" ? t("sharing.snapshot.untitledPanel") : panel.title));
 
+  // Open groups left closed so the snapshot fits (board Graph087, frame 16), by panel id.
+  const [closed, setClosed] = useState<Record<string, string[]>>({});
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (shut: Record<string, string[]>) =>
       createSnapshot(orgId, dashboard.id, {
         title: title.trim() === "" ? dashboard.title : title.trim(),
         timeRange: range,
@@ -993,6 +1041,8 @@ function SnapshotTab({
         ),
         expiresAt: expiryAt(days, limits.maxExpiryDays),
         public: isPublic,
+        // Large graphs keep what their canvas draws now (D19).
+        graphViews: graphViewsOf(queryClient, orgId, dashboard.id, shut),
       }),
     onSuccess: async ({ snapshot, token }) => {
       const url = token === undefined ? null : publicUrl("snapshot", token);
@@ -1159,9 +1209,15 @@ function SnapshotTab({
         </p>
       ) : null}
       {create.isError && !isPublicOff(create.error) ? (
-        <p className="notice notice--danger" role="alert">
-          {sharingErrorText(t, create.error, language)}
-        </p>
+        <SnapshotRefusal
+          error={create.error}
+          onCloseGroup={(panelId, group) => {
+            const next = { ...closed, [panelId]: [...(closed[panelId] ?? []), group] };
+            setClosed(next);
+            create.mutate(next);
+          }}
+          onCancel={() => create.reset()}
+        />
       ) : null}
       <ExistingList
         title={t("sharing.snapshot.existing")}
@@ -1180,7 +1236,7 @@ function SnapshotTab({
           ref={createRef}
           disabled={blocked || create.isPending}
           aria-busy={create.isPending || undefined}
-          onClick={() => create.mutate()}
+          onClick={() => create.mutate(closed)}
         >
           {create.isPending ? t("sharing.snapshot.creating") : t("sharing.snapshot.create")}
         </Button>

@@ -798,6 +798,8 @@
   "graphCanvas.held.showBest": "Die {count} am stärksten vernetzten zeigen",
   "graphCanvas.held.expired": "Das Ergebnis war abgelaufen. Kalzit liest neu; deine Ansicht bleibt stehen.",
   "graphCanvas.held.reread": "Neu lesen",
+  "graphCanvas.held.frozenClosed": "{name} war beim Erstellen geschlossen. Der Snapshot hält die Übersicht und {count} gezeigte Knoten. Um {name} zu öffnen, öffne das Dashboard.",
+  "graphCanvas.held.toDashboard": "Zum Dashboard",
   "graphCanvas.held.announce.opened": "{name} geöffnet: {nodes} Knoten. {taken} von {limit} Plätzen belegt.",
   "graphCanvas.held.announce.divided": "{name} ({nodes} Knoten) zeigt seine nächste Ebene.",
   "graphCanvas.held.announce.closed": "{name} geschlossen.",

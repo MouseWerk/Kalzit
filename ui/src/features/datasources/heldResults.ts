@@ -19,6 +19,51 @@ export interface HeldRef {
   edges: number;
   /** False when the read ended early (cancelled, or the source's time ran out). */
   complete: boolean;
+  /**
+   * Where its groups, openings and search come from when not from the organization's routes: a
+   * public link's routes for its visitors, or a snapshot's frozen view (board Graph087, D18, D19).
+   */
+  source?: HeldSource | undefined;
+}
+
+export interface SummaryBody {
+  levels: readonly GroupLevel[];
+  expand: readonly string[];
+}
+
+export interface OpenBody {
+  levels: readonly GroupLevel[];
+  group?: string;
+  ids?: readonly string[];
+  maxNodes: number;
+  partial?: boolean;
+}
+
+export interface SearchBody {
+  levels: readonly GroupLevel[];
+  text: string;
+  limit?: number;
+}
+
+/** The answers of a held result that does not live under the organization's routes. */
+export interface HeldSource {
+  summary: (body: SummaryBody, signal?: AbortSignal) => Promise<HeldSummary>;
+  open: (body: OpenBody, signal?: AbortSignal) => Promise<HeldOpened>;
+  search: (body: SearchBody, signal?: AbortSignal) => Promise<{ hits: HeldHit[]; total: number }>;
+  /** Visitors and snapshot readers see the groups as the panel shows them: no other levels. */
+  fixedLevels: boolean;
+  /** A snapshot's view: open on load, read-only; what was closed stays closed (D19). */
+  frozen?: FrozenHeld | undefined;
+}
+
+/** What a snapshot froze of a canvas (`HeldState` without its path). */
+export interface FrozenHeld {
+  levels: GroupLevel[];
+  expand: string[];
+  open: { group: string; max: number; partial: boolean }[];
+  pulled: { id: string; path: string[] }[];
+  /** Where the dashboard is, for readers who may open it; absent on public pages. */
+  dashboardHref?: string | undefined;
 }
 
 /**
@@ -112,10 +157,20 @@ function invalid(what: string): ApiError {
 /** The groups and bundles of a held result for these levels, with `expand` divided further. */
 export async function fetchSummary(
   held: HeldRef,
-  body: { levels: readonly GroupLevel[]; expand: readonly string[] },
+  body: SummaryBody,
   signal?: AbortSignal,
 ): Promise<HeldSummary> {
-  const answer = await send("POST", resultPath(held, "summary"), body, signal);
+  if (held.source !== undefined) return held.source.summary(body, signal);
+  return summaryAt(resultPath(held), body, signal);
+}
+
+/** `fetchSummary` for the result at `path` (`.../graph/results/{id}`, of any route). */
+export async function summaryAt(
+  path: string,
+  body: SummaryBody,
+  signal?: AbortSignal,
+): Promise<HeldSummary> {
+  const answer = await send("POST", `${path}/summary`, body, signal);
   if (!isSummary(answer)) throw invalid("summary");
   return answer;
 }
@@ -127,20 +182,24 @@ export async function fetchSummary(
  */
 export async function openHeld(
   held: HeldRef,
-  body: {
-    levels: readonly GroupLevel[];
-    group?: string;
-    ids?: readonly string[];
-    maxNodes: number;
-    partial?: boolean;
-  },
+  body: OpenBody,
+  signal?: AbortSignal,
+): Promise<HeldOpened> {
+  if (held.source !== undefined) return held.source.open(body, signal);
+  return openAt(resultPath(held), body, signal);
+}
+
+/** `openHeld` for the result at `path`. */
+export async function openAt(
+  path: string,
+  body: OpenBody,
   signal?: AbortSignal,
 ): Promise<HeldOpened> {
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   let end: Record<string, unknown> | null = null;
   await requestLines(
-    resultPath(held, "open"),
+    `${path}/open`,
     body,
     (line) => {
       if (!isRecord(line)) return;
@@ -169,10 +228,20 @@ export async function openHeld(
 /** Nodes of the whole held result whose label or a value holds `text`, with their groups. */
 export async function searchHeld(
   held: HeldRef,
-  body: { levels: readonly GroupLevel[]; text: string; limit?: number },
+  body: SearchBody,
   signal?: AbortSignal,
 ): Promise<{ hits: HeldHit[]; total: number }> {
-  const answer = await send("POST", resultPath(held, "search"), body, signal);
+  if (held.source !== undefined) return held.source.search(body, signal);
+  return searchAt(resultPath(held), body, signal);
+}
+
+/** `searchHeld` for the result at `path`. */
+export async function searchAt(
+  path: string,
+  body: SearchBody,
+  signal?: AbortSignal,
+): Promise<{ hits: HeldHit[]; total: number }> {
+  const answer = await send("POST", `${path}/search`, body, signal);
   if (!isRecord(answer) || !Array.isArray(answer.hits) || typeof answer.total !== "number") {
     throw invalid("search");
   }

@@ -2,7 +2,7 @@ import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstac
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { isRecord } from "../../../api/client";
 import type { GraphSet } from "../../../api/generated/shapes";
-import { Button } from "../../../components/Button";
+import { Button, buttonClass } from "../../../components/Button";
 import { Input } from "../../../components/Field";
 import { Notice } from "../../../components/Notice";
 import { Select } from "../../../components/Select";
@@ -42,6 +42,7 @@ import {
   prune,
   rootLabel,
 } from "./heldView";
+import { useRememberedView } from "./heldViews";
 import "./held.css";
 
 /** At most this many levels (D8). */
@@ -60,6 +61,7 @@ const SEARCH_KEY = "graph-held-search";
 
 /** The question or note over the canvas after an attempt to open (frame 9) or a lost result. */
 type Message =
+  | { kind: "frozen"; name: string; nodes: number }
   | { kind: "tooLarge"; group: string; name: string; nodes: number; free: number }
   | { kind: "full"; group: string; name: string; nodes: number; free: number }
   | { kind: "expired" }
@@ -111,7 +113,12 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   const client = useQueryClient();
   const panelGraph = graphs[heldAt] as PanelGraph;
   const held = heldOf(panelGraph.graph) as HeldRef;
-  const [state, setState] = useState<HeldState>(initialHeld);
+  const frozen = held.source?.frozen;
+  // A snapshot opens as it was frozen (D19).
+  const [state, setState] = useState<HeldState>(() =>
+    frozen === undefined ? initialHeld() : { ...frozen, trail: null },
+  );
+  useRememberedView(held.resultId, frozen === undefined ? state : null);
   const [message, setMessage] = useState<Message | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [levelsOpen, setLevelsOpen] = useState(false);
@@ -272,6 +279,11 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   function open(id: string) {
     const group = groupOf(id);
     if (group === undefined) return;
+    if (frozen !== undefined) {
+      // What was closed when the snapshot was made is not in it.
+      setMessage({ kind: "frozen", name: groupName(group, words), nodes: composed?.nodes ?? 0 });
+      return;
+    }
     setMessage(null);
     const plan = planOpen(group, limit, taken);
     const name = groupName(group, words);
@@ -322,6 +334,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
   }
 
   function close(id: string) {
+    if (frozen !== undefined) return;
     setState((s) => closeGroup(s, id));
     setAnnouncement(t("graphCanvas.held.announce.closed", { name: nameOf(id) }));
   }
@@ -353,8 +366,11 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
           view: composed.view,
           open,
           close,
-          pullBack: (nodeId) =>
-            setState((s) => ({ ...s, pulled: s.pulled.filter((p) => p.id !== nodeId) })),
+          pullBack: (nodeId) => {
+            if (frozen === undefined) {
+              setState((s) => ({ ...s, pulled: s.pulled.filter((p) => p.id !== nodeId) }));
+            }
+          },
           isPulled: (nodeId) => state.pulled.some((p) => p.id === nodeId),
         };
 
@@ -401,17 +417,27 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
             <span className="graph-held__incomplete">{t("graphCanvas.held.incomplete")}</span>
           )}
         </p>
-        <div className="graph-held__tools">
-          <Button size="small" aria-expanded={levelsOpen} onClick={() => setLevelsOpen((v) => !v)}>
-            {t("graphCanvas.held.groups")}
-          </Button>
-          {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
-            <Button size="small" variant="ghost" onClick={closeAll}>
-              {t("graphCanvas.held.closeAll")}
-            </Button>
-          ) : null}
-        </div>
-        <HeldSearch held={held} levels={state.levels} caption={caption} onShow={pull} />
+        {frozen === undefined ? (
+          <>
+            <div className="graph-held__tools">
+              {held.source?.fixedLevels === true ? null : (
+                <Button
+                  size="small"
+                  aria-expanded={levelsOpen}
+                  onClick={() => setLevelsOpen((v) => !v)}
+                >
+                  {t("graphCanvas.held.groups")}
+                </Button>
+              )}
+              {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
+                <Button size="small" variant="ghost" onClick={closeAll}>
+                  {t("graphCanvas.held.closeAll")}
+                </Button>
+              ) : null}
+            </div>
+            <HeldSearch held={held} levels={state.levels} caption={caption} onShow={pull} />
+          </>
+        ) : null}
       </div>
       {trail.length === 0 ? null : (
         <nav className="graph-held__path" aria-label={t("graphCanvas.held.path")}>
@@ -463,6 +489,7 @@ export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }:
             setMessage(null);
             void rereadHeld(client, held.resultId);
           }}
+          dashboardHref={frozen?.dashboardHref}
         />
       )}
       <p className="visually-hidden" role="status">
@@ -510,6 +537,7 @@ function HeldMessage({
   onDivide,
   onCloseAll,
   onReread,
+  dashboardHref,
 }: {
   message: Message;
   limit: number;
@@ -517,10 +545,13 @@ function HeldMessage({
   onDivide: () => void;
   onCloseAll: () => void;
   onReread: () => void;
+  dashboardHref?: string | undefined;
 }) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
   switch (message.kind) {
+    case "frozen":
+      return <FrozenNote name={message.name} nodes={message.nodes} dashboardHref={dashboardHref} />;
     case "tooLarge":
       return (
         <Notice
@@ -580,6 +611,36 @@ function HeldMessage({
         </Notice>
       );
   }
+}
+
+/** A closed group of a snapshot (frame 16, "Im Snapshot"). */
+function FrozenNote({
+  name,
+  nodes,
+  dashboardHref,
+}: {
+  name: string;
+  nodes: number;
+  dashboardHref?: string | undefined;
+}) {
+  const { t, language } = useI18n();
+  return (
+    <Notice
+      className="graph-held__message"
+      actions={
+        dashboardHref === undefined ? undefined : (
+          <a className={buttonClass({ size: "small" })} href={dashboardHref}>
+            {t("graphCanvas.held.toDashboard")}
+          </a>
+        )
+      }
+    >
+      {t("graphCanvas.held.frozenClosed", {
+        name,
+        count: new Intl.NumberFormat(language).format(nodes),
+      })}
+    </Notice>
+  );
 }
 
 /** Search in the whole held result, not only in what is drawn (frame 12, D17). */
