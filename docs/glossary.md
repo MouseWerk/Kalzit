@@ -45,6 +45,7 @@ catalog.
 | Zentralität | Centrality | Wie wichtig ein Knoten ist: Grad-, Betweenness-, Closeness-, Harmonische und Eigenvektor-Zentralität sowie PageRank. Weitere feste Namen: Label-Propagation, Louvain, Jaccard, Overlap-Koeffizient (Entscheidung T10). | Label Propagation (im Deutschen) |
 | k-Kern | k-core | Der größte Teilgraph, in dem jeder Knoten mindestens k Nachbarn hat (Entscheidung T12). | k-Core (im Deutschen) |
 | Badge | Badge | Ein kleines Zeichen an einem Knoten oder einer Kante im Stil (Entscheidung T11). | Abzeichen |
+| du | you | Die Anrede in allen deutschen Texten, kleingeschrieben (du, dich, dein); nie „Sie“ außer auf Impressum und Datenschutz der Website (Entscheidung D16). | euer (im Deutschen), euren (im Deutschen), eurer (im Deutschen), eurem (im Deutschen), eures (im Deutschen) |
 | Rolle | Role | Satz von Rechten: Betrachter, Bearbeiter, Admin, Eigentümer oder eine eigene Rolle. | |
 | Betrachter | Viewer | Feste Rolle: darf lesen. | Leser |
 | Bearbeiter | Editor | Feste Rolle: darf Dashboards und Auswertungen ändern. | Redakteur |
