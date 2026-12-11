@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
 import type { HeldGraphSet } from "../../../features/datasources/heldResults";
-import { chooseOption, optionValues } from "../../../test/select";
+import { chooseOption, optionValues, waitForOption } from "../../../test/select";
 import type { PanelGraph } from "../../types";
 import type { GraphFilterSet } from "../filters/model";
 import { HeldGraphPanel } from "./HeldGraphPanel";
@@ -124,7 +124,8 @@ describe("a held result's levels", () => {
     const summaries = withRights(true);
     fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.groups" }));
     const by = screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ });
-    await waitFor(() => expect(optionValues(by)).toContain("c:louvain"));
+    // The status with `mayWorkOut` arrives after the card opens; the list stays open meanwhile.
+    await waitForOption(by, "graphCanvas.held.level.louvain");
     const before = summaries.length;
     chooseOption(by, "c:louvain");
     expect(screen.getByText("graphCanvas.held.levels.ask")).toBeTruthy();
