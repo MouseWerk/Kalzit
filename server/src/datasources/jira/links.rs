@@ -106,7 +106,7 @@ pub async fn links(
     q: &JiraQuery,
     req: &SourceQuery,
     text: &str,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<GraphSet, SourceError> {
     let max = link_limit(q)?;
     let with_links = q.link_edges.unwrap_or(true);
@@ -122,15 +122,15 @@ pub async fn links(
     {
         return Err(SourceError::rejected("jira.field_invalid", format!("{bad} is no field id")).with("field", bad));
     }
-    let known = s.fields(run).await?;
-    let by_id: BTreeMap<&str, &JiraField> = known.iter().map(|f| (f.id.as_str(), f)).collect();
     let mut asked: Vec<String> = wanted.clone();
     for f in LINK_FIELDS {
         if !asked.iter().any(|a| a == f) {
             asked.push(f.to_string());
         }
     }
-    let (found, more, total) = search(s, text, &asked, max, run).await?;
+    // The fields and the first page at the same time.
+    let (known, (found, more, total)) = tokio::try_join!(s.fields(run), search(s, text, &asked, max, run))?;
+    let by_id: BTreeMap<&str, &JiraField> = known.iter().map(|f| (f.id.as_str(), f)).collect();
 
     let limits = GraphLimits {
         max_nodes: MAX_LINK_NODES.min(req.limits.max_rows.max(1)),

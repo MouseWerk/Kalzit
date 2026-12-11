@@ -593,8 +593,11 @@ struct Answer {
 
 fn rate_limited_past_deadline(wait: Duration) -> SourceError {
     let secs = wait.as_secs_f64().ceil() as u64;
-    SourceError::failed("jira.rate_limited", format!("Jira asks Kalzit to wait {secs} s, longer than the query may take"))
-        .with("seconds", secs)
+    SourceError::failed(
+        "jira.rate_limited",
+        format!("Jira asks Kalzit to wait {secs} s, longer than the query may take"),
+    )
+    .with("seconds", secs)
 }
 
 /// The longest `Retry-After` Kalzit takes; a longer one counts as this.

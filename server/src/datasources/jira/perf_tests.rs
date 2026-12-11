@@ -1,7 +1,7 @@
 //! Measurements of the Jira source against a fake Jira with a fixed latency per request
-//! (docs/quality/performance/sources-and-timeouts.md, PERF-J1 to PERF-J5). They print request
-//! counts and wall times and assert only what the findings rest on, so they stay true until the
-//! fixes land; each fix then turns its assertion around. Ignored by default: they wait on purpose.
+//! (docs/quality/performance/sources-and-timeouts.md, PERF-J1 to PERF-J3). They print request
+//! counts and wall times and assert what the fixes promise: large pages, Data Center pages and
+//! worklogs read together, one back-off per source. Ignored by default: they wait on purpose.
 //!
 //! `cargo test --lib datasources::jira::perf_tests -- --ignored --nocapture --test-threads=1`
 //!
@@ -15,7 +15,6 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 
 use super::*;
@@ -45,6 +44,9 @@ struct Slow {
     per_second: usize,
     window: Arc<std::sync::Mutex<(Instant, usize)>>,
     throttled: Arc<AtomicUsize>,
+    /// Requests being answered now, and the most at once.
+    inflight: Arc<AtomicUsize>,
+    peak: Arc<AtomicUsize>,
     /// Bytes of search answers sent, and what gzip makes of them.
     bytes: Arc<AtomicUsize>,
     gzipped: Arc<AtomicUsize>,
@@ -95,6 +97,8 @@ impl Slow {
             per_second: 0,
             window: Arc::new(std::sync::Mutex::new((Instant::now(), 0))),
             throttled: Arc::default(),
+            inflight: Arc::default(),
+            peak: Arc::default(),
             bytes: Arc::default(),
             gzipped: Arc::default(),
             max_page: 1000,
@@ -116,7 +120,10 @@ impl Slow {
 
     async fn handle(self, method: Method, uri: Uri, body: Bytes) -> Response {
         self.requests.fetch_add(1, Ordering::SeqCst);
+        let now = self.inflight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.peak.fetch_max(now, Ordering::SeqCst);
         tokio::time::sleep(self.latency).await;
+        self.inflight.fetch_sub(1, Ordering::SeqCst);
         if self.throttle() {
             self.throttled.fetch_add(1, Ordering::SeqCst);
             return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "1")], "slow down").into_response();
@@ -220,12 +227,12 @@ fn req(query: Value, timeout: Duration) -> SourceQuery {
     }
 }
 
-/// PERF-J1: one table panel with the default limit of 1,000 issues reads 10 pages one after
-/// another; a time series over 10,000 issues reads 100, just under the default 30 s limit at
-/// 250 ms a page and over it at 350 ms.
+/// PERF-J1: narrow queries read pages of 1,000 (the stub's largest, like Data Center's default);
+/// Data Center reads the pages after the first together. Before the fix: pages of 100, one after
+/// another, and the 10,000-issue series ran out of time at 350 ms a page.
 #[tokio::test]
 #[ignore = "measurement: waits on a slow fake for about a minute"]
-async fn perf_j1_sequential_pages_of_100() {
+async fn perf_j1_pages() {
     for (cloud, issues, ms, query) in [
         (true, 1_000, 250, json!({ "jql": "project = SHOP" })),
         (false, 1_000, 250, json!({ "jql": "project = SHOP" })),
@@ -256,14 +263,14 @@ async fn perf_j1_sequential_pages_of_100() {
             fake.bytes.load(Ordering::SeqCst) / 1024,
             fake.gzipped.load(Ordering::SeqCst) / 1024,
         );
-        // Pages of 100, one at a time.
         let pages = fake.searches.load(Ordering::SeqCst);
-        if r.is_ok() {
-            assert_eq!(pages, issues.div_ceil(100), "pages of 100");
-            assert!(took >= fake.latency * pages as u32, "one after another");
-        } else {
-            assert_eq!(outcome, "query.timeout", "the 10,000-issue series runs out of time");
+        assert_eq!(outcome, "ok");
+        assert_eq!(pages, issues.div_ceil(1000), "pages of 1,000");
+        let peak = fake.peak.load(Ordering::SeqCst);
+        if !cloud && pages > 2 {
+            assert!(peak > 1, "Data Center pages after the first together");
         }
+        assert!(peak <= api::GATE_SLOTS, "at most the gate's places at once: {peak}");
     }
 }
 
@@ -313,11 +320,11 @@ async fn perf_j1_proposed_data_center_pages() {
     }
 }
 
-/// PERF-J2: worklogs read the extra pages of every issue with more than 20 entries one issue
-/// after another, until the 5,000 entries the source keeps (112 issues of 45 here).
+/// PERF-J2: worklogs read the extra pages of every issue with more than 20 entries, several
+/// issues at the same time, until the 5,000 entries the source keeps (112 issues of 45 here).
 #[tokio::test]
 #[ignore = "measurement: waits on a slow fake"]
-async fn perf_j2_worklogs_one_issue_at_a_time() {
+async fn perf_j2_worklogs() {
     let fake = Slow::new(true, 200);
     let url = serve(fake.clone()).await;
     let c = connection(&url, true).await;
@@ -335,34 +342,44 @@ async fn perf_j2_worklogs_one_issue_at_a_time() {
     );
     let pages = fake.worklogs.load(Ordering::SeqCst);
     assert!(pages > 100, "a request per issue: {pages}");
-    assert!(took >= LATENCY * pages as u32, "one issue after another");
+    assert!(took < LATENCY * pages as u32 / 2, "several issues at the same time");
 }
 
-/// PERF-J3: six panels on one source and a site that allows 10 requests a second: each query
-/// waits out its own 429s and they keep hitting the limit together.
+/// PERF-J3: six panels on one source and a site that allows 10 requests a second: one 429 holds
+/// back every query of the source, and all six finish.
 #[tokio::test]
 #[ignore = "measurement: waits on a slow fake"]
-async fn perf_j3_panels_share_no_rate_limit() {
-    let mut fake = Slow::new(true, 1_000);
-    fake.per_second = 10;
-    fake.latency = Duration::from_millis(50);
-    let url = serve(fake.clone()).await;
-    let c = Arc::new(connection(&url, true).await);
-    let started = Instant::now();
-    let runs = (0..6).map(|_| {
-        let c = c.clone();
-        async move { Jira.query(&c, req(json!({ "jql": "project = SHOP" }), Duration::from_secs(30))).await }
-    });
-    let results = futures_util::future::join_all(runs).await;
-    let took = started.elapsed();
-    let failed: Vec<String> =
-        results.iter().filter_map(|r| r.as_ref().err().map(|e| e.detail().reason.to_string())).collect();
-    println!(
-        "PERF-J3 6 panels x 1000 issues, 10 req/s: {} ok, failed {failed:?}, {:.1} s, {} requests, {} answered 429",
-        results.len() - failed.len(),
-        took.as_secs_f64(),
-        fake.requests.load(Ordering::SeqCst),
-        fake.throttled.load(Ordering::SeqCst),
-    );
-    assert!(fake.throttled.load(Ordering::SeqCst) > 0, "the panels run into the limit together");
+async fn perf_j3_panels_share_the_rate_limit() {
+    // The default five fields read 1,000 issues in one page; a wide table (with the description)
+    // still reads pages of 100, ten per panel, and runs into the limit.
+    for (name, query) in [
+        ("default fields", json!({ "jql": "project = SHOP" })),
+        ("wide table", json!({ "jql": "project = SHOP", "fields": ["summary", "status", "description"] })),
+    ] {
+        let mut fake = Slow::new(true, 1_000);
+        fake.per_second = 10;
+        fake.latency = Duration::from_millis(50);
+        let url = serve(fake.clone()).await;
+        let c = Arc::new(connection(&url, true).await);
+        let started = Instant::now();
+        let runs = (0..6).map(|_| {
+            let c = c.clone();
+            let query = query.clone();
+            async move { Jira.query(&c, req(query, Duration::from_secs(30))).await }
+        });
+        let results = futures_util::future::join_all(runs).await;
+        let took = started.elapsed();
+        let failed: Vec<String> =
+            results.iter().filter_map(|r| r.as_ref().err().map(|e| e.detail().reason.to_string())).collect();
+        println!(
+            "PERF-J3 6 panels x 1000 issues, {name}, 10 req/s: {} ok, failed {failed:?}, {:.1} s, {} requests, {} answered 429, at most {} at once",
+            results.len() - failed.len(),
+            took.as_secs_f64(),
+            fake.requests.load(Ordering::SeqCst),
+            fake.throttled.load(Ordering::SeqCst),
+            fake.peak.load(Ordering::SeqCst),
+        );
+        assert!(failed.is_empty(), "{failed:?}");
+        assert!(fake.peak.load(Ordering::SeqCst) <= api::GATE_SLOTS, "the gate bounds the source");
+    }
 }

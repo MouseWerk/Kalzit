@@ -81,6 +81,10 @@ struct Fake {
     can_create: bool,
     /// Agile is not installed.
     no_software: bool,
+    /// The largest search page the site answers (Data Center's `jira.search.views.default.max`).
+    page_cap: usize,
+    /// Search pages answered with an issue less than asked, by `startAt` (issues moved meanwhile).
+    short_at: Arc<Mutex<Vec<usize>>>,
 }
 
 fn issue(n: usize) -> Value {
@@ -160,6 +164,8 @@ impl Fake {
             captcha: false,
             can_create: false,
             no_software: false,
+            page_cap: 1000,
+            short_at: Arc::default(),
         }
     }
 
@@ -318,7 +324,7 @@ impl Fake {
         assert!(body.get("startAt").is_none(), "Cloud pages by token: {body}");
         let all = self.matching(body);
         let start: usize = body["nextPageToken"].as_str().map_or(0, |t| t.trim_start_matches("p").parse().unwrap());
-        let size = body["maxResults"].as_u64().unwrap() as usize;
+        let size = (body["maxResults"].as_u64().unwrap() as usize).min(self.page_cap);
         let page: Vec<Value> = all.iter().skip(start).take(size).cloned().collect();
         let end = start + page.len();
         let mut answer = json!({ "issues": page, "isLast": end >= all.len() });
@@ -334,7 +340,10 @@ impl Fake {
         }
         let all = self.matching(body);
         let start = body["startAt"].as_u64().unwrap() as usize;
-        let size = body["maxResults"].as_u64().unwrap() as usize;
+        let mut size = (body["maxResults"].as_u64().unwrap() as usize).min(self.page_cap);
+        if self.short_at.lock().unwrap().contains(&start) {
+            size -= 1;
+        }
         let page: Vec<Value> = all.iter().skip(start).take(size).cloned().collect();
         json_response(
             StatusCode::OK,
@@ -492,8 +501,11 @@ async fn the_limit_cuts_the_table_and_names_the_approximate_total() {
     let n = m["notices"].as_array().unwrap().iter().find(|n| n["code"] == "jira.issue_limit").unwrap().clone();
     assert_eq!(n["params"]["limit"], "120");
     assert_eq!(n["params"]["total"], "3250");
-    let searches = fake.seen.lock().unwrap().iter().filter(|s| s.path.ends_with("/search/jql")).count();
-    assert_eq!(searches, 2, "100 and 20, never past the limit");
+    let seen = fake.seen.lock().unwrap().clone();
+    let searches: Vec<&Seen> = seen.iter().filter(|s| s.path.ends_with("/search/jql")).collect();
+    // Five narrow fields: one large page, never past the limit.
+    assert_eq!(searches.len(), 1);
+    assert_eq!(searches[0].body["maxResults"], 120);
     // The query's own limit wins, up to the server's.
     let frame = frame_of(Jira.query(&c, req(json!({ "jql": "", "limit": 5 }), json!({}))).await.unwrap());
     assert_eq!(frame.fields()[0].values.len(), 5);
@@ -512,13 +524,96 @@ async fn data_center_signs_in_with_a_bearer_token_and_pages_by_offset() {
     assert_eq!(frame.fields()[0].values.len(), 150);
     let seen = fake.seen.lock().unwrap().clone();
     let searches: Vec<&Seen> = seen.iter().filter(|s| s.path == "/rest/api/2/search").collect();
-    assert_eq!(searches.iter().map(|s| s.body["startAt"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 100]);
+    assert_eq!(searches.iter().map(|s| s.body["startAt"].as_u64().unwrap()).collect::<Vec<_>>(), [0]);
+    assert_eq!(searches[0].body["maxResults"], 1000, "one large page; the 150 issues fit in it");
     assert_eq!(searches[0].body["jql"], "labels in (\"web\", \"a\\\"b\")");
     assert!(
         seen.iter()
             .filter(|s| s.path != "/rest/api/2/serverInfo")
             .all(|s| s.auth.as_deref() == Some(&format!("Bearer {PAT}")))
     );
+}
+
+#[tokio::test]
+async fn data_center_reads_the_pages_after_the_first_together_in_the_sites_page_size() {
+    // The site answers at most 300 per page; Kalzit asks for 1,000 and follows.
+    let mut fake = Fake::new(Flavor::DataCenter, 1_000);
+    fake.page_cap = 300;
+    let url = serve(fake.clone()).await;
+    let c = dc(&url, PAT).await;
+    let mut r = req(json!({ "jql": "project = SHOP" }), json!({}));
+    r.limits.max_rows = 100_000;
+    let frame = frame_of(Jira.query(&c, r).await.unwrap());
+    let keys = &frame.fields()[0].values;
+    assert_eq!(keys.len(), 1_000);
+    assert!(keys.iter().enumerate().all(|(i, k)| *k == json!(format!("SHOP-{}", i + 1))), "in order, no gap");
+    let seen = fake.seen.lock().unwrap().clone();
+    let starts: Vec<u64> =
+        seen.iter().filter(|s| s.path == "/rest/api/2/search").map(|s| s.body["startAt"].as_u64().unwrap()).collect();
+    assert_eq!(starts[0], 0, "the first page alone names the total");
+    let mut rest = starts[1..].to_vec();
+    rest.sort();
+    assert_eq!(rest, [300, 600, 900]);
+    let sizes: Vec<u64> = seen
+        .iter()
+        .filter(|s| s.path == "/rest/api/2/search")
+        .map(|s| s.body["maxResults"].as_u64().unwrap())
+        .collect();
+    assert_eq!(sizes[0], 1_000);
+    assert!(sizes[1..].iter().all(|n| *n == 300 || *n == 100), "{sizes:?}");
+    assert!(!codes(&frame).contains(&"jira.issue_limit".to_string()));
+}
+
+#[tokio::test]
+async fn data_center_fills_a_short_page_in_the_middle() {
+    let fake = Fake::new(Flavor::DataCenter, 2_500);
+    fake.short_at.lock().unwrap().push(1_000);
+    let url = serve(fake.clone()).await;
+    let c = dc(&url, PAT).await;
+    let mut r = req(json!({ "jql": "project = SHOP", "limit": 2_200 }), json!({}));
+    r.limits.max_rows = 100_000;
+    let frame = frame_of(Jira.query(&c, r).await.unwrap());
+    let keys = &frame.fields()[0].values;
+    assert_eq!(keys.len(), 2_200);
+    assert!(keys.iter().enumerate().all(|(i, k)| *k == json!(format!("SHOP-{}", i + 1))), "in order, no gap");
+    let seen = fake.seen.lock().unwrap().clone();
+    let mut starts: Vec<u64> =
+        seen.iter().filter(|s| s.path == "/rest/api/2/search").map(|s| s.body["startAt"].as_u64().unwrap()).collect();
+    starts.sort();
+    assert_eq!(starts, [0, 1_000, 1_999, 2_000], "the one missing issue read on its own");
+    // More issues than the limit: said so, with Data Center's total.
+    let m = meta(&frame);
+    assert_eq!(m["rowsTruncated"], true);
+    let n = m["notices"].as_array().unwrap().iter().find(|n| n["code"] == "jira.issue_limit").unwrap().clone();
+    assert_eq!(n["params"]["total"], "2500");
+}
+
+#[tokio::test]
+async fn one_429_holds_back_every_query_of_the_source() {
+    let fake = Fake::new(Flavor::Cloud, 3);
+    let url = serve(fake.clone()).await;
+    let c = Arc::new(cloud(&url, TOKEN, json!({})).await);
+    // Warm up: time zone and fields are read once per connection.
+    Jira.query(&c, req(json!({ "jql": "" }), json!({}))).await.unwrap();
+    fake.seen.lock().unwrap().clear();
+    fake.throttle.store(1, Ordering::SeqCst);
+    let searches = || fake.seen.lock().unwrap().iter().filter(|s| s.path.ends_with("/search/jql")).count();
+    let run =
+        |c: Arc<Connection>| tokio::spawn(async move { Jira.query(&c, req(json!({ "jql": "" }), json!({}))).await });
+    let first = run(c.clone());
+    // The first query is answered 429 with `Retry-After: 1`.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(searches(), 1);
+    let others: Vec<_> = (0..3).map(|_| run(c.clone())).collect();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(searches(), 1, "the other queries wait for Jira's limit too, without asking");
+    let frame = frame_of(first.await.unwrap().unwrap());
+    assert!(codes(&frame).contains(&"jira.waited".to_string()));
+    for o in others {
+        let frame = frame_of(o.await.unwrap().unwrap());
+        assert!(codes(&frame).contains(&"jira.waited".to_string()), "{:?}", codes(&frame));
+    }
+    assert_eq!(searches(), 5, "one refused, then one per query");
 }
 
 #[tokio::test]
@@ -623,11 +718,11 @@ async fn a_scoped_token_goes_through_the_gateway_with_the_sites_cloud_id() {
     let (url, seen) = serve_gateway("4a1c-77e2").await;
     let api = scoped_client(&url).await;
     let budget = ResponseBudget::new(1 << 20);
-    let mut run = api::Run::new(&budget, Duration::from_secs(10));
-    let me = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap();
+    let run = api::Run::new(&budget, Duration::from_secs(10));
+    let me = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &run).await.unwrap();
     assert_eq!(me["accountId"], "a1");
     // The cloud ID is read once; later requests reuse it.
-    api.get(&api::Endpoint::Projects, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap();
+    api.get(&api::Endpoint::Projects, None, api::MAX_SMALL_RESPONSE, &run).await.unwrap();
     let seen = seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert_eq!(seen[0], "/ex/jira/4a1c-77e2/rest/api/3/myself");
@@ -639,8 +734,8 @@ async fn a_cloud_id_that_could_leave_the_gateway_path_is_refused() {
     let (url, seen) = serve_gateway("../../evil").await;
     let api = scoped_client(&url).await;
     let budget = ResponseBudget::new(1 << 20);
-    let mut run = api::Run::new(&budget, Duration::from_secs(10));
-    let e = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &mut run).await.unwrap_err();
+    let run = api::Run::new(&budget, Duration::from_secs(10));
+    let e = api.get(&api::Endpoint::Myself, None, api::MAX_SMALL_RESPONSE, &run).await.unwrap_err();
     assert_eq!((e.detail().reason, e.detail().params["field"].as_str()), ("jira.cloud_id_unknown", "url"));
     assert!(seen.lock().unwrap().is_empty(), "nothing is sent past the refused cloud ID");
 }
