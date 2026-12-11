@@ -2,7 +2,16 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { Field, Input, NativeSelect, Textarea, useFieldControl } from "./Field";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldHint,
+  Input,
+  NativeSelect,
+  Textarea,
+  useFieldControl,
+} from "./Field";
 import { TextField } from "./TextField";
 
 /** A control of its own (a picker, a code editor) that takes the field's wiring itself. */
@@ -117,5 +126,60 @@ describe("TextField", () => {
     await userEvent.type(input, "Ada");
     expect(input).toHaveProperty("value", "Ada");
     expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("FieldGroup", () => {
+  it("names a group of controls with its legend, described by its hint and error", () => {
+    render(
+      <FieldGroup
+        label="Labels"
+        hint="Schlüssel und Wert"
+        error="Zwei Labels mit demselben Schlüssel"
+      >
+        <Input aria-label="Schlüssel" />
+        <Input aria-label="Wert" />
+      </FieldGroup>,
+    );
+    const group = screen.getByRole("group", { name: "Labels" });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group.className).toBe("field field--group");
+    expect(group.getAttribute("aria-invalid")).toBe("true");
+    const described = (group.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(described).toEqual(["Zwei Labels mit demselben Schlüssel", "Schlüssel und Wert"]);
+    expect(screen.getByRole("alert").textContent).toBe("Zwei Labels mit demselben Schlüssel");
+    expect(screen.getByRole("textbox", { name: "Wert" })).toBeTruthy();
+  });
+
+  it("has no description and is valid without hint and error", () => {
+    render(
+      <FieldGroup label="Kontaktpunkte">
+        <Input aria-label="Name" />
+      </FieldGroup>,
+    );
+    const group = screen.getByRole("group", { name: "Kontaktpunkte" });
+    expect(group.getAttribute("aria-describedby")).toBeNull();
+    expect(group.getAttribute("aria-invalid")).toBeNull();
+  });
+});
+
+describe("FieldHint and FieldError", () => {
+  it("draw a hint and an error line in the field's look, the error announced unless told not to", () => {
+    render(
+      <>
+        <FieldHint id="h">Ein Hinweis</FieldHint>
+        <FieldError id="e1">Falsch</FieldError>
+        <FieldError id="e2" announce={false}>
+          Nicht geladen
+        </FieldError>
+      </>,
+    );
+    expect(document.getElementById("h")?.className).toBe("field__hint");
+    const announced = screen.getByRole("alert");
+    expect(announced.id).toBe("e1");
+    expect(announced.querySelector("svg")).not.toBeNull();
+    expect(document.getElementById("e2")?.getAttribute("role")).toBeNull();
   });
 });

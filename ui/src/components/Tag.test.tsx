@@ -26,4 +26,42 @@ describe("Tag", () => {
     await user.keyboard("{Enter}");
     expect(onRemove).toHaveBeenCalledTimes(2);
   });
+
+  it("is a toggle button when it can be chosen, pressed while chosen", async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <Tag selected={false} onToggle={onToggle}>
+        Nur Fehler
+      </Tag>,
+    );
+    const tag = screen.getByRole("button", { name: "Nur Fehler" });
+    expect(tag.className).toBe("tag tag--selectable");
+    expect(tag.getAttribute("aria-pressed")).toBe("false");
+    await user.click(tag);
+    expect(onToggle).toHaveBeenLastCalledWith(true);
+    rerender(
+      <Tag selected onToggle={onToggle}>
+        Nur Fehler
+      </Tag>,
+    );
+    expect(tag.getAttribute("aria-pressed")).toBe("true");
+    tag.focus();
+    await user.keyboard(" ");
+    expect(onToggle).toHaveBeenLastCalledWith(false);
+  });
+
+  it("answers no press when it cannot be chosen now", async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    render(
+      <Tag selected={false} onToggle={onToggle} disabled>
+        Nur Fehler
+      </Tag>,
+    );
+    const tag = screen.getByRole("button", { name: "Nur Fehler" });
+    expect((tag as HTMLButtonElement).disabled).toBe(true);
+    await user.click(tag);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
 });

@@ -108,6 +108,8 @@ export const KIT_ROOTS: Readonly<Record<string, readonly string[]>> = {
   Checkbox: ["checkbox", "checkbox__box", "checkbox-field"],
   CutText: [],
   Dialog: ["dialog"],
+  FormDialog: ["dialog"],
+  FieldGroup: ["field"],
   Disclosure: ["disclosure-block"],
   Drawer: ["drawer"],
   Field: ["field"],

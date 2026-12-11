@@ -1,12 +1,15 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Icon, type SmallIconName } from "./Icon";
 
-export type BadgeTone = "neutral" | "quiet" | "outlined";
+export type BadgeTone = "neutral" | "quiet" | "outlined" | "danger" | "warning";
 
 interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> {
   /**
    * `neutral` (default) for a fact about the row ("Dieser Browser"); `quiet` for a count or a
-   * state that is not the point of the row; `outlined` for a state on a card's title line.
+   * state that is not the point of the row; `outlined` for a state on a card's title line;
+   * `danger` and `warning` only for a state that is a problem (an alert firing, a rule in error),
+   * as a tinted fill with its word, never a colored frame. The word carries the meaning: the tint
+   * is never the only sign.
    */
   tone?: BadgeTone;
   /** A 12 px icon before the text: only icons with a drawing of their own for 12 px. */

@@ -183,6 +183,89 @@ export function Field({
   );
 }
 
+/**
+ * A hint line under a control or a group, in the field's look, for a control the field cannot
+ * wrap (a row of controls, a code editor). Give the control `aria-describedby={id}`.
+ */
+export function FieldHint({ id, children }: { id?: string | undefined; children: ReactNode }) {
+  return (
+    <p className="field__hint" id={id}>
+      {children}
+    </p>
+  );
+}
+
+/**
+ * An error line in the field's look: the alert icon and the words. Announced at once (`alert`)
+ * unless `announce` is off (an error that stands from the start, such as a failed load). Give the
+ * control or group it belongs to `aria-describedby={id}`; a whole page's or form's problem is a
+ * `FormAlert`, not this.
+ */
+export function FieldError({
+  id,
+  announce = true,
+  children,
+}: {
+  id?: string | undefined;
+  announce?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <p className="field__error" id={id} role={announce ? "alert" : undefined}>
+      <Icon name="alert" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+export interface FieldGroupProps {
+  /** The group's name: the fieldset's legend, in the label's look. */
+  label: ReactNode;
+  /** Shown under the controls, before any error. */
+  hint?: ReactNode;
+  /** What is wrong with the group as a whole (two rows that clash, nothing chosen). */
+  error?: ReactNode;
+  /** Further classes for the place the group sits in and its rows' layout. */
+  className?: string | undefined;
+  /** The id base for the hint and the error; generated when left out. */
+  id?: string | undefined;
+  children: ReactNode;
+}
+
+/**
+ * A field of several controls (label rows, a list of checkboxes, a time and its unit): a
+ * fieldset without a frame whose legend names the group, with a hint and an error under it, both
+ * describing the group. Each control inside still has its own name.
+ */
+export function FieldGroup({
+  label,
+  hint,
+  error,
+  className,
+  id: givenId,
+  children,
+}: FieldGroupProps) {
+  const generated = useId();
+  const id = givenId ?? generated;
+  const hasHint = hint !== undefined && hint !== null && hint !== false;
+  const hasError = error !== undefined && error !== null && error !== false;
+  const description = [hasError ? `${id}-error` : null, hasHint ? `${id}-hint` : null]
+    .filter((part) => part !== null)
+    .join(" ");
+  return (
+    <fieldset
+      className={className === undefined ? "field field--group" : `field field--group ${className}`}
+      aria-describedby={description === "" ? undefined : description}
+      aria-invalid={hasError ? true : undefined}
+    >
+      <legend className="field__label">{label}</legend>
+      {children}
+      {hasHint ? <FieldHint id={`${id}-hint`}>{hint}</FieldHint> : null}
+      {hasError ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </fieldset>
+  );
+}
+
 type Without<T> = Omit<T, "className" | "id">;
 
 export interface InputProps extends Without<InputHTMLAttributes<HTMLInputElement>> {

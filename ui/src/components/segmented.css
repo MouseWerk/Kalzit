@@ -36,8 +36,24 @@
     cursor: pointer;
   }
 
+  /* An icon or a count in a part sits on the text's line. */
+  .segmented-control__option {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* The small size for a dense toolbar, as small buttons: a shorter part in smaller text. */
+  .segmented-control--small .segmented-control__option {
+    min-height: calc(var(--control-height) - var(--space-2));
+    padding: 0 var(--space-2);
+    font-size: var(--font-size-sm);
+  }
+
   /* Stacked, a part takes the whole width and its words may wrap. */
   .segmented-control[data-stacked] .segmented-control__option {
+    justify-content: flex-start;
     padding-block: var(--space-1);
     text-align: start;
     white-space: normal;
