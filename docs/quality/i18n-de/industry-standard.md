@@ -570,7 +570,16 @@ owner decision (see below); the others follow the approved glossary.
 
 ## Decisions for the owner
 
-Each with options, the recommendation first, ready for a selection menu.
+**Decided by the owner on 2026-12-11: T1 to T15 all take the recommended (first) option.** The
+fix PRs start now, merge only after the 0.8.7 tag and land in 0.8.8. The decided terms are:
+T1 "Ad-hoc-Filter", T3 "Form", T4 "Verknüpfte Panels", T5 "Variante", T6 "Workflow",
+T7 "Jira-Instanz", T8 "Geltungsbereiche", T9 "Item-Key", T10 "Betweenness-Zentralität",
+"Closeness-Zentralität", "Harmonische Zentralität", "Eigenvektor-Zentralität",
+"Zusammenhangskomponenten" / "Starke Zusammenhangskomponenten", "Label-Propagation",
+"Overlap-Koeffizient", T11 "Badge", T12 "k-Kern", T13 "Knoten" in prose, T14 "widerrufen" for
+tokens and "zurückziehen" for invitations, links and snapshots, T15 operator CLIs stay English.
+
+The options as they were put to the owner:
 
 - **T1 Ad-hoc filter name.** (a) "Ad-hoc-Filter" everywhere (recommended: glossary, Duden and
   Grafana de-DE; provisioning already uses it). (b) Keep "Freie Filter" as Kalzit's own name, add it
