@@ -148,7 +148,15 @@ describe("a snapshot's frozen graph", () => {
       between: ["g:Kunde", "g:Lieferant"],
       maxNodes: 0,
     });
-    expect(unknown).toEqual({ nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 });
+    expect(unknown).toEqual({
+      nodes: [],
+      edges: [],
+      nodesOf: 0,
+      edgesOf: 0,
+      missing: 0,
+      fadedNodes: [],
+      fadedEdges: [],
+    });
     // Nothing of it asks the server.
     expect(fetch).not.toHaveBeenCalled();
   });
