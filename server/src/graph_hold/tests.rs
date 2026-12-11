@@ -504,7 +504,7 @@ fn distribution_stops_when_the_request_goes_away_or_runs_out_of_time() {
         serde_json::from_value(json!({ "target": { "kind": "edge" }, "property": "@type" })).unwrap();
     for req in [&catalog, &one, &edges] {
         let e = groups::distribution_with(&h, req, &gone).unwrap_err();
-        assert_eq!((e.field.as_deref(), e.reason.unwrap().code.as_str()), (Some("property"), "steps.cancelled"));
+        assert_eq!((e.field, e.reason.unwrap().code.as_str()), (Some("property"), "steps.cancelled"));
         let e = groups::distribution_with(&h, req, &late).unwrap_err();
         assert_eq!(
             (e.status, e.reason.unwrap().code.as_str()),
