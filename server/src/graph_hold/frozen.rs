@@ -361,7 +361,7 @@ fn partition_for(held: &Held, from: &Held, part: &Partition) -> Partition {
         .iter()
         .map(|n| from.index.by_id.get(&n.id).and_then(|at| part.rank.get(*at as usize)).copied().unwrap_or(u32::MAX))
         .collect();
-    Partition { rank, count: part.count, ran_in: part.ran_in.clone(), reason: part.reason.clone() }
+    Partition { rank, count: part.count, ran_in: part.ran_in, reason: part.reason.clone() }
 }
 
 /// The panel's filters each answer keeps to and the notice the frozen graph adds.

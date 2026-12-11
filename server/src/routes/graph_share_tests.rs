@@ -581,7 +581,7 @@ fn not_kunde_de(nodes: &[Value]) -> Vec<String> {
     nodes
         .iter()
         .map(|n| n["id"].as_str().unwrap().to_string())
-        .filter(|id| id[1..].parse::<usize>().unwrap() % 6 != 0)
+        .filter(|id| !id[1..].parse::<usize>().unwrap().is_multiple_of(6))
         .collect()
 }
 
@@ -624,7 +624,7 @@ async fn visitors_get_the_panels_stored_filters_whatever_they_send() {
     for hit in found.json()["hits"].as_array().unwrap() {
         let id = hit["node"]["id"].as_str().unwrap();
         let i: usize = id[1..].parse().unwrap();
-        assert!(i % 2 == 1 || i % 6 == 0, "{hit}");
+        assert!(i % 2 == 1 || i.is_multiple_of(6), "{hit}");
     }
     t.finish().await;
 }
