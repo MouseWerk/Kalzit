@@ -337,7 +337,8 @@ The options are grouped as in the panel editor:
 - **Click on a node**: the **Action** (details, set the variable, load neighbours), the dashboard
   variable a click sets with the node property it takes, and **Open the details too**.
 - **Layout** (hierarchy only): **Kalzit layers (default)** or **ELK layered**, see below.
-- **Explorer**, **Limits and groups** (**Node limit**, **Group nodes by label**) and **Time**
+- **Explorer**, **Large results** (network; see [Large results](#large-results)), **Limits and
+  groups** (hierarchy and paths: **Node limit**) and **Time**
   (an edge property with a timestamp adds a time slider; separate from the time bar, see
   [Time in the graph](graph-time.md)).
 - **Actions**: a dashboard, a page of Kalzit or an address opened with values of a node, see
@@ -510,6 +511,44 @@ node, Enter loads neighbours or opens a group, Escape clears the selection.
 |---|---|
 | ![A category tree as a hierarchy in layers](../screenshots/graph-hierarchy-dark.png) | ![A shortest path from a customer to a product](../screenshots/graph-path-dark.png) |
 | Hierarchy | Paths |
+
+### Large results
+
+A network whose result has more nodes than its **Node limit** (5,000 unless set, at most 20,000)
+is kept on the server as a whole and drawn as groups: a group stands for its nodes with their
+count, and edges between groups are drawn as one line each. Opening a group draws its nodes or
+its next level; **Divide…** splits a group by a property; a node can be shown next to its group
+and put **Back into the group**. Grouping is a view: the result stays as it is.
+
+**Large results** in the panel editor sets how a network panel does this:
+
+- **Group**: **Automatic** groups only when the result is over the node limit; **Always** groups
+  every result; **Off** shows the result as it is up to the node limit and, above it, asks
+  whether to divide it into groups or to show the best connected nodes.
+- **Levels**: up to three levels, from outside in. The first groups all nodes, by label or by a
+  property; the next ones by a property, of all nodes or of one label's nodes. A property name
+  over 100 characters cannot form a level; the field says so and keeps the levels as they were.
+- **Open on load**: label groups that are open for everyone who opens the panel (at most 20).
+- **Node limit**: how many nodes the panel draws at most.
+- **Bundle edges**: edges between two groups as one line, wider with more edges. Off, closed
+  groups have no lines between them.
+
+What someone opens stays theirs: the levels, the open and divided groups and the nodes shown
+next to their group are kept for that person on that dashboard panel, in a link copied with
+**Share** (inside the organization), and in a saved [exploration](graph-explorations.md). When
+the result has changed, the panel says how many of the kept groups or nodes are no longer in it.
+
+**Table** in the panel's toolbar shows a large result as tables, worked out on the server and
+read a page at a time: **Groups** (a tree with the nodes of each group, their share, **Edges
+inside** and **Edges leaving**; an edge between two groups counts at both), **Nodes**,
+**Edges** and **Bundles**. The nodes and edges can be searched and sorted. **Show nodes** on a group and
+**Show edges** on a bundle open the other tables narrowed to them, **Show all** widens them
+again. The tables do not change what the drawing shows.
+
+Panels of one dashboard with the same query, options and time range share one read and one kept
+result; a panel that asks while the read runs follows its progress. A [report](reports.md) draws
+a large network as the panel's saved groups, with a line such as "4 groups for 100,000 nodes".
+On a [public link](sharing.md) a network shows at most its node limit.
 
 Graph steps (counts per label, degree, top N, shared neighbours, a table from the graph) work on
 a graph panel's result as in Explore; see [Graph steps](explore.md#graph-steps).
