@@ -161,6 +161,38 @@ describe("a held result on the canvas", () => {
     await waitFor(() => expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.open).toBe(true));
   });
 
+  it("records opening and closing a group as steps Ctrl+Z takes back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 78_400, true), group("g:Produkt", 3)]));
+        }
+        return lines([
+          { type: "nodes", items: [{ id: "p1", labels: ["Produkt"], properties: {} }] },
+          { type: "end", nodesOf: 1, edgesOf: 0, missing: 0 },
+        ]);
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    const steps: { label: string; undo: () => void; redo: () => void }[] = [];
+    act(() => canvas?.setRecorder((label, undo, redo) => steps.push({ label, undo, redo })));
+    act(() => canvas?.open("g:Produkt"));
+    await waitFor(() => expect(ids()).toContain("p1"));
+    expect(steps.map((s) => s.label)).toEqual([expect.stringMatching(/graphCanvas.step.opened/)]);
+    act(() => steps[0]?.undo());
+    await waitFor(() => expect(ids()).not.toContain("p1"));
+    expect(canvas?.view.groups.get(groupNodeId("g:Produkt"))?.open).toBe(false);
+    act(() => steps[0]?.redo());
+    await waitFor(() => expect(ids()).toContain("p1"));
+    act(() => canvas?.close("g:Produkt"));
+    await waitFor(() => expect(ids()).not.toContain("p1"));
+    expect(steps.at(-1)?.label).toMatch(/graphCanvas.step.closedOne/);
+    act(() => steps.at(-1)?.undo());
+    await waitFor(() => expect(ids()).toContain("p1"));
+  });
+
   it("says plainly when the result expired and reads it again once", async () => {
     vi.stubGlobal(
       "fetch",
@@ -222,7 +254,7 @@ describe("a held result on the canvas", () => {
     await waitFor(() => expect(ids()).toContain("k7"));
     expect(canvas?.isPulled("k7")).toBe(true);
     expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.caption).toMatch(/captionPulled/);
-    act(() => canvas?.pullBack("k7"));
+    act(() => canvas?.pullBack("k7", "Kunde 7"));
     await waitFor(() => expect(ids()).not.toContain("k7"));
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ElkUnavailable, elkLayout } from "./elkLayout";
+import { discPlace } from "./held/rings";
 import { ForceLayout, forceIterations, seedPositions } from "./layoutEngine";
 import type { LayoutGuide, LayoutMessage, LayoutMode, LayoutRequest } from "./layoutProtocol";
 import type { LayoutInput } from "./layouts/inputs";
@@ -8,6 +9,9 @@ import { keepFixed } from "./layouts/shared";
 import { type ElkSettings, usesSeed } from "./options";
 import { NO_PINNED_NODES, type PinnedPositions } from "./pinned";
 import { type GraphView, nodeIdOfKey } from "./view";
+
+/** The distance between neighbours in an opened group's start disc, in layout units. */
+const DISC_SPACING = 10;
 
 /**
  * Runs the layout of a view and keeps its newest positions. Layouts run in a worker; where
@@ -152,6 +156,18 @@ export function layoutRequest(
         start[2 * i + 1] = at[1];
         known[i] = 1;
       }
+    });
+    // The nodes of a held result's group opened just now fill a disc where the group stood,
+    // the best connected (the server's order) in the middle (board Graph087, D16).
+    const filled = new Map<number, number>();
+    view.nodes.forEach((node, i) => {
+      if (known[i] !== 0 || node.within === undefined || known[node.within] !== 1) return;
+      const at = filled.get(node.within) ?? 0;
+      filled.set(node.within, at + 1);
+      const [dx, dy] = discPlace(at, DISC_SPACING);
+      start[2 * i] = (start[2 * node.within] as number) + dx;
+      start[2 * i + 1] = (start[2 * node.within + 1] as number) + dy;
+      known[i] = 2;
     });
     view.edges.forEach((edge) => {
       for (const [from, to] of [

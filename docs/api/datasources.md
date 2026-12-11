@@ -2514,7 +2514,10 @@ asks a data source.
   with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
   fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
   `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
-  (on phones at most 5,000 nodes and 25,000 edges).
+  (on phones at most 5,000 nodes and 25,000 edges). With `"between": ["<group>", "<group>"]`
+  (two other groups, without `group` and `ids`, else `422` with `graph.level_invalid`) the answer
+  has no nodes, only the edges between the two groups' nodes in both directions within
+  `maxEdges`: the canvas draws them between two open groups, as bundled arcs from 2,000 on.
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`.
