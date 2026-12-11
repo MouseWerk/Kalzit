@@ -95,8 +95,20 @@ function withTypes(kept: Notice, added: Notice): Notice {
  * the same data always draws the same graph.
  */
 export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions): GraphModel {
-  const nodeById = new Map<string, { labels: string[]; properties: Record<string, unknown> }>();
-  const edgeById = new Map<string, GraphSet["edges"][number]>();
+  // Results reach 100,000 nodes and 500,000 edges, of which the panel keeps a part: nodes and
+  // edges are gathered by position (a node's place in `nodeIdList`), each id looked up once, and a
+  // node's labels and properties are the result's own until a later result adds to them.
+  const nodeAt = new Map<string, number>();
+  const nodeIdList: string[] = [];
+  const nodeLabels: string[][] = [];
+  const nodeProps: Record<string, unknown>[] = [];
+  const copied: boolean[] = [];
+  // Edge ids are unique within one result (adapter.ts; the server's GraphBuilder keeps each edge
+  // once): only edges of several results are merged by id before the cut. The kept edges are
+  // checked once more, so a repeated id never draws twice whatever a source sends.
+  const merge = sets.length > 1;
+  const edgeAt = new Map<string, number>();
+  const edgeList: GraphSet["edges"][number][] = [];
   const paths: GraphPath[] = [];
   const suggestedRaw: GraphSet["edges"] = [];
   const labelOrder: string[] = [];
@@ -135,14 +147,25 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
       }
     }
     for (const node of set.nodes) {
-      const known = nodeById.get(node.id);
-      if (known === undefined) {
-        nodeById.set(node.id, { labels: [...node.labels], properties: { ...node.properties } });
+      const at = nodeAt.get(node.id);
+      if (at === undefined) {
+        nodeAt.set(node.id, nodeIdList.length);
+        nodeIdList.push(node.id);
+        nodeLabels.push(node.labels);
+        nodeProps.push(node.properties ?? {});
+        copied.push(false);
       } else {
-        for (const label of node.labels) {
-          if (!known.labels.includes(label)) known.labels.push(label);
+        // Copied before the first change: the results stay as they came.
+        if (copied[at] !== true) {
+          nodeLabels[at] = [...(nodeLabels[at] as string[])];
+          nodeProps[at] = { ...nodeProps[at] };
+          copied[at] = true;
         }
-        Object.assign(known.properties, node.properties);
+        const labels = nodeLabels[at] as string[];
+        for (const label of node.labels) {
+          if (!labels.includes(label)) labels.push(label);
+        }
+        Object.assign(nodeProps[at] as Record<string, unknown>, node.properties);
       }
       const first = node.labels[0];
       if (first !== undefined && !seenLabels.has(first)) {
@@ -151,7 +174,18 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
       }
     }
     for (const edge of set.edges) {
-      edgeById.set(edge.id, edge);
+      if (merge) {
+        // A repeated id takes the later edge, in the place of the first.
+        const at = edgeAt.get(edge.id);
+        if (at === undefined) {
+          edgeAt.set(edge.id, edgeList.length);
+          edgeList.push(edge);
+        } else {
+          edgeList[at] = edge;
+        }
+      } else {
+        edgeList.push(edge);
+      }
       if (!seenTypes.has(edge.type)) {
         seenTypes.add(edge.type);
         edgeTypes.push(edge.type);
@@ -162,39 +196,57 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
   }
 
   // Degrees over every edge whose ends exist, before the cut, so the cut keeps the hubs.
-  const ids = [...nodeById.keys()];
-  const position = new Map(ids.map((id, i) => [id, i]));
-  const fullDegree = new Uint32Array(ids.length);
+  const count = nodeIdList.length;
+  // Each edge's ends by node position, -1 for an end that is not in the result.
+  const from = new Int32Array(edgeList.length);
+  const to = new Int32Array(edgeList.length);
+  const fullDegree = new Uint32Array(count);
   let dangling = 0;
-  for (const edge of edgeById.values()) {
-    const s = position.get(edge.from);
-    const t = position.get(edge.to);
-    if (s === undefined || t === undefined) {
+  for (let e = 0; e < edgeList.length; e++) {
+    const edge = edgeList[e] as GraphSet["edges"][number];
+    const s = nodeAt.get(edge.from) ?? -1;
+    const t = nodeAt.get(edge.to) ?? -1;
+    from[e] = s;
+    to[e] = t;
+    if (s < 0 || t < 0) {
       dangling++;
       continue;
     }
-    fullDegree[s] = (fullDegree[s] ?? 0) + 1;
-    fullDegree[t] = (fullDegree[t] ?? 0) + 1;
+    fullDegree[s] = (fullDegree[s] as number) + 1;
+    fullDegree[t] = (fullDegree[t] as number) + 1;
   }
 
+  // Each node's index among the kept ones, -1 for one the limit drops.
   const limit = Math.max(0, options.nodeLimit);
-  let kept = ids;
-  if (ids.length > limit) {
-    const order = ids.map((_, i) => i);
-    order.sort((a, b) => (fullDegree[b] ?? 0) - (fullDegree[a] ?? 0) || a - b);
-    const keep = new Uint8Array(ids.length);
-    for (let i = 0; i < limit; i++) keep[order[i] ?? 0] = 1;
-    kept = ids.filter((_, i) => keep[i] === 1);
+  const keptAt = new Int32Array(count);
+  let keptCount = count;
+  if (count > limit) {
+    const order = Uint32Array.from({ length: count }, (_, i) => i);
+    order.sort((a, b) => (fullDegree[b] as number) - (fullDegree[a] as number) || a - b);
+    keptAt.fill(-1);
+    for (let i = 0; i < limit; i++) keptAt[order[i] as number] = 0;
+    keptCount = limit;
+  }
+  let next = 0;
+  for (let i = 0; i < count; i++) {
+    if (keptAt[i] === 0) keptAt[i] = next++;
   }
 
   const index = new Map<string, number>();
   const labelIndex = new Map(labelOrder.map((label, i) => [label, i]));
-  const nodes: ModelNode[] = kept.map((id, i) => {
-    index.set(id, i);
-    const data = nodeById.get(id) as { labels: string[]; properties: Record<string, unknown> };
-    const node = { id, labels: data.labels, properties: data.properties };
-    const first = data.labels[0];
-    return {
+  const nodes: ModelNode[] = new Array(keptCount);
+  for (let i = 0; i < count; i++) {
+    const at = keptAt[i] as number;
+    if (at < 0) continue;
+    const id = nodeIdList[i] as string;
+    index.set(id, at);
+    const node = {
+      id,
+      labels: nodeLabels[i] as string[],
+      properties: nodeProps[i] as Record<string, unknown>,
+    };
+    const first = node.labels[0];
+    nodes[at] = {
       ...node,
       caption: nodeCaption(node, options.caption),
       label: first === undefined ? -1 : (labelIndex.get(first) ?? -1),
@@ -202,15 +254,31 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
       inDegree: 0,
       outDegree: 0,
     };
-  });
+  }
 
-  const edges: ModelEdge[] = [];
-  for (const edge of edgeById.values()) {
-    const source = index.get(edge.from);
-    const target = index.get(edge.to);
-    if (source === undefined || target === undefined) {
+  // The kept edges, a repeated id as the later edge in the place of the first.
+  const keptEdges: number[] = [];
+  const keptEdgeAt = new Map<string, number>();
+  for (let e = 0; e < edgeList.length; e++) {
+    const sourceAt = from[e] as number;
+    const targetAt = to[e] as number;
+    if (sourceAt < 0 || targetAt < 0 || keptAt[sourceAt] === -1 || keptAt[targetAt] === -1) {
       continue;
     }
+    const id = (edgeList[e] as GraphSet["edges"][number]).id;
+    const at = keptEdgeAt.get(id);
+    if (at === undefined) {
+      keptEdgeAt.set(id, keptEdges.length);
+      keptEdges.push(e);
+    } else {
+      keptEdges[at] = e;
+    }
+  }
+  const edges: ModelEdge[] = [];
+  for (const e of keptEdges) {
+    const source = keptAt[from[e] as number] as number;
+    const target = keptAt[to[e] as number] as number;
+    const edge = edgeList[e] as GraphSet["edges"][number];
     edges.push({ id: edge.id, type: edge.type, source, target, properties: edge.properties });
     const s = nodes[source] as ModelNode;
     const t = nodes[target] as ModelNode;
@@ -237,8 +305,8 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
     edgeTypes,
     paths,
     suggested,
-    total: { nodes: ids.length, edges: edgeById.size - dangling },
-    cut: kept.length < ids.length,
+    total: { nodes: count, edges: edgeList.length - dangling },
+    cut: keptCount < count,
     dangling,
     truncated,
     notices,
