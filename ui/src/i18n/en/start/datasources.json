@@ -1156,6 +1156,5 @@
   "datasources.reason.proxy.not_socks": "The proxy does not answer as SOCKS5. Check the start of the address: perhaps http://.",
   "datasources.reason.proxy.bad_answer": "The proxy’s answer could not be read.",
   "datasources.reason.proxy.connection_lost": "The connection to the proxy broke.",
-  "datasources.reason.graph.cancelled": "Cancelled.",
   "datasources.reason.graph.level_forbidden": "Community and component levels need the right to run queries on this data source."
 }

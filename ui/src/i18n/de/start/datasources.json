@@ -1156,6 +1156,5 @@
   "datasources.reason.proxy.not_socks": "Der Proxy antwortet nicht als SOCKS5. Prüfe den Anfang der Adresse: vielleicht http://.",
   "datasources.reason.proxy.bad_answer": "Die Antwort des Proxys ließ sich nicht lesen.",
   "datasources.reason.proxy.connection_lost": "Die Verbindung zum Proxy ist abgebrochen.",
-  "datasources.reason.graph.cancelled": "Abgebrochen.",
   "datasources.reason.graph.level_forbidden": "Community- und Komponenten-Ebenen brauchen das Recht, Abfragen auf dieser Datenquelle auszuführen."
 }

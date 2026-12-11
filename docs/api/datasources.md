@@ -3884,9 +3884,10 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |
 | `graph.group_unknown` | | the held result has no such group (with these levels and filters) |
 | `graph.level_invalid` | | the grouping levels, groups to divide or ids are not valid (too many, or the first level names a label) |
+| `graph.level_forbidden` | | community and component levels on a panel's result need `datasources:query` on its source |
 | `graph.property_unsuitable` | `key` | the property has mostly distinct text values and divides into no useful groups |
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
-| `graph.filter_unsupported` | | edge filters and formatted time filters do not work on a held result yet |
+| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet |
 | `graph.search_invalid` | | the search text is empty or too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
