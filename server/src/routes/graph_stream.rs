@@ -465,8 +465,9 @@ impl Driver {
             self.send(&end).await;
             return;
         }
-        // A client gone before it learnt the id never asks for it; only a free read's is kept,
-        // since the client asks for what a closed read kept.
+        // A client gone before it learnt the id never asks for it; only a free read without steps
+        // (`keep_partial`) is kept, since the client asks for what a closed read kept. A panel's
+        // read and a free read with steps hold nothing then.
         if self.gone && !self.hold.keep_partial {
             return;
         }

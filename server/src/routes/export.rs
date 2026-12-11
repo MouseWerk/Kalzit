@@ -440,9 +440,9 @@ pub(crate) enum HeldContent {
 }
 
 /// A held result's file as any export is made: `data:export` (the route's access), the export
-/// slots, the spool folder, the time limit of the query timeout and the audit entry. No query
-/// runs: the file comes from what the server holds. `summary` names what the audit entry says
-/// besides the counts; never ids or values.
+/// slots, the spool folder, the export's own time limit (`export_limits.make`) and the audit
+/// entry. No query runs: the file comes from what the server holds. `summary` names what the
+/// audit entry says besides the counts; never ids or values.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn export_held(
     state: &AppState,

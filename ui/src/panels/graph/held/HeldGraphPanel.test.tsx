@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet } from "../../../api/generated/shapes";
-import type { HeldGraphSet } from "../../../features/datasources/heldResults";
+import { HELD_STATUS_KEY, type HeldGraphSet } from "../../../features/datasources/heldResults";
 import { chooseOption, optionValues, waitForOption } from "../../../test/select";
 import type { PanelGraph } from "../../types";
 import type { GraphFilterSet } from "../filters/model";
@@ -90,7 +90,7 @@ afterEach(() => {
 });
 
 describe("a held result's levels", () => {
-  /** The panel with its state saying `mayWorkOut`, and the summaries it asks for. */
+  /** The panel with its state saying `mayWorkOut`, its query client and the summaries it asks for. */
   function withRights(mayWorkOut: boolean) {
     const summaries: Record<string, unknown>[] = [];
     vi.stubGlobal(
@@ -105,23 +105,27 @@ describe("a held result's levels", () => {
         return Response.json(summary([group("g:Kunde", 78_400), group("g:Produkt", 3)]));
       }),
     );
-    screenOf([heldGraph()]);
-    return summaries;
+    const { client } = screenOf([heldGraph()]);
+    return { summaries, client };
   }
 
   it("offers communities and components only to those who may run the step", async () => {
-    withRights(false);
+    const { client } = withRights(false);
     fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.groups" }));
     const by = screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ });
+    // The status has landed, not only been asked for: the card renders with it before the checks.
     await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/r_1$/), expect.anything()),
+      expect(client.getQueryData([HELD_STATUS_KEY, "o1", "r_1"])).toMatchObject({
+        mayWorkOut: false,
+      }),
     );
+    await act(async () => {});
     expect(optionValues(by)).not.toContain("c:louvain");
     expect(optionValues(by)).not.toContain("k");
   });
 
   it("asks before working out communities, and applies components at once", async () => {
-    const summaries = withRights(true);
+    const { summaries } = withRights(true);
     fireEvent.click(await screen.findByRole("button", { name: "graphCanvas.held.groups" }));
     const by = screen.getByRole("combobox", { name: /graphCanvas.held.levels.by/ });
     // The status with `mayWorkOut` arrives after the card opens; the list stays open meanwhile.
@@ -255,6 +259,38 @@ describe("a held result on the canvas", () => {
     await waitFor(() => expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.open).toBe(true));
   });
 
+  it("records opening and closing a group as steps Ctrl+Z takes back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/summary")) {
+          return Response.json(summary([group("g:Kunde", 78_400, true), group("g:Produkt", 3)]));
+        }
+        return lines([
+          { type: "nodes", items: [{ id: "p1", labels: ["Produkt"], properties: {} }] },
+          { type: "end", nodesOf: 1, edgesOf: 0, missing: 0 },
+        ]);
+      }),
+    );
+    screenOf([heldGraph()]);
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    const steps: { label: string; undo: () => void; redo: () => void }[] = [];
+    act(() => canvas?.setRecorder((label, undo, redo) => steps.push({ label, undo, redo })));
+    act(() => canvas?.open("g:Produkt"));
+    await waitFor(() => expect(ids()).toContain("p1"));
+    expect(steps.map((s) => s.label)).toEqual([expect.stringMatching(/graphCanvas.step.opened/)]);
+    act(() => steps[0]?.undo());
+    await waitFor(() => expect(ids()).not.toContain("p1"));
+    expect(canvas?.view.groups.get(groupNodeId("g:Produkt"))?.open).toBe(false);
+    act(() => steps[0]?.redo());
+    await waitFor(() => expect(ids()).toContain("p1"));
+    act(() => canvas?.close("g:Produkt"));
+    await waitFor(() => expect(ids()).not.toContain("p1"));
+    expect(steps.at(-1)?.label).toMatch(/graphCanvas.step.closedOne/);
+    act(() => steps.at(-1)?.undo());
+    await waitFor(() => expect(ids()).toContain("p1"));
+  });
+
   it("says plainly when the result expired and reads it again once", async () => {
     vi.stubGlobal(
       "fetch",
@@ -316,7 +352,7 @@ describe("a held result on the canvas", () => {
     await waitFor(() => expect(ids()).toContain("k7"));
     expect(canvas?.isPulled("k7")).toBe(true);
     expect(canvas?.view.groups.get(groupNodeId("g:Kunde"))?.caption).toMatch(/captionPulled/);
-    act(() => canvas?.pullBack("k7"));
+    act(() => canvas?.pullBack("k7", "Kunde 7"));
     await waitFor(() => expect(ids()).not.toContain("k7"));
   });
 

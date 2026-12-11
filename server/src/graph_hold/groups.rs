@@ -252,6 +252,10 @@ pub struct OpenRequest {
     /// refusal.
     #[serde(default)]
     pub partial: bool,
+    /// Two open groups: only the edges between their nodes, in both directions, within
+    /// `max_edges` (the bundled arcs between open groups, board Graph087 frame 11). No nodes.
+    #[serde(default)]
+    pub between: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1202,6 +1206,9 @@ pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions,
         return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
     }
     let g = Grouped::of(held, req.view(partitions), work)?;
+    if !req.between.is_empty() {
+        return between(held, &g, req, max_edges);
+    }
     let mut members: Vec<u32> = Vec::new();
     if let Some(group) = &req.group {
         let Some((depth, _)) = g.steps.get(group) else {
@@ -1282,6 +1289,42 @@ pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions,
         faded_nodes,
         faded_edges,
     })
+}
+
+/// The edges between the nodes of two groups, both ways, in result order within `max_edges`;
+/// `edges_of` counts them all. The groups are named alone: no nodes, no ids, no single group.
+/// Hiding filters leave edges out as when a group opens; dimming ones name the faded edges.
+fn between<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest, max_edges: usize) -> ApiResult<Opened<'a>> {
+    let [first, second] = req.between.as_slice() else {
+        return Err(invalid("between", "graph.level_invalid", "between names exactly two groups"));
+    };
+    if req.group.is_some() || !req.ids.is_empty() || first == second {
+        return Err(invalid("between", "graph.level_invalid", "between names two other groups and nothing else"));
+    }
+    let side = |group: &String| -> ApiResult<Vec<bool>> {
+        let Some((depth, _)) = g.steps.get(group) else {
+            return Err(invalid("between", "graph.group_unknown", "the result has no such group"));
+        };
+        Ok(g.paths.iter().map(|path| path.get(*depth) == Some(group)).collect())
+    };
+    let (a, b) = (side(first)?, side(second)?);
+    let dims = g.passes.dims();
+    let mut edges = Vec::new();
+    let mut faded_edges = Vec::new();
+    let mut edges_of = 0;
+    for (k, (e, &(from, to))) in held.graph.edges.iter().zip(&held.index.ends).enumerate() {
+        let (i, j) = (from as usize, to as usize);
+        if ((a[i] && b[j]) || (b[i] && a[j])) && !g.passes.edge_left_out(k) {
+            edges_of += 1;
+            if edges.len() < max_edges {
+                edges.push(e);
+                if dims && !g.passes.edge_matches(k, from, to) {
+                    faded_edges.push(e.id.as_str());
+                }
+            }
+        }
+    }
+    Ok(Opened { nodes: Vec::new(), edges, nodes_of: 0, edges_of, missing: 0, faded_nodes: Vec::new(), faded_edges })
 }
 
 /// `graph.draw_budget`: `nodes` do not fit into `max` free places; `next` whether the group divides
@@ -1603,7 +1646,7 @@ fn target_key(target: &FilterTarget) -> (u8, String) {
 /// Every filterable property of the result: per node label its properties, per edge type its
 /// own, then the label and degree of all nodes and the type of all edges (as `filterCatalog`).
 /// Lists of lists and maps, which no filter reads, are left out.
-pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
+pub fn catalog(held: &Held, control: &Control) -> ApiResult<Vec<CatalogEntry>> {
     let mut tallies: BTreeMap<((u8, String), String), (FilterTarget, Tally)> = BTreeMap::new();
     let mut add = |target: FilterTarget, property: &str, values: Vec<Read>| {
         if values.is_empty() {
@@ -1612,14 +1655,16 @@ pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
         let key = (target_key(&target), property.to_string());
         tallies.entry(key).or_insert_with(|| (target, Tally::default())).1.add(&values);
     };
-    for node in &held.graph.nodes {
+    for (i, node) in held.graph.nodes.iter().enumerate() {
+        control.every(i).map_err(|d| work_error(d, "property"))?;
         for label in &node.labels {
             for (key, value) in &node.properties {
                 add(FilterTarget::Node { label: Some(label.clone()) }, key, reads(Some(value)));
             }
         }
     }
-    for edge in &held.graph.edges {
+    for (k, edge) in held.graph.edges.iter().enumerate() {
+        control.every(k).map_err(|d| work_error(d, "property"))?;
         for (key, value) in &edge.properties {
             add(FilterTarget::Edge { edge_type: Some(edge.edge_type.clone()) }, key, reads(Some(value)));
         }
@@ -1635,9 +1680,8 @@ pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
         (FilterTarget::Node { label: None }, DEGREE_PROPERTY),
         (FilterTarget::Edge { edge_type: None }, TYPE_PROPERTY),
     ] {
-        if let Ok(d) =
-            distribution(held, &DistributionRequest { target: Some(target.clone()), property: Some(property.into()) })
-            && let DistributionAnswer::One(d) = d
+        let req = DistributionRequest { target: Some(target.clone()), property: Some(property.into()) };
+        if let DistributionAnswer::One(d) = distribution_with(held, &req, control)?
             && d.with_value > 0
         {
             out.push(CatalogEntry {
@@ -1652,7 +1696,7 @@ pub fn catalog(held: &Held) -> Vec<CatalogEntry> {
             });
         }
     }
-    out
+    Ok(out)
 }
 
 /// Equal steps between the smallest and the largest value, as the filter bar's histogram.
@@ -1682,7 +1726,15 @@ fn histogram(values: &[f64]) -> Vec<Bin> {
 
 /// The catalog (no property) or one property's histogram or values over the whole result.
 pub fn distribution(held: &Held, req: &DistributionRequest) -> ApiResult<DistributionAnswer> {
-    let Some(property) = &req.property else { return Ok(DistributionAnswer::Catalog { catalog: catalog(held) }) };
+    distribution_with(held, req, &Control::unbounded())
+}
+
+/// `distribution` within `control`: it scans the whole result, so a request that went away or ran
+/// out of time stops (`steps.cancelled`, `steps.timeout`).
+pub fn distribution_with(held: &Held, req: &DistributionRequest, control: &Control) -> ApiResult<DistributionAnswer> {
+    let Some(property) = &req.property else {
+        return Ok(DistributionAnswer::Catalog { catalog: catalog(held, control)? });
+    };
     if property.is_empty() || property.chars().count() > MAX_KEY_CHARS {
         return Err(invalid("property", "graph.filter_invalid", "name a property of 1 to 200 characters"));
     }
@@ -1692,6 +1744,7 @@ pub fn distribution(held: &Held, req: &DistributionRequest) -> ApiResult<Distrib
     match &target {
         FilterTarget::Node { .. } => {
             for (i, node) in held.graph.nodes.iter().enumerate() {
+                control.every(i).map_err(|d| work_error(d, "property"))?;
                 if let Some(values) = node_values(&target, property, node, held.index.degree[i]) {
                     tally.add(&values);
                     all.push(values);
@@ -1699,7 +1752,8 @@ pub fn distribution(held: &Held, req: &DistributionRequest) -> ApiResult<Distrib
             }
         }
         FilterTarget::Edge { .. } => {
-            for edge in &held.graph.edges {
+            for (k, edge) in held.graph.edges.iter().enumerate() {
+                control.every(k).map_err(|d| work_error(d, "property"))?;
                 if let Some(values) = edge_values(&target, property, edge) {
                     tally.add(&values);
                     all.push(values);

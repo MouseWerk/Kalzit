@@ -2534,7 +2534,12 @@ asks a data source.
   with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
   fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
   `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
-  (on phones at most 5,000 nodes and 25,000 edges).
+  (on phones at most 5,000 nodes and 25,000 edges). With `"between": ["<group>", "<group>"]`
+  (two other groups, without `group` and `ids`, else `422` with `graph.level_invalid`) the answer
+  has no nodes, only the edges between the two groups' nodes in both directions within
+  `maxEdges`: the canvas draws them between two open groups, as bundled arcs from 2,000 on.
+  `filters` apply to them as to an opened group: hiding ones leave edges out, dimming ones name
+  the edges that do not match in `fadedEdges`.
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`. Only nodes that match the filters are found, whether they hide or
@@ -2545,7 +2550,9 @@ asks a data source.
   `inScope`, `withValue`, `min`, `max`, `distinct`; at most 500), then `@label`, `@degree` and
   `@type`. With `property` (and `target`, default all nodes): `kind`, `inScope`, `withValue`,
   `bins` (`from`, `to`, `count`; at most 24 equal steps) for numbers and times, or `values`
-  (`value`, `count`; the 200 most frequent) and `distinct` for text.
+  (`value`, `count`; the 200 most frequent) and `distinct` for text. Both scan the whole result
+  within the query timeout and stop when the request goes away (`504` with `steps.timeout`, `422`
+  with `steps.cancelled` on `property`).
 - `POST …/export` `{"format", "language", "levels", "filters", "expand", "nodes", "title"}`
   (needs `data:export`): the result as a file, made on the server from what it holds, with the
   export limits, slots and audit entry of every export (`data.exported`, without ids or values).

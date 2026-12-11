@@ -413,10 +413,12 @@ test.describe("Large graph results on the canvas", () => {
     });
     await run(page, sourceId);
     const result = page.getByRole("region", { name: t("explore.result") });
-    await expect(result.getByText(t("graphCanvas.held.expired")).first()).toBeVisible({
+    // The expired note gives way to "Neu gelesen" once the new result is there (frame 17, D22);
+    // with mocked answers that is at once, so the read again and its note are what stay.
+    await expect.poll(() => reads, { timeout: STEP_MS }).toBe(2);
+    await expect(result.getByText(t("graphCanvas.held.reopened")).first()).toBeVisible({
       timeout: STEP_MS,
     });
-    await expect.poll(() => reads, { timeout: STEP_MS }).toBe(2);
     await expect(
       result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }),
     ).toBeVisible();

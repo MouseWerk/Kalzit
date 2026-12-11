@@ -490,6 +490,32 @@ fn distribution_counts_the_whole_result() {
 }
 
 #[test]
+fn distribution_stops_when_the_request_goes_away_or_runs_out_of_time() {
+    use crate::analysis::steps::Control;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    let h = shop();
+    let gone = Control::new(Arc::new(AtomicBool::new(true)), 30);
+    let late = Control::new(Arc::new(AtomicBool::new(false)), 0);
+    let catalog = groups::DistributionRequest::default();
+    let one: groups::DistributionRequest =
+        serde_json::from_value(json!({ "target": { "kind": "node" }, "property": "land" })).unwrap();
+    let edges: groups::DistributionRequest =
+        serde_json::from_value(json!({ "target": { "kind": "edge" }, "property": "@type" })).unwrap();
+    for req in [&catalog, &one, &edges] {
+        let e = groups::distribution_with(&h, req, &gone).unwrap_err();
+        assert_eq!((e.field.as_deref(), e.reason.unwrap().code.as_str()), (Some("property"), "steps.cancelled"));
+        let e = groups::distribution_with(&h, req, &late).unwrap_err();
+        assert_eq!(
+            (e.status, e.reason.unwrap().code.as_str()),
+            (axum::http::StatusCode::GATEWAY_TIMEOUT, "steps.timeout")
+        );
+    }
+    let fine = Control::new(Arc::new(AtomicBool::new(false)), 30);
+    assert_eq!(groups::distribution_with(&h, &one, &fine).unwrap(), groups::distribution(&h, &one).unwrap());
+}
+
+#[test]
 fn partitions_are_kept_with_the_result_up_to_a_few() {
     let h = islands();
     let part = |count| {
@@ -528,6 +554,56 @@ fn opening_fits_the_free_places_or_says_what_it_would_take() {
     assert_eq!((pulled.nodes.len(), pulled.missing), (1, 1));
     let e = open(OpenRequest { group: Some("g:Nichts".into()), ..Default::default() }).unwrap_err();
     assert_eq!(e.reason.unwrap().code, "graph.group_unknown");
+}
+
+#[test]
+fn between_two_groups_answers_only_the_edges_that_join_them() {
+    let h = shop();
+    let open = |req: OpenRequest| groups::open(&h, &req);
+    let pair = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    let all = open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), ..Default::default() }).unwrap();
+    assert!(all.nodes.is_empty(), "no nodes: both groups are already drawn");
+    assert_eq!((all.edges.len(), all.edges_of), (6, 6), "the six KAUFT edges, not EMPFAHL inside Kunde");
+    let back = open(OpenRequest { between: pair("g:Produkt", "g:Kunde"), ..Default::default() }).unwrap();
+    assert_eq!(back.edges_of, 6, "both directions count, whichever group comes first");
+    let cut =
+        open(OpenRequest { between: pair("g:Kunde", "g:Produkt"), max_edges: Some(2), ..Default::default() }).unwrap();
+    assert_eq!((cut.edges.len(), cut.edges_of), (2, 6));
+    let supply = open(OpenRequest { between: pair("g:Lieferant", "g:Produkt"), ..Default::default() }).unwrap();
+    let ids: Vec<&str> = supply.edges.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["s0", "s1", "s2"]);
+    for wrong in [
+        OpenRequest { between: vec!["g:Kunde".into()], ..Default::default() },
+        OpenRequest { between: pair("g:Kunde", "g:Kunde"), ..Default::default() },
+        OpenRequest { between: pair("g:Kunde", "g:Produkt"), ids: vec!["p0".into()], ..Default::default() },
+    ] {
+        assert_eq!(open(wrong).unwrap_err().reason.unwrap().code, "graph.level_invalid");
+    }
+    let e = open(OpenRequest { between: pair("g:Kunde", "g:Nichts"), ..Default::default() }).unwrap_err();
+    assert_eq!(e.reason.unwrap().code, "graph.group_unknown");
+}
+
+#[test]
+fn between_two_groups_keeps_to_the_filters() {
+    let h = shop();
+    let pair = vec!["g:Kunde".to_string(), "g:Produkt".to_string()];
+    let filters = |mode: &str| {
+        serde_json::from_value(json!({ "mode": mode, "filters": [
+            { "id": "f", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+              "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }
+        ] }))
+        .unwrap()
+    };
+    let hidden =
+        groups::open(&h, &OpenRequest { between: pair.clone(), filters: Some(filters("hide")), ..Default::default() })
+            .unwrap();
+    let ids: Vec<&str> = hidden.edges.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!((ids, hidden.edges_of), (vec!["b0", "b1", "b2"], 3), "only the customers from Germany buy");
+    let dimmed =
+        groups::open(&h, &OpenRequest { between: pair, filters: Some(filters("dim")), ..Default::default() }).unwrap();
+    assert_eq!(dimmed.edges_of, 6);
+    assert_eq!(dimmed.faded_edges, ["b3", "b4", "b5"], "the others come faded");
+    assert!(dimmed.faded_nodes.is_empty(), "no nodes: both groups are already drawn");
 }
 
 #[test]

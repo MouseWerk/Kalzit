@@ -259,7 +259,10 @@ async fn distribution(
     JsonBody(req): JsonBody<DistributionRequest>,
 ) -> ApiResult<Json<DistributionAnswer>> {
     let held = owned(&state, &ctx, &id).await?;
-    Ok(Json(blocking(held, move |h| groups::distribution(h, &req)).await?))
+    // The catalog and histograms scan the whole result: within the query timeout, and stopped
+    // when the request goes away.
+    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    Ok(Json(blocking(held, move |h| groups::distribution_with(h, &req, &work.control)).await?))
 }
 
 // ---------------------------------------------------------------------------------------------

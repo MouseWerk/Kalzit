@@ -192,6 +192,8 @@ export async function openHeld(
     /** The edges still free on the canvas; more answer `409 graph.draw_budget`. */
     maxEdges?: number;
     partial?: boolean;
+    /** Two open groups: only the edges between them, no nodes (the bundled arcs, frame 11). */
+    between?: readonly [string, string];
   },
   signal?: AbortSignal,
 ): Promise<HeldOpened> {
