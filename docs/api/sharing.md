@@ -296,7 +296,10 @@ alone, as visitors do: other levels would show the values of a property the pane
 (`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
 sent: the server works it out from the result and leaves out a node the result does not hold.
 An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
-with the open groups' nodes beside them, as the canvas asks for them.
+with the open groups' nodes beside them, as the canvas asks for them. The edges between two open
+groups a bundle joins (the bundled arcs) are frozen as the canvas asks for them too: per pair, the
+later group's edge budget less its own inner edges, shared evenly among the earlier groups it is
+joined to.
 Freezing runs off the request threads within `datasources.query_timeout_secs` (`504
 query_timeout`) and stops when the request goes away. The view applies to the first such graph of the panel; a panel without one, and any
 further large graph, keeps its overview by label with nothing open. Levels the result cannot
@@ -305,12 +308,13 @@ group that grew since the canvas drew it keeps its best connected nodes within i
 
 Such a graph is stored in the `graph` shape with what is drawn in `nodes` and `edges` (trimmed as
 for visitors) and a `frozen` entry: `levels`, `expand`, `open`, `pulled`, the `summary` of the
-groups and bundles, `answers` (one per open group with the pulled-out nodes, and one for the
-pulled-out nodes alone, each `{ group?, nodes, edges, nodesOf, edgesOf, missing }` with
-positions into `nodes` and `edges`) and `complete`. Groups that were closed stay closed: their
+groups and bundles, `answers` (one per open group, one per pair of open groups with the edges
+between them, and one for the pulled-out nodes, each
+`{ group?, between?, nodes, edges, nodesOf, edgesOf, missing }` with positions into `nodes` and
+`edges`; `between` names the pair) and `complete`. Groups that were closed stay closed: their
 nodes are not in the snapshot. When the snapshot would be too large and closing one open group
 of a graph makes it fit, the refusal names the smallest such group: `size`, `panelId`, `group`,
-`groupCaption` and `groupBytes` (what the group adds). `201 { snapshot: SnapshotSummary, token? }`; a
+`groupCaption` and `groupBytes` (what the group adds, the edges between it and other open groups included). `201 { snapshot: SnapshotSummary, token? }`; a
 public snapshot's page is `/public/snapshots/{token}`. Without `expiresAt` an internal snapshot
 stays 7 days, a public one 30.
 

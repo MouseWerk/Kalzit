@@ -87,6 +87,58 @@ async fn visitors_see_every_node_of_a_large_graph_in_groups_and_only_what_the_pa
 }
 
 #[tokio::test]
+async fn visitors_get_the_edges_between_two_groups_by_label_only_and_wait_only_so_long() {
+    use crate::routes::graph_results::{Lane, lane_tests::ONE_AT_A_TIME};
+    // The visitors' lane is the server's own: no other test fills it meanwhile.
+    let _one = ONE_AT_A_TIME.lock().await;
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 50 })).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let id = result_id(&r.lines());
+    let open = format!("{base}/graph/results/{id}/open");
+    let between = |levels: Value| json!({ "levels": levels, "between": ["g:Kunde", "g:Produkt"], "maxEdges": 20 });
+
+    // By label, as the panel shows them: only the edges between the two groups (every edge of this
+    // graph joins a Kunde and a Produkt), within the edges asked for, no nodes and no properties
+    // the panel does not show.
+    let r = t.send(Method::POST, &open, Some(between(json!([{ "by": "label" }]))), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "nodes").iter().all(|l| l["items"].as_array().unwrap().is_empty()), "{}", r.text());
+    let edges: Vec<Value> =
+        of_type(&lines, "edges").iter().flat_map(|l| l["items"].as_array().unwrap().clone()).collect();
+    assert_eq!(edges.len(), 20);
+    for edge in &edges {
+        assert_eq!(edge["properties"], json!({}), "{edge}");
+    }
+    assert_eq!(of_type(&lines, "end")[0]["edgesOf"], 50, "{}", r.text());
+    assert!(!r.text().contains("Geheimlabel") && !r.text().contains("land"), "{}", r.text());
+
+    // By a property the panel does not show: refused, as for opening a group.
+    let by_land = json!([{ "by": "label" }, { "by": "property", "key": "land" }]);
+    let r = t.send(Method::POST, &open, Some(between(by_land)), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text());
+
+    // A full visitor lane: the visitor waits only the public wait, then hears `sharing.busy`.
+    // The public wait short (the organization's slots are taken and given back at once).
+    drop(t.state.sharing.take_all_public_runs(&t.org, std::time::Duration::from_millis(50)));
+    let lane = Lane::Visitors;
+    let all = u32::try_from(lane.size()).unwrap();
+    let taken = lane.turns().clone().acquire_many_owned(all).await.unwrap();
+    let r = t.send(Method::POST, &open, Some(between(json!([{ "by": "label" }]))), None).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{}", r.text());
+    assert_eq!(r.json()["error"]["reason"], "sharing.busy", "{}", r.text());
+    drop(taken);
+    let r = t.send(Method::POST, &open, Some(between(json!([{ "by": "label" }]))), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn a_public_result_keeps_to_the_hold_limits_and_its_share_of_memory() {
     let t = T::new().await;
     let source = t.source().await;

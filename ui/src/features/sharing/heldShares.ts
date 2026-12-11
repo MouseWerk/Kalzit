@@ -112,6 +112,8 @@ function mapHeld(response: QueryResponse, change: (held: HeldRef) => HeldRef): Q
 /** One answer of a frozen canvas, by positions into the graph's nodes and edges. */
 interface FrozenAnswer {
   group?: string;
+  /** The two open groups whose edges between them this answer holds (the bundled arcs). */
+  between?: [string, string];
   nodes: number[];
   edges: number[];
   nodesOf: number;
@@ -157,27 +159,35 @@ export function frozenHeldSource(
   edges: readonly Edge[],
   dashboardHref: string | undefined,
 ): HeldSource {
+  const shown = (answer: FrozenAnswer): HeldOpened => ({
+    nodes: answer.nodes.flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])),
+    edges: answer.edges.flatMap((at) => (edges[at] === undefined ? [] : [edges[at]])),
+    nodesOf: answer.nodesOf,
+    edgesOf: answer.edgesOf,
+    missing: answer.missing,
+  });
   const answerOf = (group: string | undefined): HeldOpened => {
-    const answer = entry.answers.find((a) => a.group === group);
+    const answer = entry.answers.find((a) => a.group === group && a.between === undefined);
     if (answer === undefined) {
       throw new ApiError("not_found", 404, "the snapshot holds no nodes of this group");
     }
-    return {
-      nodes: answer.nodes.flatMap((at) => (nodes[at] === undefined ? [] : [nodes[at]])),
-      edges: answer.edges.flatMap((at) => (edges[at] === undefined ? [] : [edges[at]])),
-      nodesOf: answer.nodesOf,
-      edgesOf: answer.edgesOf,
-      missing: answer.missing,
-    };
+    return shown(answer);
+  };
+  // The edges between two open groups, as frozen for this pair in either order; none otherwise.
+  const betweenOf = ([a, b]: readonly [string, string]): HeldOpened => {
+    const answer = entry.answers.find(
+      (x) =>
+        x.between !== undefined &&
+        ((x.between[0] === a && x.between[1] === b) || (x.between[0] === b && x.between[1] === a)),
+    );
+    return answer === undefined
+      ? { nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 }
+      : shown(answer);
   };
   return {
     summary: async () => entry.summary,
-    // The freeze keeps the open groups and the pulled-out nodes, not the edges between two open
-    // groups: a snapshot answers those with none, never with another answer's nodes.
     open: async (body) =>
-      body.between === undefined
-        ? answerOf(body.group)
-        : { nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 },
+      body.between === undefined ? answerOf(body.group) : betweenOf(body.between),
     // A snapshot's page has no search: it would find nodes the snapshot does not hold.
     search: async () => ({ hits: [], total: 0 }),
     fixedLevels: true,

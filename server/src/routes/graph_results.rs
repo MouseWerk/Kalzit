@@ -264,14 +264,15 @@ async fn search(
 }
 
 #[cfg(test)]
-mod lane_tests {
+pub(crate) mod lane_tests {
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use std::time::Duration;
 
     use super::*;
 
-    /// The lanes are the server's own: one of these tests at a time.
-    static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    /// The lanes are the server's own: one test that fills a lane at a time (the routes' tests
+    /// in `graph_share_tests.rs` too).
+    pub(crate) static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn requests_that_go_away_keep_their_turn_until_their_work_ends() {

@@ -74,6 +74,14 @@ function frozenAnswer(): QueryResponse {
       summary,
       answers: [
         { group: "g:Produkt", nodes: [2, 0, 1], edges: [0, 1], nodesOf: 3, edgesOf: 2, missing: 0 },
+        {
+          between: ["g:Kunde", "g:Produkt"],
+          nodes: [],
+          edges: [1],
+          nodesOf: 0,
+          edgesOf: 4,
+          missing: 0,
+        },
         { nodes: [2], edges: [], nodesOf: 1, edgesOf: 0, missing: 0 },
       ],
       complete: true,
@@ -124,14 +132,23 @@ describe("a snapshot's frozen graph", () => {
     expect(pulled.nodes.map((n) => n.id)).toEqual(["k3"]);
     // A group that was closed is not in the snapshot.
     await expect(openHeld(held, { levels: [], group: "g:Kunde", maxNodes: 9 })).rejects.toThrow();
-    // The edges between two open groups were not frozen: none, never the pulled-out nodes.
+    // The edges between two open groups, as frozen for the pair, asked in either order.
     const between = await openHeld(held, {
       levels: [],
-      between: ["g:Kunde", "g:Produkt"],
+      between: ["g:Produkt", "g:Kunde"],
       maxNodes: 0,
       maxEdges: 9,
     });
-    expect(between).toEqual({ nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 });
+    expect(between.nodes).toEqual([]);
+    expect(between.edges.map((e) => e.id)).toEqual(["e2"]);
+    expect(between.edgesOf).toBe(4);
+    // A pair the snapshot did not freeze: no edges, never another answer's nodes.
+    const unknown = await openHeld(held, {
+      levels: [],
+      between: ["g:Kunde", "g:Lieferant"],
+      maxNodes: 0,
+    });
+    expect(unknown).toEqual({ nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 });
     // Nothing of it asks the server.
     expect(fetch).not.toHaveBeenCalled();
   });

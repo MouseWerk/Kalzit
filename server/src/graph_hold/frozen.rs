@@ -5,8 +5,9 @@
 //! sees the same groups. Closed groups stay closed: their nodes are not in the snapshot.
 //!
 //! The answers are the ones the canvas asks the server for (`groups::summary` and
-//! `groups::open`, one per open group with the pulled-out nodes, and one for the pulled-out nodes
-//! alone), each kept as positions into `nodes` and `edges`.
+//! `groups::open`: one per open group, one per pair of open groups a bundle joins for the edges
+//! between them, and one for the pulled-out nodes with the open groups' nodes beside them), each
+//! kept as positions into `nodes` and `edges`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::groups::{self, GraphSummary, Grouped, Level, OpenRequest, View};
+use super::groups::{self, DRAW_MAX_EDGES, GraphSummary, Grouped, Level, OpenRequest, View};
 use super::{Held, Origin, Owner};
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{Edge, GraphSet, Node};
@@ -157,9 +158,12 @@ pub fn timed_out(secs: u64) -> ApiError {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FrozenAnswer {
-    /// The open group; absent for the pulled-out nodes alone.
+    /// The open group; absent for the edges between two open groups and the pulled-out nodes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// The two open groups whose edges between them this answer holds (the bundled arcs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub between: Option<[String; 2]>,
     pub nodes: Vec<u32>,
     pub edges: Vec<u32>,
     pub nodes_of: usize,
@@ -171,7 +175,8 @@ pub struct FrozenAnswer {
 pub struct Frozen {
     pub graph: Value,
     /// Per open group: its id, its caption and the bytes its nodes and edges take in `graph`
-    /// alone (shared ones not counted), largest first.
+    /// alone (shared ones not counted), with the edges between it and the other open groups,
+    /// largest first.
     pub groups: Vec<(String, String, usize)>,
 }
 
@@ -251,6 +256,30 @@ fn freeze_held(
         sizes.push((o.group.clone(), caption.to_string(), out.bytes - before));
         answers.push(answer);
     }
+    // The edges between two open groups a bundle joins, as the canvas asks for them (frame 11).
+    // Closing either group drops them, so their bytes count for both.
+    for ([first, second], max_edges) in between_pairs(&summary, &view.open) {
+        stop.check()?;
+        let req = OpenRequest {
+            levels: view.levels.clone(),
+            filters: None,
+            group: None,
+            ids: Vec::new(),
+            max_nodes: Some(0),
+            max_edges: Some(max_edges),
+            partial: false,
+            between: vec![first.clone(), second.clone()],
+        };
+        let opened = groups::open_in(held, g, &req)?;
+        let before = out.bytes;
+        let mut answer = out.add(None, &opened);
+        let bytes = out.bytes - before;
+        for size in sizes.iter_mut().filter(|s| s.0 == first || s.0 == second) {
+            size.2 += bytes;
+        }
+        answer.between = Some([first, second]);
+        answers.push(answer);
+    }
     // The pulled-out nodes with the open groups' nodes beside them, so the edges between them are
     // drawn too (as the canvas asks: `besidePulled` in `HeldGraphPanel.tsx`).
     if !pulled.is_empty() {
@@ -302,6 +331,35 @@ fn freeze_held(
     Ok(Frozen { graph, groups: sizes })
 }
 
+/// The pairs of open groups a bundle joins, each with the edges it may draw: the canvas's
+/// `betweenPairs` (`ui/src/panels/graph/held/heldView.ts`). A later group shares the edges it had
+/// free, less its own inner edges, evenly with the earlier groups it is joined to.
+fn between_pairs(summary: &GraphSummary, open: &[OpenView]) -> Vec<([String; 2], usize)> {
+    if open.len() < 2 {
+        return Vec::new();
+    }
+    let joined: HashSet<(&str, &str)> = summary
+        .bundles
+        .iter()
+        .flat_map(|b| [(b.from.as_str(), b.to.as_str()), (b.to.as_str(), b.from.as_str())])
+        .collect();
+    let mut out = Vec::new();
+    for (i, later) in open.iter().enumerate() {
+        let earlier: Vec<&OpenView> =
+            open[..i].iter().filter(|o| joined.contains(&(o.group.as_str(), later.group.as_str()))).collect();
+        if earlier.is_empty() {
+            continue;
+        }
+        let free = later.edges.unwrap_or(DRAW_MAX_EDGES);
+        let inner = summary.groups.iter().find(|g| g.id == later.group).map_or(0, |g| g.inner_edges);
+        let share = (free - inner.min(free)) / earlier.len();
+        for o in earlier {
+            out.push(([o.group.clone(), later.group.clone()], share));
+        }
+    }
+    out
+}
+
 /// The nodes and edges of all answers, each once, with the bytes they take.
 #[derive(Default)]
 struct Out {
@@ -345,6 +403,7 @@ impl Out {
         }
         FrozenAnswer {
             group,
+            between: None,
             nodes,
             edges,
             nodes_of: opened.nodes_of,
@@ -491,6 +550,57 @@ mod tests {
         assert_eq!(answers[1]["edges"].as_array().unwrap().len(), 5);
         assert_eq!(answers[1]["edgesOf"], 40);
         assert_eq!(frozen.graph["frozen"]["pulledEdges"], 5);
+    }
+
+    #[test]
+    fn the_edges_between_two_open_groups_are_kept_as_the_canvas_asks_for_them() {
+        let both = |produkt_edges: Option<usize>| FrozenView {
+            open: vec![
+                OpenView { group: "g:Kunde".into(), max: 60, partial: false, edges: None },
+                OpenView { group: "g:Produkt".into(), max: 40, partial: false, edges: produkt_edges },
+            ],
+            ..FrozenView::default()
+        };
+        let frozen = freeze(graph(), true, &both(None), &Stop::never()).unwrap();
+        let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
+        assert_eq!(answers.len(), 3);
+        // The pair after the groups: the 60 purchases between them, no nodes.
+        assert!(answers[2].get("group").is_none());
+        assert_eq!(answers[2]["between"], json!(["g:Kunde", "g:Produkt"]));
+        assert_eq!(answers[2]["nodes"], json!([]));
+        assert_eq!(answers[2]["edges"].as_array().unwrap().len(), 60);
+        assert_eq!(answers[2]["edgesOf"], 60);
+        // Every edge of the result is drawn once: 39 in the chain, 60 between.
+        assert_eq!(frozen.graph["edges"].as_array().unwrap().len(), 99);
+        // Closing either group drops the edges between them: both count them.
+        let kunde = frozen.groups.iter().find(|g| g.0 == "g:Kunde").unwrap().2;
+        let kunde_only = FrozenView { open: vec![both(None).open[0].clone()], ..FrozenView::default() };
+        let without = freeze(graph(), true, &kunde_only, &Stop::never()).unwrap();
+        assert!(kunde > without.groups[0].2);
+        // The later group's free edges, less its own 39, are what the pair may draw.
+        let tight = freeze(graph(), true, &both(Some(45)), &Stop::never()).unwrap();
+        let pair = &tight.graph["frozen"]["answers"][2];
+        assert_eq!(pair["edges"].as_array().unwrap().len(), 6);
+        assert_eq!(pair["edgesOf"], 60);
+        // One open group asks for no pair; groups no bundle joins neither.
+        assert_eq!(without.graph["frozen"]["answers"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn between_pairs_share_the_later_groups_free_edges_as_the_canvas_does() {
+        let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
+        let origin = Origin::Free { sources: Vec::new() };
+        let held = Held::new(String::new(), String::new(), owner, origin, graph(), true, 0);
+        let g = Grouped::of(&held, View { levels: &[], filters: None }).unwrap();
+        let summary = groups::summary_in(&held, &g, &[]).unwrap();
+        let open = |group: &str, edges: Option<usize>| OpenView { group: group.into(), max: 9, partial: true, edges };
+        assert!(between_pairs(&summary, &[open("g:Kunde", None)]).is_empty());
+        assert_eq!(
+            between_pairs(&summary, &[open("g:Produkt", None), open("g:Kunde", Some(1_000))]),
+            vec![(["g:Produkt".to_string(), "g:Kunde".to_string()], 1_000)]
+        );
+        let apart = GraphSummary { bundles: Vec::new(), ..summary };
+        assert!(between_pairs(&apart, &[open("g:Kunde", None), open("g:Produkt", None)]).is_empty());
     }
 
     #[test]

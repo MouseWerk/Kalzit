@@ -1,7 +1,7 @@
 ## Improved
 
 - Public links show large graph results as their groups: visitors see the overview of all nodes, open groups, search the whole result and pull single nodes out. One result is held on the server for all visitors of a link, within the limits for large results; visitors keep the panel's grouping and cannot export.
-- Snapshots of a dashboard with a large graph keep what the canvas draws: the overview, the open groups and the pulled-out nodes, not the whole result. Groups that were closed stay closed in the snapshot and say so; inside the organization the note leads to the dashboard.
+- Snapshots of a dashboard with a large graph keep what the canvas draws: the overview, the open groups with the bundled edges between them and the pulled-out nodes, not the whole result. Groups that were closed stay closed in the snapshot and say so; inside the organization the note leads to the dashboard.
 - A snapshot that would be too large names the open group that makes it fit and offers to save it with that group closed.
 
 ## Checklist for Windows (manual)
