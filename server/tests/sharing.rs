@@ -2100,8 +2100,8 @@ async fn map_images_go_through_the_proxy_and_are_limited_per_viewer(t: TestApp) 
     let wanted = format!("http://127.0.0.1:{}/4/7/5.png", source.port);
     assert!(proxy.log.lock().unwrap().iter().any(|l| l.ends_with(&wanted)), "{:?}", proxy.log.lock().unwrap());
     // A proxy that cannot be reached is a failure of the fetch: the server never goes around it.
+    // (A save of an unreachable proxy is refused, so the stored one goes away instead.)
     proxy.task.abort();
-    t.setting("server", "network.proxy_url", json!("http://127.0.0.1:9")).await;
     assert_eq!(t.get("/map/tiles/4/7/6", &viewer).await.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(source.hits.load(SeqCst), direct);
     t.setting("server", "network.proxy_url", json!("")).await;

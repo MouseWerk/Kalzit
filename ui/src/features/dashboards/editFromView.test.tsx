@@ -371,6 +371,33 @@ describe("editing a panel from the normal view", () => {
     );
   });
 
+  it.each([
+    ["live public links refuse the save", "shared publicly"],
+    ["the dashboard is managed in files", "managed in files"],
+  ])("greys the single view's Edit with its reason when %s", async (_, reason) => {
+    const { server } = setup("editor", {
+      editor: [...(BUILT_IN_ROLE_PERMISSIONS.editor ?? []), "provisioning:read"],
+    });
+    if (reason === "shared publicly") {
+      server.areas.dashboards.publicLinksBlockSave.push("d-main");
+    } else {
+      server.areas.provisioning.resources.push(fakeProvisioned());
+    }
+    const { user, location } = renderApp("/dashboards/d-main?viewPanel=p1");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Edit “Orders”" }).getAttribute("aria-disabled"),
+      ).toBe("true"),
+    );
+    const edit = screen.getByRole("button", { name: "Edit “Orders”" });
+    // The reason is the button's description, for screen readers too.
+    const described = edit.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(described)?.textContent).toBe(reason);
+    await user.click(edit);
+    expect(location().pathname).toBe("/dashboards/d-main");
+    expect(location().search).toMatchObject({ viewPanel: "p1" });
+  });
+
   it("leaves the browser's menu and offers no editing in kiosk mode", async () => {
     setup();
     const { user, location } = renderApp("/dashboards/d-main?kiosk=kiosk");

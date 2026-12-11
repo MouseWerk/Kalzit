@@ -1,5 +1,4 @@
 import { pieceSource } from "../components/LazyPiece";
-import { loadArea } from "../i18n/i18n";
 import type { SaveKeysProps } from "./graph/exploration/SaveKeys";
 
 /**
@@ -8,7 +7,5 @@ import type { SaveKeysProps } from "./graph/exploration/SaveKeys";
  * out of the pages until a graph is saved as an exploration.
  */
 export const SAVE_KEYS = pieceSource<SaveKeysProps>(() =>
-  loadArea("graphCanvas")
-    .then(() => import("./graph/exploration/pieces"))
-    .then((module) => ({ default: module.SaveKeys })),
+  import("./graph/exploration/pieces").then((module) => ({ default: module.SaveKeys })),
 );

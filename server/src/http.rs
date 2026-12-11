@@ -3,17 +3,17 @@
 //! CA, and the target check (`datasources::targets`) on every connection and every redirect. A
 //! guard test fails when another module builds its own client.
 //!
-//! Data source traffic never goes through a proxy (system proxy variables are ignored): a proxy
-//! resolves names itself, so the target check could not see the address it connects to.
-//! Kalzit's own requests to the internet (catalog, updates, ACME, AI providers) may use the
-//! outbound proxy (`client_proxied`, `outbound`). The client resolves and checks every target
-//! before the request goes to the proxy. Every plain-http request through the proxy, of every
-//! client (an organization's AI provider, the catalog and its packages, update and ACME sources),
-//! goes to the checked address, with the name in `Host`, so the proxy has no name to resolve
-//! again and a name whose answer changes in between (DNS rebinding) cannot lead it elsewhere.
-//! HTTPS goes through `CONNECT` by name, because the certificate is checked against the name: there
-//! the proxy resolves the name again, so it must refuse private, loopback, link-local and metadata
-//! addresses itself (docs/guide/administration.md, "Outbound proxy").
+//! System proxy variables are ignored. A request goes through a proxy only when its network
+//! profile has one (`client_proxied`, `network`): a Kalzit service, a data source or a contact
+//! point routed to such a profile. The client resolves and checks every target before the
+//! request goes to the proxy, and the proxy is given the checked address, never the name: a
+//! plain-http request goes to the address with the name in `Host`, and a tunnel (every https
+//! request, every request through SOCKS5) is opened by the loopback bridge (`network::bridge`)
+//! with `CONNECT <address>` or SOCKS5 with the address, while the certificate is still checked
+//! against the name. So a name whose answer changes in between (DNS rebinding) cannot lead the
+//! proxy elsewhere. Only a profile that lets the proxy resolve names (networks without their own
+//! DNS) hands it the name; then Kalzit checks only what needs no lookup (docs/guide/administration.md,
+//! "Outbound connections").
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -138,15 +138,10 @@ pub struct HttpClient {
     guard: Option<LocalGuard>,
     /// The outbound proxy, for the requests it does not bypass.
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
-    /// Any certificate is accepted (`HttpOptions::skip_tls_verify`).
-    skip_tls_verify: bool,
-}
-
-/// Whether a request to `url` with the certificate check off would go through an `https://` proxy.
-/// The client's switch covers every TLS connection it opens, the proxy's own included, so the
-/// proxy and its sign-in would not be verified either: such a request is refused.
-pub fn tls_skip_through_https_proxy(proxy: &crate::outbound::OutboundProxy, url: &Url) -> bool {
-    proxy.url().scheme() == "https" && !proxy.bypasses(url)
+    /// The service and the item (a data source, a contact point) the requests are for, for the
+    /// one log line each request leaves (`labelled`).
+    service: &'static str,
+    item: Option<String>,
 }
 
 /// Refuses every address of this computer: loopback, unspecified, and any address one of its
@@ -248,7 +243,10 @@ impl LocalGuard {
 /// only when `network.no_proxy` does not name the proxy's host: then no request goes directly to
 /// that name, so the only lookup of it is the connection to the proxy. A proxy host that is also
 /// bypassed gets the targets' rules like every other name.
-struct CheckedResolver(Arc<TargetPolicy>, Option<LocalGuard>, Option<String>);
+/// Policy, guard, the proxy's own host, and whether IPv4 goes first: a tunnel through a proxy
+/// takes one address only (the bridge and the proxy see the first), so a client with a proxy
+/// orders IPv4 before IPv6 as the socket kinds do (`datasources::socket`).
+struct CheckedResolver(Arc<TargetPolicy>, Option<LocalGuard>, Option<String>, bool);
 
 impl reqwest::dns::Resolve for CheckedResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
@@ -256,11 +254,12 @@ impl reqwest::dns::Resolve for CheckedResolver {
         let is_proxy = self.2.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(host.trim_end_matches('.')));
         let policy = if is_proxy { Arc::new(self.0.without_allow_list()) } else { self.0.clone() };
         let guard = if is_proxy { None } else { self.1.clone() };
+        let ipv4_first = self.3;
         Box::pin(async move {
             let boxed = |b: Blocked| -> Box<dyn std::error::Error + Send + Sync> { Box::new(b) };
             // Port 0 is replaced by the URL's port.
             // Every returned address passed the check, so the client may try them in turn.
-            let addrs =
+            let mut addrs =
                 policy.resolve_all(&host, 0).await.map_err(|e| -> Box<dyn std::error::Error + Send + Sync> {
                     match e {
                         ResolveError::Blocked(b) => boxed(b),
@@ -271,6 +270,9 @@ impl reqwest::dns::Resolve for CheckedResolver {
                 for addr in &addrs {
                     guard.check(addr.ip()).map_err(boxed)?;
                 }
+            }
+            if ipv4_first {
+                addrs.sort_by_key(|a| !a.is_ipv4());
             }
             Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
         })
@@ -295,28 +297,45 @@ pub fn client_guarded(opts: HttpOptions, guard: Option<LocalGuard>) -> Result<Ht
 }
 
 /// `client_guarded` whose requests go through the outbound `proxy`, except those its
-/// `network.no_proxy` names. Every target is still resolved and checked here first
-/// (`check_url`); only then does the proxy connect, by name.
+/// exceptions name. Every target is still resolved and checked here first (`check_url`); the
+/// proxy is then sent to the checked address, or given the name when its profile resolves names
+/// (docs/api/network.md, "How a request goes out").
 pub fn client_proxied(
     opts: HttpOptions,
     guard: Option<LocalGuard>,
     proxy: Option<Arc<crate::outbound::OutboundProxy>>,
 ) -> Result<HttpClient, HttpError> {
+    client_pinned(opts, guard, proxy, None)
+}
+
+/// `client_proxied` for an item that trusts exactly one certificate (`network::trust`, D12): with
+/// `pin` every target's certificate must be that one, and CAs do not widen it; "don't verify
+/// certificate" (`HttpOptions::skip_tls_verify`) still wins over it.
+pub fn client_pinned(
+    opts: HttpOptions,
+    guard: Option<LocalGuard>,
+    proxy: Option<Arc<crate::outbound::OutboundProxy>>,
+    pin: Option<[u8; 32]>,
+) -> Result<HttpClient, HttpError> {
     ensure_crypto_provider();
     let proxy_host = proxy.as_ref().filter(|p| !p.bypasses_host(&p.host())).map(|p| p.host());
+    let connect_timeout = proxy.as_ref().map_or(CONNECT_TIMEOUT, |p| p.connect_timeout());
     let mut builder = reqwest::Client::builder()
         .timeout(opts.timeout)
-        .connect_timeout(CONNECT_TIMEOUT.min(opts.timeout))
+        .connect_timeout(connect_timeout.min(opts.timeout))
         .user_agent(concat!("Kalzit/", env!("CARGO_PKG_VERSION")))
         // Redirects are followed in `send`, which checks each target first.
         .redirect(reqwest::redirect::Policy::none())
         // No system proxy; the outbound proxy only when one is given.
         .no_proxy()
-        .dns_resolver(Arc::new(CheckedResolver(opts.policy.clone(), guard.clone(), proxy_host)));
+        .dns_resolver(Arc::new(CheckedResolver(opts.policy.clone(), guard.clone(), proxy_host, proxy.is_some())));
     if let Some(proxy) = &proxy {
         builder = builder.proxy(proxy.reqwest_proxy());
     }
-    if let Some(pem) = opts.extra_root_pem.as_deref().filter(|p| !p.trim().is_empty()) {
+    // The profile's certificates count for every target reached through it: a proxy that
+    // inspects TLS signs with its own CA.
+    let pems = [opts.extra_root_pem.as_deref(), proxy.as_deref().and_then(|p| p.ca_pem())];
+    for pem in pems.into_iter().flatten().filter(|p| !p.trim().is_empty()) {
         for cert in reqwest::Certificate::from_pem_bundle(pem.as_bytes())
             .map_err(|e| HttpError::Other(format!("the CA certificate is not valid PEM: {e}")))?
         {
@@ -325,12 +344,25 @@ pub fn client_proxied(
     }
     if opts.skip_tls_verify {
         builder = builder.tls_danger_accept_invalid_certs(true);
+    } else if let Some(pin) = pin {
+        // The TLS to an `https://` or pinned proxy is the bridge's (`OutboundProxy::uses_bridge`),
+        // so this configuration only ever meets the target.
+        builder = builder.tls_backend_preconfigured(crate::network::trust::pinned_config(pin, &[b"http/1.1"]));
     }
     let client = builder.build().map_err(|e| HttpError::Other(format!("building the HTTP client: {e}")))?;
-    Ok(HttpClient { client, policy: opts.policy, guard, proxy, skip_tls_verify: opts.skip_tls_verify })
+    Ok(HttpClient { client, policy: opts.policy, guard, proxy, service: "", item: None })
 }
 
 impl HttpClient {
+    /// Names what the requests are for in their log line (D19): the service (`catalog`,
+    /// `datasource`, `alerting`) and, for an item of an organization, its id.
+    #[must_use]
+    pub fn labelled(mut self, service: &'static str, item: Option<&str>) -> Self {
+        self.service = service;
+        self.item = item.map(String::from);
+        self
+    }
+
     /// Sends a request and follows redirects, checking every target. Authorization and every
     /// header marked sensitive are dropped when a redirect leaves the origin, so credentials are
     /// not handed to another host.
@@ -374,7 +406,7 @@ impl HttpClient {
             if let Some(b) = &body {
                 request = request.body(b.clone());
             }
-            let response = request.send().await?;
+            let response = self.sent(request, &url).await?;
             if !response.status().is_redirection() {
                 return Ok(response);
             }
@@ -416,7 +448,52 @@ impl HttpClient {
         if let Some(b) = body {
             request = request.body(b);
         }
-        Ok(request.send().await?)
+        self.sent(request, &url).await
+    }
+
+    /// Sends one request; a tunnel the bridge could not open answers with the proxy's reason
+    /// (`proxy.*`), not with the bridge's loopback address. Each request leaves one debug line
+    /// (`kalzit::net`, D19): service, item, profile, scheme and host, the way, the result and the
+    /// time; no path, query or credentials. The bridge writes none of its own.
+    async fn sent(&self, request: reqwest::RequestBuilder, url: &Url) -> Result<reqwest::Response, HttpError> {
+        let started = std::time::Instant::now();
+        let outcome = match request.send().await {
+            Ok(response) => Ok(response),
+            Err(e) => {
+                let proxied = self.proxy.as_deref().and_then(|p| p.recent_error());
+                match (HttpError::from(e), proxied) {
+                    (HttpError::Connection(_) | HttpError::Other(_), Some(tunnel)) => {
+                        Err(HttpError::Connection(tunnel.detail()))
+                    }
+                    (error, _) => Err(error),
+                }
+            }
+        };
+        if tracing::enabled!(target: "kalzit::net", tracing::Level::DEBUG) {
+            let (profile, way) = match self.proxy.as_deref() {
+                None => ("", "direct"),
+                Some(p) if p.bypasses(url) => (p.profile(), "direct (exception)"),
+                Some(p) if p.uses_bridge(url) => (p.profile(), "tunnel"),
+                Some(p) => (p.profile(), "proxy"),
+            };
+            let result = match &outcome {
+                Ok(response) => response.status().as_u16().to_string(),
+                Err(e) => e.detail().reason.to_string(),
+            };
+            tracing::debug!(
+                target: "kalzit::net",
+                service = self.service,
+                item = self.item.as_deref().unwrap_or_default(),
+                profile,
+                way,
+                result = %result,
+                ms = started.elapsed().as_millis() as u64,
+                "{}://{}",
+                url.scheme(),
+                url.host_str().unwrap_or_default()
+            );
+        }
+        outcome
     }
 
     /// The request for `url`; with `pinned`, to that checked address with the URL's host in
@@ -457,12 +534,6 @@ impl HttpClient {
             .with("scheme", url.scheme());
             return Err(Blocked(detail).into());
         }
-        if self.skip_tls_verify && self.proxy.as_deref().is_some_and(|p| tls_skip_through_https_proxy(p, url)) {
-            return Err(HttpError::Refused(crate::datasources::Detail::new(
-                "target.tls_skip_https_proxy",
-                "the certificate check cannot be turned off for a request through an https:// proxy",
-            )));
-        }
         // Credentials in a URL (a redirect's above all) would be sent as basic auth to wherever
         // it points; sources carry theirs in their own fields.
         if !url.username().is_empty() || url.password().is_some() {
@@ -481,6 +552,11 @@ impl HttpClient {
             return Ok(None);
         }
         let Some(proxy) = &self.proxy else { return Ok(None) };
+        if proxy.resolves_names() && !proxy.bypasses(url) {
+            // The proxy resolves the name; what needs no lookup is checked (the allow-list).
+            self.policy.precheck_host(host)?;
+            return Ok(None);
+        }
         let port = url.port_or_known_default().unwrap_or(443);
         let addrs = self.policy.resolve_all(host, port).await?;
         if let Some(guard) = &self.guard {
@@ -488,6 +564,8 @@ impl HttpClient {
                 guard.check(addr.ip())?;
             }
         }
+        // Through reqwest's own HTTP proxy request (not a tunnel), the request line carries the
+        // address; a tunnel through the bridge already goes to the address the resolver checked.
         let pin = url.scheme() == "http" && !proxy.bypasses(url);
         // Every address was checked; an IPv4 one first, which a proxy reaches in more networks
         // than IPv6. The proxy sees the address, not the name (docs/guide/administration.md).
@@ -933,30 +1011,28 @@ mod tests {
         client_proxied(opts, guard, proxy).unwrap()
     }
 
-    /// With the certificate check off, nothing goes through an https:// proxy (the switch would
-    /// leave the proxy and its sign-in unverified too); a target the proxy bypasses goes direct,
-    /// and an http:// proxy is no concern of the switch.
+    /// With the certificate check off, an https:// proxy is still verified: the TLS to it is the
+    /// bridge's, never the client's, so the switch reaches only the target. Here the proxy speaks
+    /// no TLS at all, so nothing is tunnelled; a target the proxy bypasses goes direct, and an
+    /// http:// proxy carries the request.
     #[tokio::test]
-    async fn a_skipped_certificate_check_never_goes_through_an_https_proxy() {
+    async fn a_skipped_certificate_check_still_verifies_an_https_proxy() {
         let (addr, seen) = test_proxy().await;
         let direct = upstream().await;
         let url = |s: &str| Url::parse(s).unwrap();
         let target = format!("http://{direct}/ok");
         let https = format!("https://127.0.0.1:{}", addr.port());
         let c = proxied_skipping(&[], None, &https, &[], Some(("kalzit", "geheim")), true);
-        let e = c.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap_err();
-        assert_eq!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
-        let e = c.send_once(Method::POST, url(&target), HeaderMap::new(), None).await.unwrap_err();
-        assert_eq!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
-        assert!(seen.lock().unwrap().is_empty(), "nothing reached the proxy");
+        assert!(c.send(Method::GET, url(&target), HeaderMap::new()).await.is_err());
+        assert!(c.send_once(Method::POST, url(&target), HeaderMap::new(), None).await.is_err());
+        assert!(seen.lock().unwrap().is_empty(), "no request and no sign-in reached the proxy");
         // Bypassed: direct, so the switch concerns only the target.
         let past = proxied_skipping(&[], None, &https, &["127.0.0.1"], None, true);
         let r = past.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap();
         assert_eq!(r.text().await.unwrap(), "fertig");
         // The check on: the https proxy is used as before (refused here only by the test proxy).
         let checked = proxied_skipping(&[], None, &https, &[], None, false);
-        let e = checked.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap_err();
-        assert_ne!(e.detail().reason, "target.tls_skip_https_proxy", "{e}");
+        assert!(checked.send(Method::GET, url(&target), HeaderMap::new()).await.is_err());
         // An http:// proxy carries the request.
         let plain = proxied_skipping(&[], None, &format!("http://127.0.0.1:{}", addr.port()), &[], None, true);
         let r = plain.send(Method::GET, url(&target), HeaderMap::new()).await.unwrap();

@@ -461,6 +461,73 @@ async fn limits_come_from_the_settings_and_organizations_may_only_lower_them() {
 }
 
 #[tokio::test]
+async fn a_replaced_result_goes_only_when_the_new_read_ends_well() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let big = json!({ "nodes": 6_000, "edges": 0 });
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(result_id(&t.stream(&source, big.clone(), &t.owner).await.lines()));
+    }
+    let found = async |id: &str| t.get(&format!("~/graph/results/{id}"), &t.owner).await.status;
+
+    // A stopped read keeps it: the view still shows it, and a step on the canvas meanwhile works.
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" }, "variables": [],
+        "panels": [{ "id": "g1", "type": "graph", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "targets": [{ "refId": "A", "datasourceId": source,
+                                   "query": { "nodes": 100_000, "edges": 0, "pauseMs": 20, "every": 500 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    let path = format!("~/dashboards/{dashboard}/panels/g1/query/stream?replaces={}", ids[2]);
+    let range = json!({ "timeRange": { "from": NOW - 3_600_000, "to": NOW }, "cursors": {} });
+    let res = t.app.clone().oneshot(t.request(Method::POST, &path, Some(range), Some(&t.owner))).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    let mut seen = Vec::new();
+    while let Some(frame) = body.frame().await {
+        seen.extend_from_slice(&frame.unwrap().into_data().unwrap_or_default());
+        if lines_of(&seen[..seen.iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1)])
+            .iter()
+            .any(|l| l["type"] == "progress" && l["nodes"].as_u64().unwrap_or(0) > 0)
+        {
+            break;
+        }
+    }
+    let opened = t.post(&format!("~/graph/results/{}/open", ids[2]), json!({ "group": "g:Kunde" }), &t.owner).await;
+    assert_eq!(opened.status, StatusCode::OK, "{}", opened.text());
+    drop(body);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for id in &ids {
+        assert_eq!(found(id).await, StatusCode::OK, "a stopped read releases nothing");
+    }
+
+    // A read that ends well releases it, and it makes room before the person's oldest result.
+    let r = t.post(&format!("~/query/stream?replaces={}", ids[2]), free(&source, big.clone()), &t.owner).await;
+    let newer = result_id(&r.lines());
+    assert_eq!(found(&ids[2]).await, StatusCode::NOT_FOUND);
+    assert_eq!(found(&ids[0]).await, StatusCode::OK, "the oldest stays: the replaced one made room");
+    assert_eq!(found(&ids[1]).await, StatusCode::OK);
+    assert_eq!(found(&newer).await, StatusCode::OK);
+
+    // A small answer is not held, and what it replaces goes at its end all the same.
+    let r = t.post(&format!("~/query/stream?replaces={newer}"), free(&source, json!({ "nodes": 10 })), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(found(&newer).await, StatusCode::NOT_FOUND);
+
+    // Someone else's id is left alone.
+    let (_, editor) = t.member("Emil", "editor").await;
+    let r =
+        t.post(&format!("~/query/stream?replaces={}", ids[0]), free(&source, json!({ "nodes": 10 })), &editor).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(found(&ids[0]).await, StatusCode::OK);
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn held_results_expire_and_another_server_reads_again() {
     let t = T::new().await;
     let source = t.source().await;
@@ -578,6 +645,80 @@ async fn a_closed_request_keeps_what_was_read_as_incomplete() {
     let read = status["nodes"].as_u64().unwrap();
     assert!(read > 5_000 && read < 100_000, "{read}");
     assert!(status["notices"].as_array().unwrap().iter().any(|n| n["code"] == "graph.incomplete"));
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_closed_free_reread_keeps_what_it_read_beside_the_result_it_was_to_replace() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let big = json!({ "nodes": 6_000, "edges": 0 });
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(result_id(&t.stream(&source, big.clone(), &t.owner).await.lines()));
+    }
+    let query = json!({ "nodes": 100_000, "edges": 0, "pauseMs": 20, "every": 500 });
+    let path = format!("~/query/stream?replaces={}", ids[2]);
+    let req = t.request(Method::POST, &path, Some(free(&source, query)), Some(&t.owner));
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut body = res.into_body();
+    let mut seen = Vec::new();
+    let mut id = String::new();
+    while let Some(frame) = body.frame().await {
+        seen.extend_from_slice(&frame.unwrap().into_data().unwrap_or_default());
+        let lines = lines_of(&seen[..seen.iter().rposition(|b| *b == b'\n').map_or(0, |p| p + 1)]);
+        if let Some(start) = of_type(&lines, "start").first() {
+            id = start["resultId"].as_str().unwrap().to_string();
+        }
+        if of_type(&lines, "progress").iter().any(|p| p["nodes"].as_u64().unwrap_or(0) > 5_000) {
+            break;
+        }
+    }
+    assert!(!id.is_empty());
+    drop(body);
+    let mut kept = false;
+    for _ in 0..100 {
+        if t.get(&format!("~/graph/results/{id}"), &t.owner).await.status == StatusCode::OK {
+            kept = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(kept, "what was read is held under the announced id");
+    // The view still shows the result the read was to replace: it stays until the client says so.
+    let old = t.get(&format!("~/graph/results/{}", ids[2]), &t.owner).await;
+    assert_eq!(old.status, StatusCode::OK, "{}", old.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_held_answer_counts_its_memory_once_and_a_reread_borrows_what_it_replaces() {
+    let t = T::new().await;
+    let source = t.source().await;
+    // The size of a node with an edge here, from a sample read.
+    let sample = result_id(&t.stream(&source, json!({ "nodes": 10_000, "edges": 10_000 }), &t.owner).await.lines());
+    let unit = t.state.graph_results.usage().0 / 10_000;
+    assert!(t.state.graph_results.remove(&sample));
+    // A read of about 12 MB on a server with 16 MB for held results: counted twice (while read
+    // and once held) it would not fit.
+    let k = 12_000_000 / unit.max(1);
+    assert!((6_000..=100_000).contains(&k), "{unit} bytes per node and edge");
+    t.setting("server", "graph.hold_max_server_bytes", json!(16_000_000)).await;
+    let query = json!({ "nodes": k, "edges": k });
+    let r = t.stream(&source, query.clone(), &t.owner).await;
+    assert!(of_type(&r.lines(), "error").is_empty(), "{}", r.text());
+    let first = result_id(&r.lines());
+    let (bytes, count) = t.state.graph_results.usage();
+    assert_eq!(count, 1);
+    assert!(bytes > 8_000_000 && bytes < 16_000_000, "{bytes}");
+    // Run again: about 4 MB are free, the rest of the read comes from the result it replaces.
+    let r = t.post(&format!("~/query/stream?replaces={first}"), free(&source, query), &t.owner).await;
+    assert!(of_type(&r.lines(), "error").is_empty(), "{}", r.text());
+    let second = result_id(&r.lines());
+    assert_ne!(first, second);
+    assert_eq!(t.get(&format!("~/graph/results/{first}"), &t.owner).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.state.graph_results.usage(), (bytes, 1), "only the new result counts");
     t.finish().await;
 }
 

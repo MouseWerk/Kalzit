@@ -277,6 +277,45 @@ PostgreSQL braucht denselben Schlüssel. Eine Schlüsseldatei im Datenordner fun
 einen Server mit diesem Datenordner; mehrere Server brauchen den Schlüssel aus
 `KALZIT_SECRETS_KEY` oder einer systemd credential („Was jeder Server braucht“).
 
+## Firewalls und ruhende Verbindungen
+
+Firewalls, NAT-Router und Load Balancer zwischen Kalzit und PostgreSQL trennen oft eine
+TCP-Verbindung, die einige Minuten ruhte, ohne einer Seite Bescheid zu geben. Das gilt für einen
+Server auf PostgreSQL genauso wie für mehrere. Kalzit hält seine Verbindungen am Leben:
+
+- **Keepalive.** Jede Verbindung zu Kalzits eigener PostgreSQL bittet die Datenbank, nach 60
+  ruhigen Sekunden TCP-Keepalive-Proben zu senden, danach alle 10 Sekunden (`tcp_keepalives_idle`
+  und `tcp_keepalives_interval` für diese Verbindung). Die Proben und ihre Antworten passieren die
+  Firewall und halten die Verbindung dort bekannt. Lehnt eine Datenbank oder ein Pooler das ab,
+  bleibt die Verbindung, wie sie war. Hinter einem Pooler wie PgBouncer im Transaktionsmodus
+  erreicht die Einstellung die eigene Verbindung des Poolers zur Datenbank; die Verbindung von
+  Kalzit zum Pooler halten dessen Keepalive-Einstellungen am Leben (PgBouncer: `tcp_keepalive`,
+  `tcp_keepidle`).
+- **Ruhende Verbindungen schließen.** Der Pool schließt eine Verbindung, die 180 Sekunden nicht
+  benutzt wurde, nutzt eine Verbindung höchstens 30 Minuten und prüft sie, bevor er sie herausgibt.
+- **Die Benachrichtigungsverbindung** (`LISTEN`) wird sofort ersetzt, wenn sie endet; solange liest
+  der Server die Änderungen jede Sekunde, und nach dem Neuaufbau liest er nach, was in der Zwischenzeit
+  kam, sodass keine Änderung verloren geht. Eine Verbindung, die endet und wiederkommt, ist eine
+  INFO-Zeile („the notification connection to the database was closed ...; connected again“). Erst
+  drei gescheiterte Versuche in Folge sind eine Warnung, und die Zeile danach sagt, wann es wieder
+  geht.
+
+Beide Werte lassen sich in `kalzit.toml` oder über die Umgebung setzen; SQLite übergeht sie:
+
+```toml
+[database]
+keepalive_secs = 60       # KALZIT_DATABASE_KEEPALIVE_SECS; 0 lässt die Einstellung der Datenbank, sonst 10 bis 7200
+idle_timeout_secs = 180   # KALZIT_DATABASE_IDLE_TIMEOUT_SECS; 10 bis 86400
+```
+
+Zeigt das Log weiter in festem Abstand, dass die Benachrichtigungsverbindung geschlossen wurde,
+setz `keepalive_secs` unter das Ruhelimit der Firewall, oder erhöhe dieses Limit.
+
+Langsame Anweisungen auf Kalzits eigener Datenbank (2 Sekunden oder mehr) sind eine Warnung mit dem
+Text der Anweisung, nie mit ihren Werten. Die Anweisungen von Datenquellen sind Abfragen von
+Menschen, bei denen langsam normal ist: Sie stehen nur auf DEBUG im Log, ihr Text nie auf INFO
+oder höher.
+
 ## Fehlersuche
 
 | Was du siehst | Was du prüfst |
@@ -284,6 +323,7 @@ einen Server mit diesem Datenordner; mehrere Server brauchen den Schlüssel aus
 | „another Kalzit server is already running on the SQLite database“ | Ein zweiter Server auf einer SQLite-Datei: Stoppe ihn, oder wechsle zu PostgreSQL |
 | Instanzen zeigt „Kein Lebenszeichen“ für einen Server | Der Prozess hängt oder erreicht die Datenbank nicht; seine Lease läuft nach 15 s ab, und ein anderer Server leitet |
 | „Änderungen kommen an: Durch Abfragen“ | Die Benachrichtigungsverbindung ist unterbrochen, oder ein Pooler blockiert `LISTEN`; Änderungen kommen trotzdem innerhalb einer Sekunde an |
+| „the notification connection to the database was closed“ in festem Abstand | Eine Firewall trennt ruhende Verbindungen; siehe „Firewalls und ruhende Verbindungen“ |
 | Ein Plugin läuft nur auf einem Server | Die Logzeile „the plugin's package is refused“ auf diesem Server (und `plugins.package_refused` im Audit-Log) nennt den Grund; installiere das Plugin erneut |
 | Datenquellen schlagen auf einem Server mit „not loaded“-Schlüsseln fehl | Dieser Server hat einen anderen Secrets-Schlüssel |
 | `kalzit db copy` sagt „the stored secrets are encrypted with keys ...“ | Führ es mit dem Secrets-Schlüssel des Servers aus, der die SQLite-Datenbank geschrieben hat |

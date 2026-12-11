@@ -23,7 +23,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: "esnext",
     rollupOptions: {
-      input: { map: fileURLToPath(new URL("map/index.html", import.meta.url)) },
+      input: {
+        map: fileURLToPath(new URL("map/index.html", import.meta.url)),
+        graph: fileURLToPath(new URL("graph/index.html", import.meta.url)),
+      },
     },
   },
 });

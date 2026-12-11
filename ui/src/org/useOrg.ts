@@ -44,15 +44,16 @@ export function currentOrgOf(me: Me): OrgMembership | undefined {
 
 /**
  * Works in another organization from now on. Every page reads its organization when it loads, so
- * the app starts over on the start page of the new one. `name` names an organization the server
- * admin opens without a membership.
+ * the app starts over: on the start page of the new one, or on `to` (a path of the app, such as
+ * a data source to change there). `name` names an organization the server admin opens without a
+ * membership.
  */
-export function switchOrg(me: Me, orgId: string, name?: string): void {
+export function switchOrg(me: Me, orgId: string, name?: string, to = "/"): void {
   writePreference(orgKey(me.id), orgId);
   if (name !== undefined) {
     writePreference(orgNameKey(me.id), name);
   }
-  window.location.assign(withBase("/"));
+  window.location.assign(withBase(to));
 }
 
 export function useCurrentOrg(): OrgMembership | undefined {

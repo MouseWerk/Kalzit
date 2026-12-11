@@ -11,8 +11,9 @@
 //!   it be read: `datasources:query` on its sources for a free query, reading the dashboard for a
 //!   panel's stored query, the link's creator's current rights for a public link;
 //! - is dropped `graph.hold_idle_minutes` after its last access, when its owner holds more than
-//!   `graph.hold_max_per_person` (the oldest goes), when its owner releases it or reads again, or
-//!   when the right to read it is gone;
+//!   `graph.hold_max_per_person` (the oldest goes), when its owner releases it or a new read
+//!   that replaces it ends well (a failed or stopped one keeps it), or when the right to read it
+//!   is gone;
 //! - counts its memory against `graph.hold_max_server_bytes`; a full server refuses the next read
 //!   instead of waiting (`graph.hold_busy`).
 //!
@@ -26,13 +27,13 @@ pub mod tap;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
 use crate::app::AppState;
-use crate::datasources::frame::{ResponseBudget, string_size};
+use crate::datasources::frame::{Loan, ResponseBudget, string_size};
 use crate::datasources::graph::{edge_size, node_size};
 use crate::error::{ApiError, ApiResult};
 use crate::locks::MutexExt;
@@ -306,6 +307,9 @@ struct Inner {
     free: Arc<AtomicUsize>,
     /// What a lowered limit still takes from `free` once reads give their bytes back.
     owed: usize,
+    /// The held results whose memory is lent to the reads that stand in for them (`lend`), one
+    /// loan per result, shared by all such reads.
+    loans: HashMap<String, Weak<Loan>>,
 }
 
 impl Inner {
@@ -375,26 +379,90 @@ impl HeldResults {
     /// Whether another result may be read now: the server's memory for held and reading results
     /// is not full.
     pub fn has_room(&self, limits: &HoldLimits, now: i64) -> bool {
+        self.has_room_replacing(limits, now, None)
+    }
+
+    /// Like `has_room`, with the memory of `replaces` (the result the new read stands in for,
+    /// released once the new one is held) counted as free.
+    pub fn has_room_replacing(&self, limits: &HoldLimits, now: i64, replaces: Option<&str>) -> bool {
         let mut inner = self.inner.lock_or_recover();
         inner.sync(limits.max_server_bytes);
         sweep(&mut inner, now);
-        inner.free.load(Ordering::SeqCst) > 0
+        // What the reads standing in for it borrowed already is not free any more.
+        let freed = replaces.map_or(0, |id| freed_by(&inner, id));
+        inner.free.load(Ordering::SeqCst).saturating_add(freed) > 0
+    }
+
+    /// The memory of the held result `id`, lent to the reads that stand in for it until it is
+    /// released (`Loan`): `has_room_replacing` admits such a read on it, so its budget may draw
+    /// on it too. One loan per result, shared by all reads that replace it; `None` when it is not
+    /// held.
+    pub fn lend(&self, id: &str) -> Option<Arc<Loan>> {
+        let mut inner = self.inner.lock_or_recover();
+        let bytes = inner.entries.get(id)?.bytes;
+        inner.loans.retain(|_, loan| loan.strong_count() > 0);
+        if let Some(loan) = inner.loans.get(id).and_then(Weak::upgrade) {
+            return Some(loan);
+        }
+        let loan = Arc::new(Loan::new(bytes));
+        inner.loans.insert(id.to_string(), Arc::downgrade(&loan));
+        Some(loan)
     }
 
     /// The budget of one graph query of a stream: up to `caps.max_bytes`, drawn from the memory
     /// for held results while it reads (not from the in-flight pool of other answers), so reads
     /// and held results together stay within `graph.hold_max_server_bytes`. What a read drew goes
-    /// back when its answer is dropped; holding it then takes its bytes again (`insert`).
-    pub fn reading_budget(&self, caps: &tap::Caps) -> ResponseBudget {
+    /// back when its answer is dropped; holding it then takes its bytes again (`insert`). A read
+    /// that replaces a held result draws on that result's memory (`loan`) once the rest is taken.
+    pub fn reading_budget(&self, caps: &tap::Caps, loan: Option<Arc<Loan>>) -> ResponseBudget {
         let mut inner = self.inner.lock_or_recover();
         inner.sync(caps.server_bytes);
-        ResponseBudget::within(caps.max_bytes, inner.free.clone())
+        ResponseBudget::within_lent(caps.max_bytes, inner.free.clone(), loan)
     }
 
     /// Holds `held` from `now` (the monotonic clock; `read_at_ms` the wall clock). A person's
     /// oldest results make room for the new one beyond `max_per_person`; a public link's panel
     /// keeps one. `busy` when the server's memory for held results is full.
-    pub fn insert(&self, mut held: Held, limits: &HoldLimits, now: i64, read_at_ms: i64) -> ApiResult<Arc<Held>> {
+    pub fn insert(&self, held: Held, limits: &HoldLimits, now: i64, read_at_ms: i64) -> ApiResult<Arc<Held>> {
+        self.insert_replacing(held, limits, now, read_at_ms, None)
+    }
+
+    /// Like `insert`, and `replaces` (an earlier result of the same person the new one stands in
+    /// for) goes first: it makes room before any older result does, and it goes with the new one.
+    pub fn insert_replacing(
+        &self,
+        held: Held,
+        limits: &HoldLimits,
+        now: i64,
+        read_at_ms: i64,
+        replaces: Option<&str>,
+    ) -> ApiResult<Arc<Held>> {
+        self.insert_with(held, limits, now, read_at_ms, replaces, None)
+    }
+
+    /// Like `insert`, and `spare` (an earlier result of the same person a view still shows) does
+    /// not go for the new one, even beyond `max_per_person`: what a stopped read that was to
+    /// replace it kept.
+    pub fn insert_sparing(
+        &self,
+        held: Held,
+        limits: &HoldLimits,
+        now: i64,
+        read_at_ms: i64,
+        spare: Option<&str>,
+    ) -> ApiResult<Arc<Held>> {
+        self.insert_with(held, limits, now, read_at_ms, None, spare)
+    }
+
+    fn insert_with(
+        &self,
+        mut held: Held,
+        limits: &HoldLimits,
+        now: i64,
+        read_at_ms: i64,
+        replaces: Option<&str>,
+        spare: Option<&str>,
+    ) -> ApiResult<Arc<Held>> {
         held.created = now;
         held.idle_ms = limits.idle_ms;
         held.read_at_ms = read_at_ms;
@@ -409,15 +477,23 @@ impl HeldResults {
         // organization), or what a public link's panel held before.
         let replaced: Vec<String> = match &held.owner {
             Owner::Person { org_id, user_id } => {
+                let mine = |owner: &Owner| {
+                    matches!(owner, Owner::Person { org_id: o, user_id: u } if o == org_id && u == user_id)
+                };
+                let first = replaces.and_then(|id| inner.entries.get(id)).filter(|h| mine(&h.owner)).map(|h| h.id.clone());
                 let mut own: Vec<((i64, u64), String)> = inner
                     .entries
                     .values()
-                    .filter(|h| matches!(&h.owner, Owner::Person { org_id: o, user_id: u } if o == org_id && u == user_id))
+                    .filter(|h| {
+                        mine(&h.owner) && first.as_deref() != Some(h.id.as_str()) && spare != Some(h.id.as_str())
+                    })
                     .map(|h| ((h.created, h.seq), h.id.clone()))
                     .collect();
                 own.sort();
-                let over = (own.len() + 1).saturating_sub(limits.max_per_person.max(1));
-                own.into_iter().take(over).map(|(_, id)| id).collect()
+                // A spared result still counts: the others make room for it too.
+                let spared = spare.and_then(|id| inner.entries.get(id)).is_some_and(|h| mine(&h.owner));
+                let over = (own.len() + 1 + usize::from(spared)).saturating_sub(limits.max_per_person.max(1));
+                first.into_iter().chain(own.into_iter().take(over).map(|(_, id)| id)).collect()
             }
             Owner::Link { link_id, panel_id, .. } => inner
                 .entries
@@ -427,7 +503,7 @@ impl HeldResults {
                 .collect(),
         };
         // Refused before anything is released: a busy server keeps the person's older results.
-        let freed: usize = replaced.iter().filter_map(|id| inner.entries.get(id)).map(|h| h.bytes).sum();
+        let freed: usize = replaced.iter().map(|id| freed_by(&inner, id)).sum();
         // Visitors of public links hold at most a share of the memory together, so people who
         // sign in always find the rest.
         if matches!(held.owner, Owner::Link { .. }) {
@@ -512,15 +588,26 @@ impl HeldResults {
     }
 }
 
+/// The bytes releasing `id` gives back at once: its size, or of a lent one what is not lent.
+fn freed_by(inner: &Inner, id: &str) -> usize {
+    inner.entries.get(id).map_or(0, |h| inner.loans.get(id).and_then(Weak::upgrade).map_or(h.bytes, |loan| loan.left()))
+}
+
 /// Releases `id` and gives its bytes back. A computation on it that is still running
 /// (`routes::graph_results::blocking`) keeps the graph alive through its `Arc` until it ends, so
 /// for that while the memory may hold up to one result more per running computation (at most 8)
 /// than it counts; accepted, since waiting for them would let one slow computation block a release.
+/// A result whose memory is lent (`HeldResults::lend`) gives back now only what was not lent;
+/// the rest comes back as the reads return it.
 fn remove_locked(inner: &mut Inner, id: &str) -> bool {
     match inner.entries.remove(id) {
         Some(h) => {
             inner.used = inner.used.saturating_sub(h.bytes);
-            inner.free.fetch_add(h.bytes, Ordering::SeqCst);
+            let back = match inner.loans.remove(id).and_then(|loan| loan.upgrade()) {
+                Some(loan) => loan.close(),
+                None => h.bytes,
+            };
+            inner.free.fetch_add(back, Ordering::SeqCst);
             true
         }
         None => false,

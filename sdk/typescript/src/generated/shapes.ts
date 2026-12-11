@@ -1,6 +1,6 @@
 // Generated from server/src/shapes.rs by `KALZIT_UPDATE_GENERATED=1 cargo test`. Do not edit.
 
-export type ErrorCode = "validation" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "payload_too_large" | "conflict" | "version_conflict" | "rate_limited" | "cross_origin" | "invalid_credentials" | "invalid_code" | "confirmation_required" | "org_second_factor_required" | "org_provider_sign_in_required" | "server_admin_second_factor_required" | "server_admin_confirm_required" | "setup_done" | "invalid_setup_token" | "setup_token_expired" | "datasource_error" | "datasource_target_blocked" | "query_timeout" | "query_rejected" | "ai_unavailable" | "ai_provider_error" | "busy" | "internal";
+export type ErrorCode = "validation" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "payload_too_large" | "conflict" | "version_conflict" | "rate_limited" | "cross_origin" | "invalid_credentials" | "invalid_code" | "confirmation_required" | "org_second_factor_required" | "org_provider_sign_in_required" | "server_admin_second_factor_required" | "server_admin_confirm_required" | "setup_done" | "invalid_setup_token" | "setup_token_expired" | "datasource_error" | "datasource_target_blocked" | "query_timeout" | "query_rejected" | "ai_unavailable" | "ai_provider_error" | "network_profile_unavailable" | "busy" | "internal";
 
 export type Permission = "dashboards:read" | "dashboards:write" | "dashboards:delete" | "dashboards:share" | "dashboards:public" | "folders:read" | "folders:write" | "folders:permissions" | "datasources:query" | "datasources:read" | "datasources:write" | "datasources:permissions" | "analyses:read" | "analyses:write" | "data:export" | "annotations:write" | "alerts:read" | "alerts:write" | "alerts:contacts" | "reports:read" | "reports:write" | "teams:read" | "teams:write" | "teams:members" | "users:read" | "users:invite" | "users:write" | "roles:read" | "roles:write" | "serviceaccounts:write" | "audit:read" | "plugins:configure" | "settings:read" | "settings:write" | "provisioning:read" | "provisioning:write" | "rights:automate" | "org:write" | "org:delete";
 
@@ -1379,3 +1379,181 @@ text: string,
  * those literals.
  */
 parameters?: Record<string, unknown>, };
+
+export type NetworkMode = "direct" | "system" | "manual";
+
+export type NetworkShared = "server" | "all" | "some";
+
+export type NetworkOrigin = "builtin" | "stored" | "file" | "env" | "default";
+
+export type NetworkProfile = { id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy address (Manuell), scheme, host and port only.
+ */
+proxyUrl: string, resolveByProxy: boolean, noProxy: Array<string>, username: string, 
+/**
+ * A password is stored for the current proxy address; the password itself never leaves.
+ */
+hasPassword: boolean, 
+/**
+ * A password is stored, but for another proxy address, so it is not sent.
+ */
+passwordStale: boolean, caPem: string, proxyPinSha256: string, connectTimeoutSecs: number, shared: NetworkShared, 
+/**
+ * Organization ids (`shared` = some).
+ */
+orgs: Array<string>, origin: NetworkOrigin, 
+/**
+ * Set in `kalzit.toml` or the environment: not changeable here.
+ */
+locked: boolean, 
+/**
+ * What locks it, for the UI (`kalzit.toml`, `KALZIT_SETTING_NETWORK_PROXY_URL`).
+ */
+lockedBy: string | null, 
+/**
+ * Why a profile from the file cannot be used, if so.
+ */
+error: string | null, };
+
+export type NetworkRoute = { route: string, profile: string, origin: NetworkOrigin, locked: boolean, 
+/**
+ * Who sets it when locked (`kalzit.toml`, `KALZIT_NETWORK_ROUTE_AI`).
+ */
+lockedBy: string | null, };
+
+export type NetworkProfileUsage = { routes: Array<string>, datasources: number, contactPoints: number, };
+
+export type NetworkProfileView = { usage: NetworkProfileUsage, 
+/**
+ * The proxy host and port the list shows next to the name; empty without a proxy.
+ */
+host: string, id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy address (Manuell), scheme, host and port only.
+ */
+proxyUrl: string, resolveByProxy: boolean, noProxy: Array<string>, username: string, 
+/**
+ * A password is stored for the current proxy address; the password itself never leaves.
+ */
+hasPassword: boolean, 
+/**
+ * A password is stored, but for another proxy address, so it is not sent.
+ */
+passwordStale: boolean, caPem: string, proxyPinSha256: string, connectTimeoutSecs: number, shared: NetworkShared, 
+/**
+ * Organization ids (`shared` = some).
+ */
+orgs: Array<string>, origin: NetworkOrigin, 
+/**
+ * Set in `kalzit.toml` or the environment: not changeable here.
+ */
+locked: boolean, 
+/**
+ * What locks it, for the UI (`kalzit.toml`, `KALZIT_SETTING_NETWORK_PROXY_URL`).
+ */
+lockedBy: string | null, 
+/**
+ * Why a profile from the file cannot be used, if so.
+ */
+error: string | null, };
+
+export type NetworkService = { key: string, defaultProfile: string, };
+
+export type NetworkSystemProxy = { proxyUrl: string, noProxy: Array<string>, 
+/**
+ * The variable it came from, or `WinHTTP`.
+ */
+from: string, error: string | null, };
+
+export type NetworkOverview = { profiles: Array<NetworkProfileView>, routes: Array<NetworkRoute>, services: Array<NetworkService>, 
+/**
+ * What the environment of this server names for the mode "System", if anything.
+ */
+system: NetworkSystemProxy | null, 
+/**
+ * The kinds of data sources that can go through a profile.
+ */
+sourceKinds: Array<string>, };
+
+export type NetworkProfileBody = { name: string, description?: string, mode: NetworkMode, proxyUrl?: string, resolveByProxy?: boolean, noProxy?: Array<string>, username?: string, 
+/**
+ * A new password; left out, the stored one stays (for the same proxy address).
+ */
+password?: string, 
+/**
+ * Removes the stored password.
+ */
+clearPassword?: boolean, caPem?: string, proxyPinSha256?: string, connectTimeoutSecs: number, };
+
+export type NetworkTestStep = { 
+/**
+ * `system`, `connect`, `tls`, `sign-in`, `tunnel` or `request`.
+ */
+step: string, ok: boolean, ms: number, 
+/**
+ * What it reached (an address, the system's proxy), never a secret.
+ */
+detail: string | null, };
+
+export type NetworkTestResult = { ok: boolean, steps: Array<NetworkTestStep>, reason: string | null, message: string | null, 
+/**
+ * The proxy passed (connection, TLS, sign-in): the profile may be saved even when the
+ * optional target then failed (D13).
+ */
+proxyOk: boolean, 
+/**
+ * SHA-256 of the proxy's certificate, for "trust this certificate" (a pin).
+ */
+proxyCertSha256: string | null, };
+
+export type NetworkReleaseBody = { shared: NetworkShared, orgs?: Array<string>, };
+
+export type NetworkRouteBody = { profile: string, };
+
+export type NetworkRouteChange = { route: NetworkRoute, 
+/**
+ * The profile before, and whether the route had its own (for undo).
+ */
+previousProfile: string, previousStored: boolean, };
+
+export type OrgNetworkProfile = { id: string, name: string, description: string, mode: NetworkMode, 
+/**
+ * The proxy's host and port; empty without a proxy.
+ */
+host: string, };
+
+export type OrgNetworkProfiles = { profiles: Array<OrgNetworkProfile>, 
+/**
+ * The profile of alerting, which contact points without their own take, by id: the UI names
+ * the built-in ones in its language.
+ */
+alertingDefault: string, 
+/**
+ * Its name, for a profile the UI has no name of its own for; only when the profile is
+ * released for the organization, so no other server profile's name leaves (the UI then says
+ * "Server-Standard").
+ */
+alertingDefaultName?: string, 
+/**
+ * The kinds of data sources that can go through a profile.
+ */
+sourceKinds: Array<string>, };
+
+export type NetworkProfileUser = { id: string, name: string, orgId: string, orgName: string, };
+
+export type NetworkProfileUsers = { routes: Array<string>, datasources: Array<NetworkProfileUser>, contactPoints: Array<NetworkProfileUser>, };
+
+export type CertificateOffer = { 
+/**
+ * The server the certificate came from, `host:port`.
+ */
+server: string, 
+/**
+ * SHA-256 of the certificate, lowercase hex: what a pin holds.
+ */
+sha256: string, subject: string, issuer: string, 
+/**
+ * The end of its validity, in milliseconds since the epoch.
+ */
+notAfterMs: number | null, };

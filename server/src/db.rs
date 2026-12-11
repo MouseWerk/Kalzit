@@ -51,6 +51,104 @@ pub async fn connect(url: &str, max_connections: u32) -> Result<AnyPool> {
     connect_with(url, max_connections, SQLITE_BUSY_TIMEOUT).await
 }
 
+/// `connect` with the `[database]` settings of `config`: the size of the pool and, on
+/// PostgreSQL, the keepalive and idle time of its connections.
+pub async fn connect_configured(url: &str, config: &crate::config::DatabaseConfig) -> Result<AnyPool> {
+    connect_tuned(url, config.max_connections, SQLITE_BUSY_TIMEOUT, PgLink::from_config(config)).await
+}
+
+/// How Kalzit keeps its connections to its own PostgreSQL alive. Something between the two (a
+/// firewall, a NAT, a load balancer) often drops a TCP connection that was idle for some minutes
+/// without telling either end; the next statement on it then fails with "connection reset" or
+/// "broken pipe". sqlx cannot set TCP keepalive on its sockets, so the database does it for each
+/// connection (`tcp_keepalives_idle`, `tcp_keepalives_interval`, set when it opens): its probes
+/// and their answers pass the firewall in both directions and keep the connection known there.
+/// On top, the pool closes connections idle for `idle_timeout`, below common firewall limits,
+/// renews every connection after `MAX_LIFETIME` and tests one before it hands it out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PgLink {
+    /// Idle time before the first keepalive probe; `None` leaves the database's setting.
+    pub keepalive: Option<Duration>,
+    pub idle_timeout: Duration,
+}
+
+/// How long one connection to Kalzit's own PostgreSQL is used at most.
+const MAX_LIFETIME: Duration = Duration::from_secs(30 * 60);
+
+/// The gap between keepalive probes once the first went unanswered.
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+
+impl Default for PgLink {
+    fn default() -> Self {
+        Self::from_config(&crate::config::DatabaseConfig::default())
+    }
+}
+
+impl PgLink {
+    pub fn from_config(config: &crate::config::DatabaseConfig) -> Self {
+        Self {
+            keepalive: (config.keepalive_secs > 0).then(|| Duration::from_secs(config.keepalive_secs)),
+            idle_timeout: Duration::from_secs(config.idle_timeout_secs),
+        }
+    }
+
+    /// The statement that turns the keepalive on for one connection, `None` when it stays off.
+    /// Plain values in the text, so it runs the same through the `Any` and the PostgreSQL driver;
+    /// both are numbers this server chose.
+    pub fn keepalive_statement(&self) -> Option<String> {
+        let idle = self.keepalive?.as_secs().max(1);
+        let interval = KEEPALIVE_INTERVAL.as_secs().min(idle);
+        Some(format!(
+            "SELECT set_config('tcp_keepalives_idle', '{idle}', false), \
+             set_config('tcp_keepalives_interval', '{interval}', false)"
+        ))
+    }
+}
+
+/// When a statement on Kalzit's own database is slow enough for a warning in the server log: the
+/// same limit as a slow lock or commit (`SLOW_LOCK`). The statements are Kalzit's own, so their
+/// text may be shown; values are never logged. Data sources run people's queries, where slowness
+/// is expected: they log slow statements at DEBUG only (`datasources::connect::quiet_statements`).
+pub const SLOW_STATEMENT: Duration = SLOW_LOCK;
+
+/// The options of Kalzit's own database at `url`, with its statement log.
+fn connect_options(url: &str) -> Result<sqlx::any::AnyConnectOptions, sqlx::Error> {
+    use sqlx::ConnectOptions;
+    let options: sqlx::any::AnyConnectOptions = url.parse()?;
+    Ok(options.log_slow_statements(log::LevelFilter::Warn, SLOW_STATEMENT))
+}
+
+/// A pool of one connection for the cluster's `LISTEN` (`cluster::spawn_listener`), with the
+/// keepalive and statement log of the main pool. No idle limit and no lifetime: the listener
+/// holds the connection, and the keepalive keeps it open.
+pub fn listen_pool(url: &str, link: PgLink) -> Result<sqlx::PgPool, sqlx::Error> {
+    use sqlx::ConnectOptions;
+    let options: sqlx::postgres::PgConnectOptions = url.parse()?;
+    let options = options.log_slow_statements(log::LevelFilter::Warn, SLOW_STATEMENT);
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .max_lifetime(None)
+        .idle_timeout(None)
+        .after_connect(move |conn, _| {
+            Box::pin(async move {
+                if let Some(sql) = link.keepalive_statement() {
+                    keep_alive(sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.map(drop));
+                }
+                Ok(())
+            })
+        })
+        .connect_lazy_with(options);
+    Ok(pool)
+}
+
+/// The keepalive is a help, not a condition: a database or pooler that refuses it leaves the
+/// connection as it was.
+fn keep_alive(set: Result<(), sqlx::Error>) {
+    if let Err(e) = set {
+        tracing::debug!("TCP keepalive on a connection to Kalzit's database not set: {e}");
+    }
+}
+
 /// `connect` with another SQLite busy timeout (tests use a short one).
 ///
 /// SQLite runs in WAL mode: readers never wait for a writer and a writer never waits for
@@ -61,12 +159,19 @@ pub async fn connect(url: &str, max_connections: u32) -> Result<AnyPool> {
 /// which virus scanners slow down. Transactions start through `begin`, which takes the write lock
 /// first, so they never hold a read snapshot that a commit makes stale.
 pub async fn connect_with(url: &str, max_connections: u32, busy_timeout: Duration) -> Result<AnyPool> {
+    connect_tuned(url, max_connections, busy_timeout, PgLink::default()).await
+}
+
+/// `connect_with` with the PostgreSQL connection settings `link` (ignored on SQLite).
+pub async fn connect_tuned(url: &str, max_connections: u32, busy_timeout: Duration, link: PgLink) -> Result<AnyPool> {
     sqlx::any::install_default_drivers();
     if let Some(file) = sqlite_file(url) {
         ensure_local_disk(&file)?;
     }
-    let pool = pool_options(max_connections, busy_timeout)
-        .connect(url)
+    let postgres = url.starts_with("postgres");
+    let options = connect_options(url).with_context(|| format!("reading the database URL ({})", redact(url)))?;
+    let pool = pool_options(max_connections, busy_timeout, postgres.then_some(link))
+        .connect_with(options)
         .await
         .with_context(|| format!("connecting to the database ({})", redact(url)))?;
     let mut conn = pool.acquire().await.context("connecting to the database")?;
@@ -201,7 +306,7 @@ fn lock_path(file: &Path) -> PathBuf {
 /// not see. Connects on first use; the schema is the main pool's.
 pub fn side_pool(pool: &AnyPool, url: &str, max_connections: u32, busy_timeout: Duration) -> Option<AnyPool> {
     sqlite_file(url)?;
-    Some(pool_options(max_connections, busy_timeout).connect_lazy_with((*pool.connect_options()).clone()))
+    Some(pool_options(max_connections, busy_timeout, None).connect_lazy_with((*pool.connect_options()).clone()))
 }
 
 /// A pool of read-only connections on the same SQLite file, for the reads every request makes
@@ -318,10 +423,20 @@ impl Background {
     }
 }
 
-fn pool_options(max_connections: u32, busy_timeout: Duration) -> AnyPoolOptions {
+/// The pool of Kalzit's own database; `link` for PostgreSQL (`PgLink`), `None` for SQLite.
+fn pool_options(max_connections: u32, busy_timeout: Duration, link: Option<PgLink>) -> AnyPoolOptions {
     let busy_ms = busy_timeout.as_millis();
-    AnyPoolOptions::new().max_connections(max_connections).after_connect(move |conn, _| {
+    let mut options = AnyPoolOptions::new().max_connections(max_connections);
+    if let Some(link) = link {
+        options = options.idle_timeout(link.idle_timeout).max_lifetime(MAX_LIFETIME).test_before_acquire(true);
+    }
+    options.after_connect(move |conn, _| {
         Box::pin(async move {
+            if let Some(sql) = link.and_then(|l| l.keepalive_statement())
+                && conn.backend_name() == "PostgreSQL"
+            {
+                keep_alive(sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.map(drop));
+            }
             if conn.backend_name() == "SQLite" {
                 // Per connection. `synchronous` stays at its default (FULL), so a committed
                 // change survives a power loss too.

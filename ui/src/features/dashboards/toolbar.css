@@ -1415,4 +1415,94 @@
   .dash-filters .variables__switch {
     padding-inline-end: var(--space-3);
   }
+
+  /*
+   * A panel shown alone: one row (board Panels, frame 7; owner decision 2026-12-10). On the left
+   * the quiet way back with the dashboard's name, then the panel's title; on the right the time
+   * range, refresh, "Bearbeiten" and the panel's menu. The title gives way first, then the name.
+   */
+  .dash-toolbar--panel {
+    flex-wrap: nowrap;
+  }
+
+  .dash-toolbar--panel .dash-toolbar__start {
+    flex: 1 1 0;
+    gap: var(--space-2);
+  }
+
+  .dash-toolbar--panel .dash-toolbar__tools {
+    flex: 0 0 auto;
+  }
+
+  .dash-view__back {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: var(--size-column);
+  }
+
+  .dash-view__back-name {
+    min-width: 0;
+  }
+
+  .dash-view__edit,
+  .dash-view__heading,
+  .dash-view__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .dash-view__heading {
+    flex: 1 1 0;
+  }
+
+  .dash-view__title {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+
+  /*
+   * On a phone the panel's title is the top bar's (its trail), and the row carries the way back,
+   * the time range, refresh and the menu; "Bearbeiten" is in the menu. The way back keeps its
+   * arrow: the dashboard's name stands right above, in the top bar.
+   */
+  @media (max-width: 48rem) {
+    .dash-toolbar--panel .dash-toolbar__start {
+      flex: 0 0 auto;
+      order: 0;
+    }
+
+    .dash-view__back-name {
+      display: none;
+    }
+
+    .dash-toolbar--panel .tip-anchor:has(.time-picker__button) {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    /* The title stays for screen readers; the marks and notes after it need a wider row. */
+    .dash-view__heading {
+      display: contents;
+    }
+
+    .dash-view__heading > :not(.dash-view__title) {
+      display: none;
+    }
+
+    .dash-view__title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .dash-view__edit {
+      display: none;
+    }
+  }
 }

@@ -217,7 +217,7 @@ describe("streamed graph queries", () => {
       onProgress: () => stop.abort(),
     });
     expect(response.results.A).toEqual({
-      error: { code: "query_rejected", message: "the read was stopped", reason: "graph.cancelled" },
+      error: { code: "query_rejected", message: "the read was stopped" },
     });
   });
 
@@ -370,7 +370,7 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     stop.abort();
     await expect(read).rejects.toMatchObject({ code: "query_rejected" });
     await read.catch((error: unknown) => {
-      expect(errorReason(error)?.reason).toBe("graph.cancelled");
+      expect(errorReason(error)).toBeUndefined();
     });
   });
 
@@ -394,7 +394,7 @@ describe("held results of stopped, cancelled and repeated reads", () => {
       { stop: stop.signal, onProgress: () => stop.abort() },
     );
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(response.results.A).toMatchObject({ error: { reason: "graph.cancelled" } });
+    expect(response.results.A).toMatchObject({ error: { message: "the read was stopped" } });
   });
 
   it("releases what a cancelled free read may hold, while the page may go away", async () => {
@@ -450,6 +450,85 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     await flush();
     const deleted = requests.filter((r) => r.method === "DELETE").map((r) => r.path);
     expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_b1", "/api/orgs/o1/graph/results/r_a3"]);
+  });
+
+  it("releases the replaced result after a stop, since what the stop kept takes its place", async () => {
+    const requests: string[] = [];
+    let next: "held" | "open" = "held";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        requests.push(`${init?.method ?? "GET"} ${path}`);
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        if (path.includes("/graph/results/")) {
+          // The server kept what the stopped read had read, beside the result it was to replace.
+          return Response.json({ nodes: 7_000, edges: 9, schema, complete: false });
+        }
+        if (next === "held") return heldLines({ A: "r_old" });
+        return openStream(
+          [
+            { type: "start", refId: "A", resultId: "r_partial" },
+            { type: "progress", refId: "A", nodes: 7_000, edges: 9, ms: 1 },
+          ],
+          init,
+        );
+      }),
+    );
+    const run = (options: Parameters<typeof runQueryStreamed>[2]) =>
+      runQueryStreamed("o1", body, options);
+    await readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    // The rerun is stopped with the card's Abbrechen once it read something.
+    next = "open";
+    const rerun = readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    await vi.waitFor(() => expect(readingOf("card-stop")?.progress).not.toBeNull());
+    readingOf("card-stop")?.stop();
+    const response = await rerun;
+    await flush();
+    expect(heldIdsOf(response)).toEqual(["r_partial"]);
+    expect(requests).toContain("POST /api/orgs/o1/query/stream?replaces=r_old");
+    expect(requests).toContain("DELETE /api/orgs/o1/graph/results/r_old");
+    expect(requests).not.toContain("DELETE /api/orgs/o1/graph/results/r_partial");
+    // The next read stands in for what the stop kept.
+    next = "held";
+    await readGraphs("card-stop", "entry-stop", "o1", run, undefined);
+    expect(requests).toContain("POST /api/orgs/o1/query/stream?replaces=r_partial");
+  });
+
+  it("releases the replaced result after a stopped panel read, which keeps nothing", async () => {
+    const requests: string[] = [];
+    let next: "held" | "open" = "held";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(`${init?.method ?? "GET"} ${String(input)}`);
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        if (next === "held") return heldLines({ A: "r_panel_old" });
+        return openStream(
+          [
+            { type: "start", refId: "A", resultId: "r_panel_new" },
+            { type: "progress", refId: "A", nodes: 7_000, edges: 9, ms: 1 },
+          ],
+          init,
+        );
+      }),
+    );
+    const request = { timeRange: { from: 0, to: 1 }, variables: {}, cursors: {} };
+    const run = (options: Parameters<typeof runPanelQueryStreamed>[4]) =>
+      runPanelQueryStreamed("o1", "d1", "p1", request, options);
+    await readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    next = "open";
+    const rerun = readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    await vi.waitFor(() => expect(readingOf("card-panel")?.progress).not.toBeNull());
+    readingOf("card-panel")?.stop();
+    const response = await rerun;
+    await flush();
+    expect(response.results.A).toMatchObject({ error: { message: "the read was stopped" } });
+    expect(requests).toContain("DELETE /api/orgs/o1/graph/results/r_panel_old");
+    // Nothing is held for the entry now: the next read replaces nothing.
+    next = "held";
+    await readGraphs("card-panel", "entry-panel", "o1", run, undefined);
+    expect(requests.at(-1)).toBe("POST /api/orgs/o1/dashboards/d1/panels/p1/query/stream");
   });
 
   it("keeps the overview a held answer ended with, so the canvas need not ask again", () => {
@@ -617,6 +696,135 @@ describe("held results live as long as their cache entry", () => {
     expect(requests.filter((r) => r.includes("replaces=r_keep"))).toHaveLength(2);
   });
 
+  it("keeps the shown result on the server through a refetch that fails or is cancelled", async () => {
+    // The server as it treats `replaces`: released once the new read ends well, kept otherwise.
+    const live = new Set<string>();
+    const posts: string[] = [];
+    let n = 0;
+    let mode: "ok" | "fail" | "open" = "ok";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "DELETE") {
+          live.delete(url.split("/").at(-1) ?? "");
+          return new Response(null, { status: 204 });
+        }
+        posts.push(url);
+        if (mode === "fail") {
+          return Response.json({ error: { code: "internal", message: "x" } }, { status: 500 });
+        }
+        if (mode === "open")
+          return openStream([{ type: "start", refId: "A", resultId: "r_open" }], init);
+        n += 1;
+        live.add(`r_${n}`);
+        const replaces = new URL(url, "http://kalzit.test").searchParams.get("replaces");
+        if (replaces !== null) live.delete(replaces);
+        return heldLines({ A: `r_${n}` });
+      }),
+    );
+    const run = (o: Parameters<typeof runQueryStreamed>[2]) => runQueryStreamed("o1", body, o);
+    const shown = heldIdsOf(await readGraphs("card", "entry-live", "o1", run, undefined));
+    expect(shown).toEqual(["r_1"]);
+    // A refetch that fails: the entry still shows r_1, and the server still holds it.
+    mode = "fail";
+    await expect(readGraphs("card", "entry-live", "o1", run, undefined)).rejects.toThrow();
+    expect(live.has("r_1")).toBe(true);
+    // A refetch that is cancelled: a step on the canvas meanwhile finds r_1, and so after.
+    mode = "open";
+    const cancel = new AbortController();
+    const reading = readGraphs("card", "entry-live", "o1", run, cancel.signal);
+    await flush();
+    expect(posts.at(-1)).toBe("/api/orgs/o1/query/stream?replaces=r_1");
+    expect(live.has("r_1")).toBe(true);
+    cancel.abort();
+    await expect(reading).rejects.toThrow();
+    await flush();
+    expect(live.has("r_1")).toBe(true);
+    // The next read that ends well takes its place.
+    mode = "ok";
+    expect(heldIdsOf(await readGraphs("card", "entry-live", "o1", run, undefined))).toEqual([
+      "r_2",
+    ]);
+    expect([...live]).toEqual(["r_2"]);
+    releaseOwner("entry-live");
+    await flush();
+    expect(live.size).toBe(0);
+  });
+
+  it("releases an answer that comes after its entry left the cache or its read was cancelled", async () => {
+    const deleted: string[] = [];
+    const answers: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deleted.push(String(input).split("/").at(-1) ?? "");
+          return new Response(null, { status: 204 });
+        }
+        return new Promise<Response>((done) => answers.push(done));
+      }),
+    );
+    const client = new QueryClient();
+    const queryKey = ["panel", "late"];
+    client.getQueryCache().build(client, { queryKey });
+    const owner = heldOwnerOf(client, queryKey);
+    // The answer arrives on its own, whatever the view's signal says.
+    const run = (o: Parameters<typeof runQueryStreamed>[2]) =>
+      runQueryStreamed("o1", body, { ...o, signal: undefined });
+    const late = readGraphs("card", owner, "o1", run, undefined);
+    await flush();
+    client.removeQueries({ queryKey });
+    answers[0]?.(heldLines({ A: "r_after_removal" }));
+    await late;
+    await flush();
+    expect(deleted).toEqual(["r_after_removal"]);
+    // Nothing of it stays with the entry.
+    releaseOwner(owner);
+    await flush();
+    expect(deleted).toEqual(["r_after_removal"]);
+
+    const cancel = new AbortController();
+    const cancelled = readGraphs("card", "entry-cancelled", "o1", run, cancel.signal);
+    await flush();
+    cancel.abort();
+    answers[1]?.(heldLines({ A: "r_after_cancel" }));
+    await cancelled;
+    await flush();
+    expect(deleted).toEqual(["r_after_removal", "r_after_cancel"]);
+  });
+
+  it("releases a waiting result once the next read fails", async () => {
+    let answer: (response: Response) => void = () => {};
+    const { deleted, view, options } = setup(() => ({ A: "r_before" }));
+    const first = view("err-1", true);
+    await vi.waitFor(() => expect(first.observer.getCurrentResult().isSuccess).toBe(true));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "DELETE") {
+          deleted.push(String(input).split("/").at(-1) ?? "");
+          return new Response(null, { status: 204 });
+        }
+        return new Promise<Response>((done) => {
+          answer = done;
+        });
+      }),
+    );
+    first.observer.setOptions({
+      ...options("err-2"),
+      placeholderData: (previous: unknown) => previous,
+    } as never);
+    await pause(80);
+    expect(first.observer.getCurrentResult().isPlaceholderData).toBe(true);
+    expect(deleted).toEqual([]);
+    answer(Response.json({ error: { code: "internal", message: "x" } }, { status: 500 }));
+    await vi.waitFor(() => expect(first.observer.getCurrentResult().isError).toBe(true));
+    // The error replaced the placeholder: the old result is on no screen any more.
+    await vi.waitFor(() => expect(deleted).toEqual(["r_before"]));
+    first.stop();
+  });
+
   it("releases what already ended held when a panel read is cancelled", async () => {
     const cancel = new AbortController();
     const deleted: string[] = [];
@@ -688,5 +896,64 @@ describe("held results live as long as their cache entry", () => {
     ).rejects.toThrow();
     await flush();
     expect(deleted).toEqual(["/api/orgs/o1/graph/results/r_failed"]);
+  });
+
+  it("releases everything when the page is left and reads each client's own entries again", async () => {
+    const { client, deleted, reads, view } = setup(() => ({ A: `r_${reads.length}` }));
+    const other = new QueryClient({ defaultOptions: { queries: { gcTime: 30, retry: false } } });
+    const shown = view("leave-1");
+    await vi.waitFor(() => expect(shown.observer.getCurrentResult().isSuccess).toBe(true));
+    const otherObserver = new QueryObserver(other, {
+      queryKey: ["panel", "leave-2"],
+      staleTime: Number.POSITIVE_INFINITY,
+      queryFn: ({ signal, queryKey }) =>
+        readGraphs(
+          "card-other",
+          heldOwnerOf(other, queryKey),
+          "o1",
+          (o) => runQueryStreamed("o1", body, o),
+          signal,
+        ).then((response) => Object.values(response.results)),
+    });
+    const otherStop = otherObserver.subscribe(() => {});
+    await vi.waitFor(() => expect(otherObserver.getCurrentResult().isSuccess).toBe(true));
+    expect(reads).toHaveLength(2);
+
+    window.dispatchEvent(new Event("pagehide"));
+    await flush();
+    expect(deleted).toEqual(expect.arrayContaining(["r_1", "r_2"]));
+
+    // Restored from the back-forward cache: each client reads only the entries it released.
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    const otherInvalidated = vi.spyOn(other, "invalidateQueries");
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await vi.waitFor(() => expect(reads).toHaveLength(4));
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    expect(otherInvalidated).toHaveBeenCalledTimes(1);
+    // A second restore has nothing left to read again.
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await flush();
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    shown.stop();
+    otherStop();
+  });
+
+  it("replaces the binding of an earlier module load instead of adding a second", async () => {
+    const client = new QueryClient();
+    const cache = client.getQueryCache() as unknown as { listeners: Set<unknown> };
+    heldOwnerOf(client, ["panel", "hmr"]);
+    const bound = cache.listeners.size;
+    // The same module binds once.
+    heldOwnerOf(client, ["panel", "hmr-2"]);
+    expect(cache.listeners.size).toBe(bound);
+    // A module loaded again (hot reload) takes over the cache and the page listeners.
+    const removed = vi.spyOn(window, "removeEventListener");
+    vi.resetModules();
+    const fresh = await import("./graphStream");
+    fresh.bindHeldResults(client);
+    expect(cache.listeners.size).toBe(bound);
+    expect(removed).toHaveBeenCalledWith("pagehide", expect.any(Function));
+    expect(removed).toHaveBeenCalledWith("pageshow", expect.any(Function));
+    removed.mockRestore();
   });
 });

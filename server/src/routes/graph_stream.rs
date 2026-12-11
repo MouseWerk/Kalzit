@@ -85,8 +85,10 @@ pub fn routes() -> Vec<RouteDef> {
     ]
 }
 
-/// `?replaces=<resultId>`: the caller's earlier result of the same view, released before the new
-/// read starts (board frame 17, "Tab geschlossen": running a query again frees the old result).
+/// `?replaces=<resultId>`: the caller's earlier result of the same view (board frame 17, "Tab
+/// geschlossen": running a query again frees the old result). Its memory counts as free for the
+/// new read; it is released once the new read holds a result or ends well, and kept when the
+/// new read fails or is stopped, since the view still shows it.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct StreamParams {
@@ -137,22 +139,27 @@ pub(crate) struct Hold {
     /// partial `summary` from the raw reads, which may belong to queries visitors do not see;
     /// only a neutral keep-alive. Every other line comes from the trimmed answer.
     pub quiet: bool,
+    /// The owner's earlier result this run stands in for (`?replaces=`), checked to be theirs.
+    pub replaces: Option<String>,
 }
 
 /// The run behind a stream: it answers like the route it streams.
 pub(crate) type Job = Pin<Box<dyn Future<Output = ApiResult<QueryResponse>> + Send>>;
 
-/// Releases the result `replaces` names when `owner` holds it.
-pub(crate) fn release_replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) {
-    let Some(id) = replaces else { return };
-    if state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).is_ok() {
-        state.graph_results.remove(id);
-    }
+/// The result `replaces` names when `owner` holds it; any other id is left alone.
+pub(crate) fn replaced(state: &AppState, owner: &Owner, replaces: Option<&str>) -> Option<String> {
+    let id = replaces?;
+    state.graph_results.get(id, state.clock.monotonic_ms(), |o| o == owner).ok().map(|_| id.to_string())
 }
 
-/// Refuses a new read while the server's memory for held results is full (frame 20).
-pub(crate) fn check_room(state: &AppState, limits: &HoldLimits) -> ApiResult<()> {
-    if state.graph_results.has_room(limits, state.clock.monotonic_ms()) { Ok(()) } else { Err(graph_hold::busy()) }
+/// Refuses a new read while the server's memory for held results is full (frame 20); what the
+/// read replaces counts as free.
+pub(crate) fn check_room(state: &AppState, limits: &HoldLimits, replaces: Option<&str>) -> ApiResult<()> {
+    if state.graph_results.has_room_replacing(limits, state.clock.monotonic_ms(), replaces) {
+        Ok(())
+    } else {
+        Err(graph_hold::busy())
+    }
 }
 
 async fn free(
@@ -165,8 +172,8 @@ async fn free(
     query::check_free(&state, &req).await?;
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits, replaces.as_deref())?;
     let refresh = wants_refresh(&headers, req.refresh);
     let sources = req.queries.iter().map(|i| (i.ref_id.clone(), i.datasource_id.clone())).collect();
     // A query with steps is answered only after its steps ran over the complete graph.
@@ -175,7 +182,7 @@ async fn free(
         let state = state.clone();
         Box::pin(async move { query::run_free(&state, &ctx, refresh, req).await })
     };
-    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false };
+    let hold = Hold { owner, origins: Origins::Free(sources), limits, keep_partial, quiet: false, replaces };
     Ok(respond(state, hold, job))
 }
 
@@ -195,8 +202,8 @@ async fn panel(
     req.refresh = Some(wants_refresh(&headers, req.refresh));
     let limits = HoldLimits::load(&state, &ctx.org_id).await?;
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
-    release_replaced(&state, &owner, params.replaces.as_deref());
-    check_room(&state, &limits)?;
+    let replaces = replaced(&state, &owner, params.replaces.as_deref());
+    check_room(&state, &limits, replaces.as_deref())?;
     let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
     let job: Job = {
         let state = state.clone();
@@ -212,7 +219,7 @@ async fn panel(
         })
     };
     // The panel's steps and its trimming for readers run on complete answers only (M4).
-    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false };
+    let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, replaces };
     Ok(respond(state, hold, job))
 }
 
@@ -342,6 +349,9 @@ impl Driver {
         }
     }
 
+    /// Holds what a query read. A complete answer the client receives replaces the result the
+    /// run stands in for; what a closed request read (`complete` false) is kept beside it, since
+    /// the view still shows that one: it goes only when the client says so.
     fn hold_graph(
         &self,
         ref_id: &str,
@@ -351,13 +361,24 @@ impl Driver {
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
         let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
-        let clock = &self.state.clock;
-        self.state.graph_results.insert(held, &self.hold.limits, clock.monotonic_ms(), clock.now_ms())
+        let (now, read_at) = (self.state.clock.monotonic_ms(), self.state.clock.now_ms());
+        let replaces = self.hold.replaces.as_deref();
+        let results = &self.state.graph_results;
+        if self.gone {
+            results.insert_sparing(held, &self.hold.limits, now, read_at, replaces)
+        } else {
+            results.insert_replacing(held, &self.hold.limits, now, read_at, replaces)
+        }
     }
 
     /// The lines of one query's answer.
     async fn emit(&mut self, ref_id: &str, outcome: QueryOutcome, rt: Option<Arc<RefTap>>) {
         let result_id = self.announce(ref_id, false).await;
+        // The query ended: what its builders drew while reading goes back, so holding the answer
+        // takes its bytes once and not twice.
+        if let Some(rt) = &rt {
+            rt.clear_read();
+        }
         // A source whose time ran out keeps what it read (D6).
         let outcome = match outcome {
             QueryOutcome::Err { error } if error.code == "query_timeout" && self.hold.keep_partial => {
@@ -422,6 +443,12 @@ impl Driver {
             self.notices(ref_id, &notices).await;
             end["held"] = Value::Bool(false);
             self.send(&end).await;
+            return;
+        }
+        // A client gone before it learnt the id never asks for it; only a free read without steps
+        // (`keep_partial`) is kept, since the client asks for what a closed read kept. A panel's
+        // read and a free read with steps hold nothing then.
+        if self.gone && !self.hold.keep_partial {
             return;
         }
         let held = match self.hold_graph(ref_id, result_id, graph, complete) {
@@ -531,7 +558,10 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
 }
 
 async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
-    let tap = StreamTap::new(hold.limits.caps());
+    // A run that replaces a held result may read into that result's memory (its room was counted
+    // so in `check_room`), until the result is released.
+    let loan = hold.replaces.as_deref().and_then(|id| state.graph_results.lend(id));
+    let tap = StreamTap::lent(hold.limits.caps(), loan);
     let mut driver = Driver {
         state,
         hold,
@@ -560,8 +590,10 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         // The client closed the request: the queries end in their sources, and their builders
         // hand over what they read. It is held under the id the client was told (D6).
         drop(job);
+        driver.gone = true;
         if driver.hold.keep_partial {
             for (ref_id, rt) in tap.refs() {
+                rt.clear_read();
                 let (Some(graph), Some(a)) = (rt.take_salvage(), driver.announced.get(&ref_id)) else { continue };
                 if let Err(e) = driver.hold_graph(&ref_id, a.result_id.clone(), graph, false) {
                     tracing::debug!("keeping a cancelled graph result: {}", e.message);
@@ -580,6 +612,10 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
                 }
                 let rt = taps.get(&ref_id).cloned();
                 driver.emit(&ref_id, outcome, rt).await;
+            }
+            // The new answer is the view's now: what it replaces goes, held or not.
+            if let (false, Some(id)) = (driver.gone, &driver.hold.replaces) {
+                driver.state.graph_results.remove(id);
             }
         }
         Err(e) => {

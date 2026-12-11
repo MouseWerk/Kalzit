@@ -8,23 +8,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { focusables } from "../components/focus";
 import { useEscapeLayer } from "../lib/layers";
 import { useBackGuard } from "../lib/useBackGuard";
-
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** A swipe to the left closes the drawer past this share of its width, or when it is quick. */
 const SWIPE_CLOSE_SHARE = 0.4;
 /** Pixels per millisecond: a flick shorter than the share above still closes. */
 const SWIPE_CLOSE_SPEED = 0.5;
-
-/** What Tab reaches in `root`: not disabled, and not inside a hidden or inert part. */
-function focusables(root: Element): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => element.closest("[hidden], [inert]") === null,
-  );
-}
 
 function reducedMotion(): boolean {
   return (

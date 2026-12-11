@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { isRecord } from "../../../api/client";
 import type { Pattern } from "../../../api/generated/shapes";
 import { LazyPiece, pieceSource } from "../../../components/LazyPiece";
-import { loadArea, useI18n } from "../../../i18n/i18n";
+import { useI18n } from "../../../i18n/i18n";
 import { errorMessage } from "../../dashboards/ui/errors";
 import { compilePattern, parsePattern } from "../../graphPatterns/api";
 import type { ModeNoteProps, PatternBuilderProps } from "../../graphPatterns/PatternBuilder";
@@ -20,23 +20,19 @@ import type { QueryEditorProps } from "./QueryEditor";
 
 // The builder loads with its texts when the pattern is first shown.
 const BUILDER = pieceSource<PatternBuilderProps>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../../graphPatterns/PatternBuilder"))
-    .then((module) => ({ default: module.PatternBuilder })),
+  import("../../graphPatterns/PatternBuilder").then((module) => ({
+    default: module.PatternBuilder,
+  })),
 );
 
 // What is in force: the text, with the last drawn pattern greyed, or a note after the switch.
 const NOTE = pieceSource<ModeNoteProps>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../../graphPatterns/PatternBuilder"))
-    .then((module) => ({ default: module.ModeNote })),
+  import("../../graphPatterns/PatternBuilder").then((module) => ({ default: module.ModeNote })),
 );
 
 // "Was der Baukasten kann": the subset of Cypher and GSQL the way back reads (frame 10).
 const CAN_DO = pieceSource<Record<string, never>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../../graphPatterns/PatternBuilder"))
-    .then((module) => ({ default: module.CanDoHelp })),
+  import("../../graphPatterns/PatternBuilder").then((module) => ({ default: module.CanDoHelp })),
 );
 
 /** The pattern of a query, when it is one. */

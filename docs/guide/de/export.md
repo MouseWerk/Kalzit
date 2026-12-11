@@ -126,6 +126,8 @@ CSV dieses Recht brauchen.
   große Exporte seinen Speicher nicht füllen. Du kannst einen Export gleichzeitig haben. Ein
   Download, der mittendrin abbricht (etwa wenn die Verbindung abreißt oder dein Browser eine Minute
   lang nicht mehr liest), wird nicht gespeichert: Exportiere erneut.
-- Der Export ist außerdem durch das Zeitlimit für Abfragen und die Grenzen der Schritte beschränkt
-  (siehe [Berechnete Felder und Statistik](calculated-fields.md#grenzen)).
+- Jede Abfrage hat das Zeitlimit für Abfragen, wie in Explore. Hat die Datenquelle geantwortet,
+  haben die Schritte und die Datei bis zu 5 Minuten für sich, sodass eine große Datei auf einem
+  ausgelasteten Server nicht am Zeitlimit für Abfragen scheitert. Die Grenzen der Schritte gelten
+  auch (siehe [Berechnete Felder und Statistik](calculated-fields.md#grenzen)).
 - Ein Export enthält ein Ergebnis. Bei mehreren Abfragen wählst du im Dialog, welches.

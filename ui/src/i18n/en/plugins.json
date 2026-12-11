@@ -206,8 +206,8 @@
   "plugins.catalog.urlInvalid": "Enter an https:// address without user name or password.",
   "plugins.catalog.interval": "Load again every",
   "plugins.catalog.intervalText": "How often Kalzit loads the list while the catalog is on.",
-  "plugins.catalog.proxy": "Load via proxy",
-  "plugins.catalog.proxyText": "Uses the proxy from Network, HTTPS and proxy for the list and plugin downloads. Off, they go out directly. Without a proxy there, this changes nothing.",
+  "plugins.catalog.proxy": "Way out",
+  "plugins.catalog.proxyText": "Which profile the list and packages go out through is set in the routing under Outbound connections.",
   "plugins.catalog.hours": "{count} h",
   "plugins.catalog.saved.on": "The catalog is on.",
   "plugins.catalog.saved.off": "The catalog is off. Kalzit makes no connection for it.",
@@ -459,5 +459,6 @@
   "plugins.org.blocked": "{name} is blocked in this organization.",
   "plugins.org.unblocked": "{name} is offered in this organization again.",
   "plugins.kind.app": "App",
-  "plugins.filter.apps": "Apps"
+  "plugins.filter.apps": "Apps",
+  "plugins.catalog.proxyOpen": "Open routing"
 }

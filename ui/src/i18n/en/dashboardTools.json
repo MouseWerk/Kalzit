@@ -108,6 +108,7 @@
   "dashboardTools.view.panel": "View",
   "dashboardTools.view.panelNamed": "View “{title}” alone",
   "dashboardTools.view.back": "Back to the dashboard",
+  "dashboardTools.view.backTo": "Back to the dashboard “{title}”",
   "dashboardTools.copy.panel": "Copy to…",
   "dashboardTools.copy.panelNamed": "Copy to another dashboard: “{title}”",
   "dashboardTools.copy.title": "Copy panel to another dashboard",

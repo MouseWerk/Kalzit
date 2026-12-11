@@ -235,13 +235,14 @@ pub fn site_url(raw: &str) -> Result<Url, Detail> {
 impl Client {
     pub fn open(conn: &Connection, t: Target<'_>) -> Result<Self, SourceError> {
         let site = site_url(t.url).map_err(|d| SourceError::Failed(d.with("field", "url")))?;
-        let http = crate::http::client(HttpOptions {
-            timeout: CLIENT_TIMEOUT,
-            extra_root_pem: t.ca_cert,
-            skip_tls_verify: t.skip_verify,
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::Failed(e.detail()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: CLIENT_TIMEOUT,
+                extra_root_pem: t.ca_cert,
+                skip_tls_verify: t.skip_verify,
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::Failed(e.detail()))?;
         let mut scrubber = Scrubber::new(conn);
         let auth = match t.deployment {
             Deployment::Cloud => match (t.email.map(str::trim).filter(|e| !e.is_empty()), conn.secret("apiToken")) {

@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import { isApiError, isRecord } from "../../api/client";
+import type { CertificateOffer } from "../../api/generated/shapes";
 import { orgPath, send } from "../datasources/api";
+import { parseCertificateOffer } from "../datasources/tlsTrust";
 import type { PolicyLimits } from "./policyModel";
 
 /**
@@ -257,6 +259,10 @@ export interface JiraProbe {
   contactPointId?: string;
   /** "Don't verify certificate" as the form has it; the stored token needs the same. */
   tlsSkipVerify?: boolean;
+  /** The network profile the form has; left out, the contact point follows Alerting. */
+  networkProfile?: string;
+  /** The trusted certificate the form has (D12). */
+  tlsPinSha256?: string;
 }
 
 export interface ContactPoint {
@@ -274,6 +280,10 @@ export interface ContactPoint {
   insecure?: boolean;
   /** The receiver's certificate is not checked ("Don't verify certificate"). */
   tlsSkipVerify?: boolean;
+  /** The network profile it goes out through; left out, it follows Alerting (board Network086). */
+  networkProfile?: string;
+  /** The one certificate of the receiver it trusts (D12), with `alerts:contacts` only. */
+  tlsPinSha256?: string;
   previousSecretUntil?: number | null;
   /** Jira: its settings, with `alerts:contacts` only. */
   jira?: JiraContactSettings;
@@ -293,6 +303,10 @@ export interface ContactPointInput {
   url?: string;
   /** Webhook, Slack and Teams: accept any certificate of the receiver. */
   tlsSkipVerify?: boolean;
+  /** Not for mail: the network profile; empty follows Alerting. */
+  networkProfile?: string;
+  /** Not for mail: the one certificate of the receiver to trust; left out or null, none. */
+  tlsPinSha256?: string | null;
   jira?: JiraContactSettings;
   /** Jira: the token, write-only; left out it keeps the stored one. */
   token?: string;
@@ -642,6 +656,12 @@ function parseContactPoint(value: unknown): ContactPoint | null {
   if (typeof value.url === "string") point.url = value.url;
   if (typeof value.insecure === "boolean") point.insecure = value.insecure;
   if (value.tlsSkipVerify === true) point.tlsSkipVerify = true;
+  if (typeof value.networkProfile === "string" && value.networkProfile !== "") {
+    point.networkProfile = value.networkProfile;
+  }
+  if (typeof value.tlsPinSha256 === "string" && value.tlsPinSha256 !== "") {
+    point.tlsPinSha256 = value.tlsPinSha256;
+  }
   if (value.previousSecretUntil !== undefined) {
     point.previousSecretUntil = num(value.previousSecretUntil);
   }
@@ -1000,6 +1020,8 @@ export interface TestResult {
   /** Jira: the test issue's key and address. */
   issueKey: string | null;
   issueUrl: string | null;
+  /** After a failure caused by the receiver's certificate: that certificate to trust (D12). */
+  certificate: CertificateOffer | null;
 }
 
 /** Sends the sample message ("Testsenden"); at most 5 a minute per contact point. */
@@ -1013,6 +1035,7 @@ export async function testContactPoint(orgId: string, id: string): Promise<TestR
     retryAfterSecs: num(value.retryAfterSecs),
     issueKey: typeof value.issueKey === "string" ? value.issueKey : null,
     issueUrl: typeof value.issueUrl === "string" ? value.issueUrl : null,
+    certificate: value.ok === true ? null : (parseCertificateOffer(value.certificate) ?? null),
   };
 }
 

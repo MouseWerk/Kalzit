@@ -1,6 +1,4 @@
 {
-  "usage.title": "Usage",
-  "usage.lead": "How often dashboards are opened and how often, how fast and how reliably panels and data sources answer.",
   "usage.privacy": "Counted per dashboard, panel and data source only, never per person: Kalzit stores no users, sessions or addresses for it.",
   "usage.org": "Organization",
   "usage.allOrgs": "All organizations",

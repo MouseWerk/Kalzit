@@ -98,9 +98,12 @@ verify certificate** (off by default). The message stays encrypted, but Kalzit d
 receives it; the form shows a warning while it is on, the list marks the contact point with
 **Certificate not verified**, and the audit log records turning it on and off. For Slack and Teams
 you enter the channel's URL again to change it, for Jira its token. Mail has no such switch: it goes through the
-server's mail settings. The switch needs an `https://` address, and it is refused while the
-outbound proxy is `https://` and the receiver is not among its exceptions: the proxy and its sign-in
-would not be verified either.
+server's mail settings. The switch needs an `https://` address. Through an `https://` proxy the
+switch reaches only the receiver: Kalzit still checks the proxy's certificate and pin.
+
+Safer than the switch: after a failed test of a webhook, Slack, Teams or Jira contact point,
+**Trust this certificate…** shows the receiver's certificate (name, issuer, end of validity,
+SHA-256) and keeps exactly that one; any other then fails until you trust it.
 
 Slack and Teams messages show state, group and, per instance, rule, labels, reduced value and
 condition, with buttons to open the rule or panel and to silence; up to 10 instances, then "and N

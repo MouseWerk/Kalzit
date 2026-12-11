@@ -108,6 +108,7 @@ async fn pool(conn: &Connection) -> Result<Arc<SqlPool<sqlx::MySql>>, SourceErro
         if let Some(pem) = s.ca_cert.filter(|p| !p.trim().is_empty()) {
             options = options.ssl_ca_from_pem(pem.into_bytes());
         }
+        let options = connect::quiet_statements(options);
         let recheck = matches!(mode, MySqlSslMode::VerifyIdentity).then(|| (conn.policy_arc(), s.host.clone(), port));
         // As for PostgreSQL: lazy, so connect failures are named by `SqlPool::acquire`, and tested
         // before use, so a connection that broke while idle is replaced; setup errors are kept.
