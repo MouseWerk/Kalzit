@@ -1337,7 +1337,10 @@ mod held_snapshot {
         }
         // The length first, so the held graph goes before the text is made when the text fits.
         let len = json_len(&out)?;
-        let fit = match drawn {
+        // `take()`, not `drawn`: a guarded arm moves its value only when the guard holds, so the
+        // held graph would live on through `to_string` when the text fits (the common case). The
+        // taken value is dropped at the end of this statement, before the text is made.
+        let fit = match drawn.take() {
             Some((ref_id, freezer, groups)) if len > room => {
                 let now = json_len(&out["results"][&ref_id]["result"]["graph"])?;
                 fit_by(&freezer, now, &groups, len - room, stop)?
