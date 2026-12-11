@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { Me } from "../api/auth";
-import type { Permission } from "../api/generated/shapes";
+import type { Permission, QueryResponse } from "../api/generated/shapes";
 import { handleSsoRoute, ssoFake } from "../features/admin/sso/test/fakeSso";
 import { handleAdminRoute } from "../features/admin/test/fakeAdmin";
 import { serviceAccountsFake } from "../features/admin/test/fakeServiceAccounts";
@@ -11,6 +11,7 @@ import { analysesFake } from "../features/analyses/test/fakeAnalyses";
 import { dashboardFeaturesFake } from "../features/dashboards/test/fakeDashboardFeatures";
 import { dashboardsFake } from "../features/dashboards/test/fakeDashboards";
 import { datasourcesFake } from "../features/datasources/test/fakeDatasources";
+import { streamLines } from "../features/datasources/test/streamLines";
 import { exploreHistoryFake } from "../features/explore/test/fakeExploreHistory";
 import { catalogFake, handleCatalogRoute } from "../features/plugins/test/fakeCatalog";
 import { handlePluginAdminRoute, pluginsFake } from "../features/plugins/test/fakePlugins";
@@ -25,6 +26,7 @@ import {
 import { fake075, handle075Route } from "../features/settings/test/fake075";
 import { acmeFake, handleAcmeRoute } from "../features/settings/test/fakeAcme";
 import { handleMapRoute, mapFake } from "../features/settings/test/fakeMap";
+import { handleNetworkRoute, networkFake } from "../features/settings/test/fakeNetwork";
 import { handleSharingPublicRoute, sharingFake } from "../features/sharing/test/fakeSharing";
 import { handleUsageAdminRoute, usageFake } from "../features/usage/test/fakeUsage";
 import { shellFake } from "../shell/test/fakeShell";
@@ -160,6 +162,8 @@ const AREA_FAKES = {
   server075: fake075,
   // Map images: Verwaltung > Karte and what a map asks (server routes only).
   map: mapFake,
+  // Outbound connections: the admin routes below, the organization's profiles here.
+  network: networkFake,
   sso: ssoFake,
   serviceAccounts: serviceAccountsFake,
 };
@@ -658,6 +662,16 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
       if (route.endsWith("/appearance") && route.split("/").length === 5 && method === "GET") {
         return json(200, state.appearance);
       }
+      // A graph read as a stream (board Graph087) answers what the plain query route answers,
+      // line by line: the fakes keep one query route each.
+      if (route.endsWith("/query/stream") && method === "POST") {
+        const plain = await handle(path.replace("/query/stream", "/query"), method, body);
+        if (!plain.ok) return plain;
+        return new Response(streamLines((await plain.json()) as QueryResponse), {
+          status: 200,
+          headers: { "Content-Type": "application/x-ndjson" },
+        });
+      }
       const request: FakeRequest = {
         method,
         route,
@@ -675,6 +689,7 @@ export function installFakeServer(options: FakeServerOptions = {}): FakeServer {
     return (
       handle075Route(areaStates.server075, path, method, input) ??
       handleMapRoute(areaStates.map, path, method, input) ??
+      handleNetworkRoute(areaStates.network, path, method, input) ??
       handleSharingPublicRoute(areaStates.sharing, path.split("?")[0] ?? path, method, input) ??
       handleCatalogRoute(areaStates.pluginCatalog, path, method, input) ??
       handleAcmeRoute(areaStates.acme, path, method, input) ??

@@ -7,7 +7,6 @@ use kalzit::config::{Config, LogConfig, error_for_shared_log};
 use kalzit::server::Outcome;
 use kalzit::service::ServiceOptions;
 use kalzit::updates::boot::{self, Boot};
-use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
 #[command(name = "kalzit", version, about = "Kalzit: visualize and analyze your data")]
@@ -721,7 +720,7 @@ fn runtime() -> Option<tokio::runtime::Runtime> {
 }
 
 fn init_logging(cfg: &LogConfig) {
-    let filter = EnvFilter::try_new(&cfg.level).expect("log.level is checked in Config::validate");
+    let filter = cfg.filter().expect("log.level is checked in Config::validate");
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     if cfg.format == "json" {
         builder.json().init();
@@ -740,7 +739,7 @@ where
 {
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
-    let filter = EnvFilter::try_new(&cfg.level).expect("log.level is checked in Config::validate");
+    let filter = cfg.filter().expect("log.level is checked in Config::validate");
     let builder = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(writer);
     let event_log = kalzit::service::EventLogLevel::from_config(&cfg.event_log)
         .map(|level| kalzit::service::EventLogLayer::new(level, log_dir, log_file_ok));

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { ElementSchema, GraphSourceSchema, SchemaLink } from "../../api/generated/shapes";
 import { Button } from "../../components/Button";
+import { Disclosure } from "../../components/Disclosure";
 import { Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -97,10 +98,9 @@ export function GraphSchemaView({ orgId, datasource, onUseLabel }: GraphSchemaVi
               {t("graphPatterns.schema.retry")}
             </Button>
           </div>
-          <details>
-            <summary>{t("graphPatterns.schema.details")}</summary>
+          <Disclosure summary={t("graphPatterns.schema.details")}>
             <p>{errorMessage(t, schema.error)}</p>
-          </details>
+          </Disclosure>
         </div>
       </div>
     );

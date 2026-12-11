@@ -255,5 +255,9 @@
   "shell.start.changeAny.provisioning.unlocked": "{actor} unlocked a provisioned resource",
   "shell.nav.reports": "Reports",
   "shell.apps.title": "Apps",
-  "shell.start.changeOf.datasource.ai_access_changed": "{actor} changed AI access of the data source “{target}”"
+  "shell.start.changeOf.datasource.ai_access_changed": "{actor} changed AI access of the data source “{target}”",
+  "shell.start.changeOf.alert_contact_point.tls_pin_set": "{actor} trusted a certificate for “{target}”",
+  "shell.start.changeOf.alert_contact_point.tls_pin_removed": "{actor} removed the trusted certificate of “{target}”",
+  "shell.start.changeAny.alert_contact_point.tls_pin_set": "{actor} trusted a certificate for a contact point",
+  "shell.start.changeAny.alert_contact_point.tls_pin_removed": "{actor} removed the trusted certificate of a contact point"
 }

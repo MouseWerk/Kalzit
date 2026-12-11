@@ -710,5 +710,15 @@
   "admin.settings.graph.hold_max_per_person.label": "Held results per person",
   "admin.settings.graph.hold_max_per_person.description": "How many large results the server holds per person. Another one replaces the oldest.",
   "admin.settings.graph.hold_idle_minutes.label": "Release after minutes without access",
-  "admin.settings.graph.hold_idle_minutes.description": "Without access, the server releases a result after this time. It is kept in memory only, never on disk."
+  "admin.settings.graph.hold_idle_minutes.description": "Without access, the server releases a result after this time. It is kept in memory only, never on disk.",
+  "admin.auditAction.network.profile.created": "Network profile added",
+  "admin.auditAction.network.profile.updated": "Network profile changed",
+  "admin.auditAction.network.profile.deleted": "Network profile deleted",
+  "admin.auditAction.network.profile.released": "Network profile shared with organizations changed",
+  "admin.auditAction.network.profile.resolve_by_proxy": "Network profile lets the proxy resolve names",
+  "admin.auditAction.network.route.changed": "Network profile of a service changed",
+  "admin.auditAction.alert_contact_point.tls_pin_set": "Trusted certificate of a contact point set",
+  "admin.auditAction.alert_contact_point.tls_pin_removed": "Trusted certificate of a contact point removed",
+  "admin.auditAction.datasource.tls_pin_set": "Trusted certificate of a data source set",
+  "admin.auditAction.datasource.tls_pin_removed": "Trusted certificate of a data source removed"
 }

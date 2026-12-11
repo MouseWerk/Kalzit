@@ -84,6 +84,14 @@ signierten gibt es zwei Wege:
   Server, Neo4j und Memgraph heißt es **Zertifikat nicht prüfen (dem Serverzertifikat vertrauen)**.
   Es ist standardmäßig aus, und nur ein Admin der Datenquelle kann es einschalten.
 
+Scheitert ein Test am Zertifikat des Servers, bieten Quellen über HTTP, Redis und ClickHouse
+(nativ) **Diesem Zertifikat vertrauen…** an: Der Dialog zeigt Server, Name, Aussteller, Ende der
+Gültigkeit und SHA-256 des Zertifikats. Vertraust du ihm, hält Kalzit genau dieses Zertifikat
+fest; jedes andere, auch eines mit gültiger CA, scheitert dann mit „Das Zertifikat hat sich
+geändert“, und du vertraust dem neuen, nachdem du es geprüft hast. Das ist sicherer als
+**Zertifikat nicht prüfen**, das weiterhin Vorrang hat. Wie der Schalter zählt es als neuer Host
+und steht im Audit-Log.
+
 Solange die Prüfung aus ist, zeigt das Formular einen Hinweis und die Liste markiert die Quelle mit
 **Zertifikat nicht geprüft**. Die Prüfung aus- oder wieder einzuschalten zählt wie ein neuer Host:
 Du gibst die gespeicherten Geheimnisse erneut ein, und das Audit-Log hält es fest

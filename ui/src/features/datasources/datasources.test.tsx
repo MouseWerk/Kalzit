@@ -4,6 +4,7 @@ import { BUILT_IN_ROLE_PERMISSIONS, installFakeServer, TEST_USER } from "../../t
 import { renderApp } from "../../test/renderApp";
 import { optionLabels, pickOption } from "../../test/select";
 import { fakeAdmin } from "../admin/test/fakeAdmin";
+import { profileView } from "../settings/test/fakeNetwork";
 import { FAKE_KINDS, PG_ID, PROM_ID } from "./test/fakeDatasources";
 
 /** The source page's header test; the form's footer offers the same action under the same name. */
@@ -652,6 +653,30 @@ describe("adding a data source", () => {
     expect(screen.queryByText(/Access token|certificate check/)).toBeNull();
   });
 
+  it("offers the profiles released for the organization, Direct by default", async () => {
+    const { server, user } = open("/data-sources/new");
+    server.areas.network.overview.profiles.push(
+      profileView({ id: "firma", name: "Firma", shared: "all", host: "gw.firma.example:8443" }),
+    );
+    await pickKind(user, "Prometheus");
+    const via = await screen.findByRole("combobox", { name: "Connect via" });
+    await waitFor(() => expect(via.textContent).toContain("Direct (default)"));
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Partner");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://metrics.partner");
+    await pickOption(user, via, "firma");
+    await user.click(screen.getByRole("button", { name: "Add data source" }));
+    await waitFor(() => expect(adds(server)).toHaveLength(1));
+    expect(adds(server)[0]?.body).toMatchObject({ settings: { networkProfile: "firma" } });
+  });
+
+  it("turns the profile off with the reason for a kind with its own driver", async () => {
+    const { user } = open("/data-sources/new");
+    await pickKind(user, "PostgreSQL");
+    const via = await screen.findByRole("combobox", { name: "Connect via" });
+    await waitFor(() => expect(via.matches(":disabled")).toBe(true));
+    expect(screen.getByText(/connects with its own driver/)).toBeTruthy();
+  });
+
   it("warns while the certificate check is off and names the CA certificate as the better way", async () => {
     const { server, user } = open("/data-sources/new");
     await pickKind(user, "Prometheus");
@@ -676,6 +701,90 @@ describe("adding a data source", () => {
         settings: { url: "https://metrics.intranet", tlsSkipVerify: true },
       }),
     );
+  });
+
+  it("trusts the certificate a failed test read, for the next save", async () => {
+    const sha = "4f".repeat(32);
+    const { server, user } = open("/data-sources/new");
+    server.areas.datasources.testHealth = {
+      ok: false,
+      reason: "source.error",
+      message: "invalid peer certificate: UnknownIssuer",
+      latencyMs: 12,
+      code: "datasource_error",
+      certificate: {
+        server: "zbx.labor.intern:443",
+        sha256: sha,
+        subject: "CN=zbx.labor.intern",
+        issuer: "CN=zbx.labor.intern",
+        notAfterMs: Date.UTC(2031, 2, 31),
+      },
+    };
+    await pickKind(user, "Prometheus");
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Labor");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://zbx.labor.intern");
+    // No raw text box for the fingerprint: it shows only once a certificate is trusted.
+    expect(screen.queryByRole("textbox", { name: /Trusted certificate/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await user.click(await screen.findByRole("button", { name: "Trust this certificate…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Trust this certificate" });
+    expect(within(dialog).getByText(sha)).toBeTruthy();
+    expect(within(dialog).getByText("zbx.labor.intern:443")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Trust" }));
+    const row = await screen.findByRole("group", { name: "Trusted certificate" });
+    expect(row.textContent).toContain(`${sha.slice(0, 16)}…`);
+    expect(row.textContent).toContain("Applies once you save.");
+    await user.click(screen.getByRole("button", { name: "Add data source" }));
+    await waitFor(() =>
+      expect(lastCall(server, "POST", "/datasources")?.body).toMatchObject({
+        settings: { url: "https://zbx.labor.intern", tlsPinSha256: sha },
+      }),
+    );
+  });
+
+  it("offers no trust while the certificate check is off", async () => {
+    const { server, user } = open("/data-sources/new");
+    server.areas.datasources.testHealth = {
+      ok: false,
+      message: "invalid peer certificate",
+      latencyMs: 12,
+      code: "datasource_error",
+      certificate: {
+        server: "zbx.labor.intern:443",
+        sha256: "4f".repeat(32),
+        subject: "",
+        issuer: "",
+        notAfterMs: null,
+      },
+    };
+    await pickKind(user, "Prometheus");
+    await fill(user, screen.getByRole("textbox", { name: "Name" }), "Labor");
+    await fill(user, screen.getByRole("textbox", { name: "URL" }), "https://zbx.labor.intern");
+    await openSection(user, "TLS");
+    await user.click(screen.getByRole("checkbox", { name: "Don’t verify certificate" }));
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText("The connection failed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Trust this certificate…" })).toBeNull();
+  });
+
+  it("removes the trusted certificate of a stored source with the next save", async () => {
+    const sha = "4f".repeat(32);
+    const server = installFakeServer({ signedIn: true, user: asRole("admin") });
+    const source = server.areas.datasources.datasources.find((d) => d.id === "ds-prom");
+    if (source !== undefined) source.settings.tlsPinSha256 = sha;
+    const { user } = renderApp("/data-sources/ds-prom");
+    await screen.findByRole("button", { name: /^TLS/ });
+    await openSection(user, "TLS");
+    const row = await screen.findByRole("group", { name: "Trusted certificate" });
+    expect(row.textContent).toContain(`${sha.slice(0, 16)}…`);
+    await user.click(within(row).getByRole("button", { name: "Remove" }));
+    expect(row.textContent).toContain("removed when you save");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(lastCall(server, "PATCH", "/datasources/ds-prom")).toBeDefined());
+    const body = lastCall(server, "PATCH", "/datasources/ds-prom")?.body as
+      | { settings?: Record<string, unknown> }
+      | undefined;
+    expect(body?.settings).toEqual({ url: "http://prometheus:9090" });
   });
 
   it("turns a switch off that the deployment hides, so a stored one is not kept unseen", async () => {

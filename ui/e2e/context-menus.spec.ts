@@ -150,8 +150,8 @@ test.describe("a panel's context menu", () => {
     await panel.hover();
     await page.keyboard.press("v");
     await expect(page).toHaveURL(/viewPanel=p1/);
-    // The panel is shown alone once its way back is there, not only once the address changed.
-    await expect(page.getByRole("button", { name: t("dashboardTools.view.back") })).toBeVisible();
+    // The panel is shown alone once its title heads the row, not only once the address changed.
+    await expect(page.getByRole("heading", { level: 1, name: PANEL, exact: true })).toBeVisible();
     await page.keyboard.press("v");
     await expect(page).not.toHaveURL(/viewPanel=/);
     await panel.hover();

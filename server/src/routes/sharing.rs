@@ -127,7 +127,7 @@ async fn panel_stream(
         return Ok(graph_stream::replay(state, held).await);
     }
     let limits = HoldLimits::load(state, &row.org_id).await?;
-    graph_stream::check_room(state, &limits)?;
+    graph_stream::check_room(state, &limits, None)?;
     state.sharing.admit_range(state, &row.id, range)?;
     let slot = state.sharing.public_run(&row.org_id).await?;
     let owner = Owner::Link { org_id: row.org_id.clone(), link_id: row.id.clone(), panel_id: panel_id.to_string() };
@@ -161,7 +161,7 @@ async fn panel_stream(
             Ok(public_response(answer))
         })
     };
-    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true };
+    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true, replaces: None };
     Ok(graph_stream::respond(state.clone(), hold, job))
 }
 

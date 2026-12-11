@@ -39,6 +39,7 @@ pub mod mail;
 pub mod map;
 pub mod metrics;
 pub mod net;
+pub mod network;
 pub mod orgs;
 pub mod outbound;
 pub mod panic_log;

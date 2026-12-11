@@ -22,13 +22,71 @@ pub struct ResponseBudget(Arc<Budget>);
 struct Budget {
     left: AtomicUsize,
     server: Option<Arc<AtomicUsize>>,
+    /// Bytes drawn from `server`.
     drawn: AtomicUsize,
+    /// Bytes the server pool lends this read beyond what is free (`Loan`), drawn once the pool
+    /// has none left.
+    loan: Option<Arc<Loan>>,
+    /// Bytes drawn from `loan`.
+    lent: AtomicUsize,
 }
 
 impl Drop for Budget {
     fn drop(&mut self) {
         if let Some(server) = &self.server {
             server.fetch_add(*self.drawn.get_mut(), Ordering::SeqCst);
+            if let Some(loan) = &self.loan {
+                loan.repay(*self.lent.get_mut(), server);
+            }
+        }
+    }
+}
+
+/// Bytes of a held result lent to the reads that stand in for it (`?replaces=`): the result is
+/// released once one of them holds its answer, so while they read, its memory may serve them,
+/// at most its size. Once the result is released (`close`), what was not lent goes back to the
+/// server pool there, and what was lent goes back to the pool when the reads give it back.
+#[derive(Debug)]
+pub struct Loan {
+    left: AtomicUsize,
+    closed: std::sync::atomic::AtomicBool,
+}
+
+impl Loan {
+    pub fn new(bytes: usize) -> Self {
+        Self { left: AtomicUsize::new(bytes), closed: std::sync::atomic::AtomicBool::new(false) }
+    }
+
+    /// Ends the loan: no more is lent; what is still left (not lent) is returned, for the caller
+    /// to give to the pool.
+    pub fn close(&self) -> usize {
+        self.closed.store(true, Ordering::SeqCst);
+        self.left.swap(0, Ordering::SeqCst)
+    }
+
+    /// Bytes still to lend.
+    pub fn left(&self) -> usize {
+        self.left.load(Ordering::SeqCst)
+    }
+
+    /// Gives back `bytes` drawn from the loan: to the loan while it is open, to `server` once
+    /// it closed (also when it closes meanwhile).
+    fn repay(&self, bytes: usize, server: &AtomicUsize) {
+        self.left.fetch_add(bytes, Ordering::SeqCst);
+        if self.closed.load(Ordering::SeqCst) {
+            server.fetch_add(self.left.swap(0, Ordering::SeqCst), Ordering::SeqCst);
+        }
+    }
+}
+
+/// Takes up to `bytes` from `counter`: what it took.
+fn reserve_up_to(counter: &AtomicUsize, bytes: usize) -> usize {
+    let mut left = counter.load(Ordering::SeqCst);
+    loop {
+        let take = left.min(bytes);
+        match counter.compare_exchange_weak(left, left - take, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return take,
+            Err(now) => left = now,
         }
     }
 }
@@ -48,12 +106,27 @@ fn reserve(counter: &AtomicUsize, bytes: usize) -> bool {
 
 impl ResponseBudget {
     pub fn new(max_bytes: usize) -> Self {
-        Self(Arc::new(Budget { left: AtomicUsize::new(max_bytes), server: None, drawn: AtomicUsize::new(0) }))
+        Self::with(max_bytes, None, None)
     }
 
     /// A request budget that also draws from the server-wide pool of in-flight result bytes.
     pub fn within(max_bytes: usize, server: Arc<AtomicUsize>) -> Self {
-        Self(Arc::new(Budget { left: AtomicUsize::new(max_bytes), server: Some(server), drawn: AtomicUsize::new(0) }))
+        Self::with(max_bytes, Some(server), None)
+    }
+
+    /// Like `within`, and once the pool has nothing left, it draws from `loan`.
+    pub fn within_lent(max_bytes: usize, server: Arc<AtomicUsize>, loan: Option<Arc<Loan>>) -> Self {
+        Self::with(max_bytes, Some(server), loan)
+    }
+
+    fn with(max_bytes: usize, server: Option<Arc<AtomicUsize>>, loan: Option<Arc<Loan>>) -> Self {
+        Self(Arc::new(Budget {
+            left: AtomicUsize::new(max_bytes),
+            server,
+            drawn: AtomicUsize::new(0),
+            loan,
+            lent: AtomicUsize::new(0),
+        }))
     }
 
     /// Reserves `bytes`; false (and nothing reserved) when not enough is left.
@@ -61,23 +134,39 @@ impl ResponseBudget {
         if !reserve(&self.0.left, bytes) {
             return false;
         }
-        if let Some(server) = &self.0.server
-            && !reserve(server, bytes)
-        {
-            self.0.left.fetch_add(bytes, Ordering::SeqCst);
-            return false;
+        let Some(server) = &self.0.server else { return true };
+        if reserve(server, bytes) {
+            self.0.drawn.fetch_add(bytes, Ordering::SeqCst);
+            return true;
         }
-        self.0.drawn.fetch_add(bytes, Ordering::SeqCst);
-        true
+        // The pool alone has not enough: what it has, and the rest from the loan.
+        if let Some(loan) = &self.0.loan {
+            let pooled = reserve_up_to(server, bytes);
+            if reserve(&loan.left, bytes - pooled) {
+                self.0.drawn.fetch_add(pooled, Ordering::SeqCst);
+                self.0.lent.fetch_add(bytes - pooled, Ordering::SeqCst);
+                return true;
+            }
+            server.fetch_add(pooled, Ordering::SeqCst);
+        }
+        self.0.left.fetch_add(bytes, Ordering::SeqCst);
+        false
     }
 
-    /// Returns bytes taken earlier, once they are no longer held.
+    /// Returns bytes taken earlier, once they are no longer held: what was lent first.
     pub fn give_back(&self, bytes: usize) {
         self.0.left.fetch_add(bytes, Ordering::SeqCst);
-        if let Some(server) = &self.0.server {
-            server.fetch_add(bytes, Ordering::SeqCst);
-        }
-        self.0.drawn.fetch_sub(bytes, Ordering::SeqCst);
+        let Some(server) = &self.0.server else { return };
+        let lent = match &self.0.loan {
+            Some(loan) => {
+                let lent = reserve_up_to(&self.0.lent, bytes);
+                loan.repay(lent, server);
+                lent
+            }
+            None => 0,
+        };
+        server.fetch_add(bytes - lent, Ordering::SeqCst);
+        self.0.drawn.fetch_sub(bytes - lent, Ordering::SeqCst);
     }
 
     pub fn remaining(&self) -> usize {
