@@ -90,6 +90,12 @@ export interface PanelHost {
    * while viewing: no panel changes data by itself.
    */
   addStep?: (step: StepKind) => void;
+  /**
+   * In Explore: whether the person may have a large graph result's data as a file
+   * (`data:export`), which the server makes from the result it holds. On dashboards
+   * `exportData.allowed` says the same.
+   */
+  exportsHeld?: boolean;
   /** In the panel editor: switches the panel to another type ("Show as XY chart"). */
   changeType?: (type: string) => void;
   /**

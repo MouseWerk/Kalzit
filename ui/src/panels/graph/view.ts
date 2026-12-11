@@ -98,6 +98,8 @@ export interface HeldViewInput {
   groups: ReadonlyMap<string, { group: string; members: number; caption: string; open: boolean }>;
   /** By edge id: the edges a bundle stands for. */
   bundles: ReadonlyMap<string, number>;
+  /** With dimming filters: drawn nodes and edges (by id) that do not match, drawn faded. */
+  faded?: { nodes: ReadonlySet<string>; edges: ReadonlySet<string> };
   /** By node id: the open group a node was opened from (absent for pulled-out nodes). */
   members?: ReadonlyMap<string, string>;
   /** By edge id: the two open groups whose edges between them are drawn as bundled arcs. */

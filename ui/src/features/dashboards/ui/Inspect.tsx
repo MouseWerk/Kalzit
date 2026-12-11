@@ -1,7 +1,10 @@
 import type { CacheInfo, Notice } from "../../../api/generated/shapes";
 import { Icon } from "../../../components/Icon";
+import { LazyPiece } from "../../../components/LazyPiece";
 import { type Translate, useI18n } from "../../../i18n/i18n";
 import { rowCount } from "../../../panels/frame";
+import { HELD_INSPECT } from "../../../panels/graph/held/pieces";
+import { type HeldRef, heldOf } from "../../datasources/heldResults";
 import type { TargetOutcome } from "../results";
 import "../dashboards.css";
 import { noticeText } from "../../datasources/reasons";
@@ -105,6 +108,12 @@ export function Inspect({
               <Notices notices={outcome.result.documents.notices} />
               <Executed query={outcome.result.documents.executedQuery} />
             </>
+          ) : outcome.result.shape === "graph" && heldOf(outcome.result.graph) !== undefined ? (
+            <LazyPiece
+              source={HELD_INSPECT}
+              props={{ held: heldOf(outcome.result.graph) as HeldRef }}
+              pending={<p className="inspect__meta">{t("common.loading")}</p>}
+            />
           ) : (
             <p className="inspect__meta">
               {t("dashboards.inspect.shape", { shape: outcome.result.shape })}

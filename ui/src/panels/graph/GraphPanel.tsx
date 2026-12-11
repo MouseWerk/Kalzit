@@ -38,6 +38,7 @@ export function GraphPanel(props: GraphPanelProps) {
         levels={props.options.groupLevels}
         openOnLoad={props.options.openOnLoad}
         bundleEdges={props.options.bundleEdges}
+        filters={props.options.filters}
       >
         {(drawn, held) => <GraphPanelBody {...props} graphs={drawn} explorer={null} held={held} />}
       </HeldGraphPanel>

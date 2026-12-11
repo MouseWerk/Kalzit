@@ -1467,6 +1467,28 @@
     font-size: var(--font-size-sm);
   }
 
+  /* A held graph result (board Graph087, frame 17): its facts as label and value. */
+  .inspect__held {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .inspect__facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .inspect__facts dt {
+    color: var(--text-muted);
+  }
+
+  .inspect__facts dd {
+    margin: 0;
+  }
+
   .inspect__code {
     max-height: var(--size-list-max);
     padding: var(--space-3);

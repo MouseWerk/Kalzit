@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { LAST_DATASOURCE_KEY } from "../../src/features/explore/lastSource";
 import { type Language, t } from "./i18n";
 
 /**
@@ -77,4 +78,16 @@ export async function addPanel(page: Page, language: Language = "en"): Promise<v
     await page.getByRole("button", { name: t("toolbar.more", {}, language), exact: true }).click();
     await page.getByRole("menuitem", { name: t("dashboards.addPanel", {}, language) }).click();
   }
+}
+
+/**
+ * Makes Explore open with `sourceId` when it is next reached within the app (it reads the last
+ * picked source on mount). Otherwise it opens the newest source, which may be one another worker
+ * just made, and asks for that source's schema; one on a port nothing listens on answers 502.
+ */
+export async function preferExploreSource(page: Page, sourceId: string): Promise<void> {
+  await page.evaluate(([key, id]) => window.localStorage.setItem(key, id), [
+    LAST_DATASOURCE_KEY,
+    sourceId,
+  ] as const);
 }

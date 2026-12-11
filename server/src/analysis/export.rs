@@ -637,6 +637,15 @@ const GRAPHML_PLACES: &str = r#"  <key id="x" for="node" attr.name="kalzit:x" at
 
 /// What a file says when its result was cut at a limit, or `None` for a whole result.
 fn truncated_note(graph: &GraphSet) -> Option<String> {
+    // A read that ended early (cancelled, or the source's time ran out; board Graph087, D6) says
+    // so as a cut one does.
+    if graph.notices.iter().flatten().any(|n| n.code == "graph.incomplete") {
+        return Some(format!(
+            "Incomplete: the read ended before the result was complete. In this file: nodes {}, edges {}.",
+            graph.nodes.len(),
+            graph.edges.len()
+        ));
+    }
     let cut = graph.truncated.as_ref()?;
     let reason = cut.reason.as_deref().map(|r| format!(" ({r})")).unwrap_or_default();
     Some(format!(
@@ -1629,6 +1638,34 @@ mod tests {
         // A whole result has no such line.
         let whole = graph_file(&typed_graph(), None, ExportFormat::Graphml, ExportLanguage::En);
         assert!(!whole.contains("<!--"), "{whole}");
+    }
+
+    #[test]
+    fn a_read_that_ended_early_says_incomplete_in_graphml() {
+        let mut graph = typed_graph();
+        graph.notices = Some(vec![crate::shapes::Notice {
+            severity: crate::shapes::NoticeSeverity::Warning,
+            code: "graph.incomplete".into(),
+            params: None,
+            text: "The read ended early.".into(),
+        }]);
+        // Also when it was cut at a limit too: the early end is what the file says.
+        graph.truncated = Some(Truncated { limit: 2, reason: Some("graph.node_limit".into()) });
+        let note =
+            concat!("Incomplete: the read ended before the result was complete. ", "In this file: nodes 2, edges 2.");
+        let xml = graph_file(&graph, None, ExportFormat::Graphml, ExportLanguage::En);
+        assert!(xml.contains(&format!("  <!-- {note} -->\n")), "{xml}");
+        assert!(!xml.contains("Truncated"), "{xml}");
+        // Other notices say nothing in the file.
+        let mut noticed = typed_graph();
+        noticed.notices = Some(vec![crate::shapes::Notice {
+            severity: crate::shapes::NoticeSeverity::Info,
+            code: "graph.columns_omitted".into(),
+            params: None,
+            text: "Columns left out.".into(),
+        }]);
+        let xml = graph_file(&noticed, None, ExportFormat::Graphml, ExportLanguage::En);
+        assert!(!xml.contains("<!--"), "{xml}");
     }
 
     fn places(pairs: &[(&str, [f64; 2])]) -> Positions {

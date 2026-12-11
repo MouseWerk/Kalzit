@@ -85,8 +85,14 @@ function nodeTable(scope: Locator, title: string, count: number): Locator {
 }
 
 /** Runs a Cypher query on a source in Explore and waits for the result. */
-async function explore(page: Page, source: string, cypher: string): Promise<Locator> {
-  await page.goto("/explore", { timeout: STEP_MS });
+async function explore(
+  page: Page,
+  sourceId: string,
+  source: string,
+  cypher: string,
+): Promise<Locator> {
+  // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+  await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
   await selectOption(
     page.getByLabel(t("explore.datasource")),
     { label: source },
@@ -151,6 +157,7 @@ test.describe("Neo4j", () => {
   test.use({ viewport: { width: 1440, height: 1600 } });
 
   let sourceName = "";
+  let sourceId = "";
   let dashboardId = "";
 
   test.beforeAll(async () => {
@@ -158,7 +165,7 @@ test.describe("Neo4j", () => {
     sourceName = unique("Shop graph (Neo4j)");
     const owner = await Api.owner();
     try {
-      const sourceId = await owner.createSource(
+      sourceId = await owner.createSource(
         sourceName,
         "neo4j",
         { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
@@ -174,7 +181,7 @@ test.describe("Neo4j", () => {
     tag: "@smoke",
   }, async ({ page }) => {
     await signInOwner(page);
-    const result = await explore(page, sourceName, SHOP);
+    const result = await explore(page, sourceId, sourceName, SHOP);
     await expect(result).toContainText(
       summary(GRAPH_FIXTURE.shop.nodes, GRAPH_FIXTURE.shop.edges),
       {
@@ -384,7 +391,7 @@ test.describe("Neo4j", () => {
     page,
   }) => {
     await signInOwner(page);
-    const result = await explore(page, sourceName, SHOP);
+    const result = await explore(page, sourceId, sourceName, SHOP);
     await expect(result).toContainText(
       summary(GRAPH_FIXTURE.shop.nodes, GRAPH_FIXTURE.shop.edges),
       { timeout: STEP_MS },
@@ -1119,9 +1126,10 @@ test("Memgraph: a Cypher query in Explore draws a network", async ({ page }) => 
   const address = serviceAddress("KALZIT_E2E_MEMGRAPH");
   const name = unique("Shop graph (Memgraph)");
   const owner = await Api.owner();
+  let sourceId = "";
   try {
     // The container has no users, so anyone may write: the source accepts that explicitly.
-    await owner.createSource(name, "memgraph", {
+    sourceId = await owner.createSource(name, "memgraph", {
       ...boltTarget(address),
       allowWriteCapableUser: true,
     });
@@ -1129,7 +1137,7 @@ test("Memgraph: a Cypher query in Explore draws a network", async ({ page }) => 
     await owner.dispose();
   }
   await signInOwner(page);
-  const result = await explore(page, name, SHOP);
+  const result = await explore(page, sourceId, name, SHOP);
   await expect(result).toContainText(summary(GRAPH_FIXTURE.shop.nodes, GRAPH_FIXTURE.shop.edges), {
     timeout: STEP_MS,
   });

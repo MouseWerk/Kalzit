@@ -40,8 +40,12 @@ const ORDERS_OF = {
   parameters: [{ name: "customer", type: "string", label: "Customer" }],
 };
 
-async function openExplore(page: Page, source: string): Promise<void> {
-  await page.goto("/explore", { timeout: STEP_MS });
+/**
+ * Opens Explore on the spec's own source. Plain `/explore` opens the newest source first, which
+ * may be one another worker just made (a source on a port nothing listens on answers 502).
+ */
+async function openExplore(page: Page, sourceId: string, source: string): Promise<void> {
+  await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
   await selectOption(
     page.getByLabel(t("explore.datasource")),
     { label: source },
@@ -53,6 +57,7 @@ test.describe("Neo4j patterns", () => {
   test.use({ viewport: { width: 1440, height: 1400 } });
 
   let sourceName = "";
+  let sourceId = "";
   let templateId = "";
   let dashboardId = "";
   let viewer = { email: "", password: "" };
@@ -62,7 +67,7 @@ test.describe("Neo4j patterns", () => {
     sourceName = unique("Shop graph (Neo4j, patterns)");
     const owner = await Api.owner();
     try {
-      const sourceId = await owner.createSource(
+      sourceId = await owner.createSource(
         sourceName,
         "neo4j",
         { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
@@ -133,7 +138,7 @@ test.describe("Neo4j patterns", () => {
     tag: "@smoke",
   }, async ({ page }) => {
     await signInOwner(page);
-    await openExplore(page, sourceName);
+    await openExplore(page, sourceId, sourceName);
     await page
       .getByRole("button", { name: t("datasources.editor.pattern.pattern"), exact: true })
       .click();
@@ -266,8 +271,9 @@ test("Memgraph: a pattern runs as Cypher and its plan reads as a tree", async ({
   const address = serviceAddress("KALZIT_E2E_MEMGRAPH");
   const name = unique("Shop graph (Memgraph, patterns)");
   const owner = await Api.owner();
+  let sourceId = "";
   try {
-    await owner.createSource(name, "memgraph", {
+    sourceId = await owner.createSource(name, "memgraph", {
       ...boltTarget(address),
       allowWriteCapableUser: true,
     });
@@ -275,7 +281,7 @@ test("Memgraph: a pattern runs as Cypher and its plan reads as a tree", async ({
     await owner.dispose();
   }
   await signInOwner(page);
-  await openExplore(page, name);
+  await openExplore(page, sourceId, name);
   await page
     .getByRole("button", { name: t("datasources.editor.pattern.pattern"), exact: true })
     .click();

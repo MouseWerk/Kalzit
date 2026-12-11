@@ -252,13 +252,19 @@ function LevelsOption({
     refused || shown.some(levelTooLong)
       ? t("graphCanvas.held.levels.tooLong", { max: MAX_LEVEL_TEXT })
       : undefined;
+  const levelName = (level: GroupLevel): string =>
+    level.by === "property"
+      ? level.key
+      : level.by === "community"
+        ? t(`graphCanvas.held.level.${level.algorithm ?? "louvain"}`)
+        : t("graphCanvas.held.level.component");
   const text = shown
     .map((level) =>
       level.by === "label"
         ? t("graphCanvas.held.level.label")
         : level.label === undefined
-          ? level.key
-          : t("graphCanvas.held.levelFor", { key: level.key, label: level.label }),
+          ? levelName(level)
+          : t("graphCanvas.held.levelFor", { key: levelName(level), label: level.label }),
     )
     .join(" › ");
   return (
@@ -280,8 +286,16 @@ function LevelsOption({
               <li key={at} className="graph-options__level">
                 <Select
                   aria-label={t("graphCanvas.held.levels.by", { n: at + 1 })}
-                  value={level.by === "label" ? "label" : `p:${level.key}`}
-                  onChange={(value) =>
+                  value={
+                    level.by === "label"
+                      ? "label"
+                      : level.by === "property"
+                        ? `p:${level.key}`
+                        : "kept"
+                  }
+                  onChange={(value) => {
+                    // A community or component level saved before stays as it is.
+                    if (value === "kept") return;
                     set(
                       at,
                       value === "label"
@@ -291,11 +305,14 @@ function LevelsOption({
                             key: value.slice(2),
                             ...(scope === undefined ? {} : { label: scope }),
                           },
-                    )
-                  }
+                    );
+                  }}
                 >
                   {at === 0 ? (
                     <option value="label">{t("graphCanvas.held.level.label")}</option>
+                  ) : null}
+                  {level.by === "community" || level.by === "component" ? (
+                    <option value="kept">{levelName(level)}</option>
                   ) : null}
                   {[...new Set(current === "" ? keys : [current, ...keys])].map((key) => (
                     <option key={key} value={`p:${key}`}>

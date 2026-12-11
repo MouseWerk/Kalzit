@@ -201,6 +201,7 @@
   "datasources.reason.expression.text_too_long": "The text would be longer than {max} characters.",
   "datasources.reason.export.too_large": "The file would be larger than {max} bytes. Filter or group in the query to export fewer rows.",
   "datasources.reason.export.scope_too_large": "Too many nodes for one file: at most {max}. Export everything loaded instead.",
+  "datasources.reason.export.too_many_nodes": "Too many nodes drawn for one file: at most {max}. Export the whole result instead.",
   "datasources.reason.export.busy": "Other exports are running right now. Try again in a moment.",
   "datasources.reason.export.stalled": "The download was given up because nothing was taken for a minute.",
   "datasources.reason.export.download_too_long": "The download was given up because it took longer than 15 minutes.",
@@ -1107,6 +1108,10 @@
   "datasources.reason.zabbix.items_capped": "Only the first {items} items are read.",
   "datasources.reason.zabbix.binary_skipped": "Items of the binary type are not read ({items}).",
   "datasources.reason.graph.incomplete": "The read ended early. The graph holds what was read until then.",
+  "datasources.reason.graph.snapshot_levels_gone": "The snapshot shows the groups by label: the communities or components were no longer at hand. Group the result again on the dashboard and take the snapshot once more.",
+  "datasources.reason.graph.snapshot_levels_forbidden": "The snapshot shows the groups by label: communities and components need query rights on the data source.",
+  "datasources.reason.graph.snapshot_levels_unsuitable": "The snapshot shows the groups by label: the result does not divide by the view’s levels.",
+  "datasources.reason.graph.snapshot_filters_unsupported": "The snapshot keeps nothing of this graph: the panel hides nodes by a lifetime or by a value read as a time, which large results do not take yet.",
   "datasources.reason.graph.result_gone": "This result is no longer on the server. Run the query again.",
   "datasources.reason.graph.hold_busy": "The memory for large graph results is full. Try again later.",
   "datasources.reason.graph.draw_budget": "{nodes} nodes do not fit on the canvas, {max} places are free. Divide the group further.",
@@ -1114,7 +1119,7 @@
   "datasources.reason.graph.level_invalid": "This grouping does not work. Check the levels.",
   "datasources.reason.graph.property_unsuitable": "“{key}” has almost only distinct values and makes no usable groups.",
   "datasources.reason.graph.filter_invalid": "The filters are not valid.",
-  "datasources.reason.graph.filter_unsupported": "Edge filters and formatted time filters do not work here yet.",
+  "datasources.reason.graph.filter_unsupported": "Lifetimes and times read from other values do not work here yet.",
   "datasources.reason.graph.search_invalid": "Enter a search text that is not too long.",
   "datasources.reason.graph.rows_invalid": "This table cannot be read like this: too many nodes, or a search text that is too long.",
   "datasources.reason.settings.tls_pin_unsupported": "This kind checks certificates with its own driver and cannot trust a single certificate.",
@@ -1156,5 +1161,6 @@
   "datasources.reason.proxy.not_http": "The address does not answer as an HTTP proxy. Check the start of the address.",
   "datasources.reason.proxy.not_socks": "The proxy does not answer as SOCKS5. Check the start of the address: perhaps http://.",
   "datasources.reason.proxy.bad_answer": "The proxy’s answer could not be read.",
-  "datasources.reason.proxy.connection_lost": "The connection to the proxy broke."
+  "datasources.reason.proxy.connection_lost": "The connection to the proxy broke.",
+  "datasources.reason.graph.level_forbidden": "Community and component levels need the right to run queries on this data source."
 }

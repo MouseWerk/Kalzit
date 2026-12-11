@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use super::Held;
 use super::groups::{
-    self, Bundle, GroupOut, Grouped, Level, Read, SummaryRequest, View, invalid, read_scalar, text_of,
+    self, Bundle, GroupOut, Grouped, Level, Partitions, Read, SummaryRequest, View, Work, invalid, read_scalar, text_of,
 };
 use crate::dashboards::graph_filters::GraphFilters;
 use crate::error::ApiResult;
@@ -99,8 +99,8 @@ pub struct RowsRequest {
 }
 
 impl RowsRequest {
-    pub fn view(&self) -> View<'_> {
-        View { levels: &self.levels, filters: self.filters.as_ref() }
+    pub fn view<'a>(&'a self, partitions: &'a Partitions) -> View<'a> {
+        View { levels: &self.levels, filters: self.filters.as_ref(), partitions: Some(partitions) }
     }
 }
 
@@ -168,8 +168,14 @@ pub enum Rows {
     },
 }
 
-/// One page of a table of a held result.
+/// One page of a table of a held result, without community or component levels.
 pub fn rows(held: &Held, req: &RowsRequest) -> ApiResult<Rows> {
+    rows_with(held, req, groups::no_partitions(), &Work::unbounded())
+}
+
+/// `rows` with the partitions of the request's community and component levels, within `work`:
+/// its filters within `work`'s limits, and a hiding set leaves its nodes and their edges out.
+pub fn rows_with(held: &Held, req: &RowsRequest, partitions: &Partitions, work: &Work) -> ApiResult<Rows> {
     let limit = req.limit.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE);
     if req.expand.len() > groups::MAX_EXPAND {
         return Err(invalid("expand", "graph.level_invalid", format!("at most {} groups", groups::MAX_EXPAND))
@@ -192,7 +198,7 @@ pub fn rows(held: &Held, req: &RowsRequest) -> ApiResult<Rows> {
         }
         Some(t) => Some(t.to_lowercase()),
     };
-    let g = Grouped::of(held, req.view())?;
+    let g = Grouped::of(held, req.view(partitions), work)?;
     for id in req.group.iter().chain(req.between.iter().flat_map(|(a, b)| [a, b])) {
         if g.depth_of(id).is_none() {
             return Err(invalid("group", "graph.group_unknown", "the result has no such group"));

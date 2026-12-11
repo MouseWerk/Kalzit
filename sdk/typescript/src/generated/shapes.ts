@@ -873,7 +873,15 @@ export type CreatedSnapshot = { snapshot: SnapshotSummary,
 /**
  * A public snapshot's token, shown this once: the page is `/public/snapshots/{token}`.
  */
-token?: string, };
+token?: string, 
+/**
+ * What the snapshot keeps differently from the canvas, by panel: a view frozen by label
+ * instead of its own levels says why (board Graph087, frame 28). The frozen graph carries
+ * the same notice.
+ */
+notices?: Array<PanelNotice>, };
+
+export type PanelNotice = { panelId: string, notice: Notice, };
 
 export type SnapshotView = { snapshot: SnapshotSummary, dashboard: PublicDashboard, results: Record<string, QueryResponse>, };
 
