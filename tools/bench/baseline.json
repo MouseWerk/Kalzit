@@ -80,10 +80,10 @@
         "median": 459.61
       },
       "ui/graph/first-draw/20k": {
-        "median": 2520.4
+        "median": 1992.6
       },
       "ui/graph/first-draw/5k": {
-        "median": 1948.1
+        "median": 1636.3
       },
       "ui/graph/force-iteration/20k": {
         "median": 118.94
@@ -92,7 +92,7 @@
         "median": 21.83
       },
       "ui/graph/settled/20k": {
-        "median": 31984.2
+        "median": 28203.4
       },
       "ui/graph/settled/5k": {
         "median": 4160.3

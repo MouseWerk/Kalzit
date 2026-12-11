@@ -8,10 +8,16 @@ import { defineConfig, devices } from "@playwright/test";
  * server; they print their numbers, and `KALZIT_BENCH_ASSERT=1` also holds them to their targets.
  * Results go to `.output/bench/` as JSON, one file per benchmark. The pages are served on
  * `KALZIT_BENCH_PORT` (4318 by default; never 3000).
+ *
+ * Playwright's headless Chromium draws WebGL in software (SwiftShader): the same everywhere, the
+ * benchmarks' default and the base of their regression check. `KALZIT_BENCH_GPU=1` runs full
+ * Chromium on the machine's graphics card instead, for the numbers people see; the benchmarks
+ * that draw measure that mode apart (graph.bench.ts), never against the baseline.
  */
 const OUTPUT = process.env.KALZIT_E2E_OUTPUT || join(import.meta.dirname, ".output");
 const PORT = Number(process.env.KALZIT_BENCH_PORT ?? "") || 4318;
 const CONFIG = "--config e2e/bench/vite.config.ts";
+const GPU = process.env.KALZIT_BENCH_GPU === "1";
 
 export default defineConfig({
   testDir: "./bench",
@@ -32,6 +38,7 @@ export default defineConfig({
   },
   use: {
     ...devices["Desktop Chrome"],
+    ...(GPU ? { channel: "chromium" } : {}),
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "en-US",
     timezoneId: "UTC",

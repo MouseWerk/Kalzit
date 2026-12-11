@@ -4,8 +4,10 @@ import type { GraphView } from "./view";
 /**
  * Handing a view to the renderer. The renderer processes everything it is given at once, and
  * 20,000 edges take it most of a second; so it is created with the nodes and a first chunk of
- * edges, and the remaining edges go into that same graph in chunks of EDGE_CHUNK, one chunk per
- * frame.
+ * EDGE_CHUNK edges, and the remaining edges go into that same graph in chunks, one chunk per
+ * frame. Every chunk makes the renderer process all nodes and edges it has again and draw them,
+ * so the chunks grow: each is as large as all edges added before it, up to MAX_EDGE_CHUNK. The
+ * 100,000 edges the panel draws at most arrive in 7 frames after the first instead of 33.
  *
  * The renderer has to be created for the graph it draws: Sigma 4 builds its index of parallel
  * edges for the graph it was constructed with, and `setGraph` does not rebuild it, so edges added
@@ -13,6 +15,8 @@ import type { GraphView } from "./view";
  * new renderer, never `setGraph`.
  */
 export const EDGE_CHUNK = 3_000;
+/** The largest chunk of edges added in one frame. */
+export const MAX_EDGE_CHUNK = 24_000;
 
 export interface Scheduler {
   schedule(callback: () => void): number;
@@ -65,7 +69,9 @@ export function handOver<R>(
   let handle: number | null = null;
   const next = () => {
     handle = null;
-    const end = Math.min(added + EDGE_CHUNK, view.edges.length);
+    // Each chunk as large as all edges so far, up to MAX_EDGE_CHUNK (see above).
+    const chunk = Math.min(MAX_EDGE_CHUNK, Math.max(EDGE_CHUNK, added));
+    const end = Math.min(added + chunk, view.edges.length);
     addEdges(graph, view, added, end);
     added = end;
     if (added < view.edges.length) handle = scheduler.schedule(next);

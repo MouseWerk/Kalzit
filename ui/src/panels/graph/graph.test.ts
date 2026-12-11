@@ -25,7 +25,7 @@ import {
   nodeDisplay,
   nodeToward,
 } from "./drawing";
-import { EDGE_CHUNK, handOver } from "./handover";
+import { EDGE_CHUNK, handOver, MAX_EDGE_CHUNK } from "./handover";
 import { ForceLayout, hierarchyLayout, seedPositions } from "./layoutEngine";
 import { communities, communitiesFrom, components } from "./metrics";
 import { buildGraphModel, edgeTimes, edgeWidths, nodeSizes } from "./model";
@@ -249,6 +249,74 @@ describe("model", () => {
     expect(m.dangling).toBe(1);
     // A label first seen on a later node joins the colors after the schema's labels.
     expect(m.labels).toEqual(["Person", "City", "Admin"]);
+  });
+
+  it("leaves the results as they came when a node is in two of them", () => {
+    const freeze = <T>(value: T): T => {
+      if (value !== null && typeof value === "object") {
+        for (const inner of Object.values(value)) freeze(inner);
+        Object.freeze(value);
+      }
+      return value;
+    };
+    const first: GraphSet = freeze({
+      nodes: [
+        { id: "a", labels: ["Person"], properties: { name: "Ada" } },
+        { id: "b", labels: ["Person"], properties: { name: "Bob" } },
+      ],
+      edges: [
+        { id: "ab", type: "KNOWS", from: "a", to: "b", properties: { w: 1 } },
+        { id: "ax", type: "KNOWS", from: "a", to: "x", properties: {} },
+      ],
+      schema,
+    });
+    const second: GraphSet = freeze({
+      nodes: [{ id: "a", labels: ["Admin"], properties: { age: 3 } }],
+      // The same edge again with a later value, and one more.
+      edges: [
+        { id: "ab", type: "KNOWS", from: "a", to: "b", properties: { w: 2 } },
+        { id: "ba", type: "KNOWS", from: "b", to: "a", properties: {} },
+      ],
+      schema,
+    });
+    const m = model([first, second]);
+    const a = m.nodes[0];
+    expect(a?.labels).toEqual(["Person", "Admin"]);
+    expect(a?.properties).toEqual({ name: "Ada", age: 3 });
+    // The merged node has its own copies; the results' nodes are as they were.
+    expect(first.nodes[0]?.labels).toEqual(["Person"]);
+    expect(first.nodes[0]?.properties).toEqual({ name: "Ada" });
+    expect(second.nodes[0]?.labels).toEqual(["Admin"]);
+    // A node in one result only keeps that result's labels and properties.
+    expect(m.nodes[1]?.properties).toBe(first.nodes[1]?.properties);
+    // The repeated edge counts once, with the later value, in the place of the first.
+    expect(m.edges.map((e) => [e.id, e.properties.w])).toEqual([
+      ["ab", 2],
+      ["ba", undefined],
+    ]);
+    expect(m.total.edges).toBe(2);
+    expect(m.dangling).toBe(1);
+    expect([a?.degree, a?.inDegree, a?.outDegree]).toEqual([2, 1, 1]);
+  });
+
+  it("draws an edge id repeated within one result once", () => {
+    // Edge ids are unique within one result (the contract in adapter.ts; the server's GraphBuilder
+    // keeps each edge once), so the model merges ids only across results before the cut. Should a source still repeat one, it is drawn once, as the later
+    // edge in the place of the first; only the counts before the cut see it twice.
+    const set: GraphSet = {
+      nodes: [
+        { id: "a", labels: [], properties: {} },
+        { id: "b", labels: [], properties: {} },
+      ],
+      edges: [
+        { id: "e", type: "T", from: "a", to: "b", properties: { v: 1 } },
+        { id: "e", type: "T", from: "a", to: "b", properties: { v: 2 } },
+      ],
+      schema,
+    };
+    const m = model([set]);
+    expect(m.edges.map((e) => [e.id, e.properties.v])).toEqual([["e", 2]]);
+    expect(m.nodes[0]?.degree).toBe(1);
   });
 
   it("keeps the best connected nodes over the limit and says so", () => {
@@ -664,6 +732,38 @@ describe("handover", () => {
     frames.shift()?.();
     expect(handover.graph.size).toBe(EDGE_CHUNK * 2 + 5);
     expect(frames).toHaveLength(0);
+  });
+
+  it("lets each chunk grow to all edges added so far, up to MAX_EDGE_CHUNK", () => {
+    const nodes = Array.from({ length: 10 }, (_, i) => ({
+      id: `n${i}`,
+      labels: [],
+      properties: {},
+    }));
+    const total = EDGE_CHUNK + MAX_EDGE_CHUNK * 3 + 7;
+    const edges = Array.from({ length: total }, (_, i) => ({
+      id: `e${i}`,
+      type: "T",
+      from: `n${i % 10}`,
+      to: `n${(i + 3) % 10}`,
+      properties: {},
+    }));
+    const frames: (() => void)[] = [];
+    const handover = handOver(view(model([{ nodes, edges, schema }])), seedPositions(10), () => 0, {
+      schedule: (cb) => frames.push(cb),
+      cancel: () => undefined,
+    });
+    const sizes = [handover.graph.size];
+    while (frames.length > 0) {
+      frames.shift()?.();
+      sizes.push(handover.graph.size);
+    }
+    const steps = sizes.slice(1).map((size, i) => size - (sizes[i] as number));
+    // 3,000 at creation, then 3,000, 6,000, 12,000 and 24,000 at most per frame.
+    expect(sizes[0]).toBe(EDGE_CHUNK);
+    expect(steps.slice(0, 4)).toEqual([EDGE_CHUNK, EDGE_CHUNK * 2, EDGE_CHUNK * 4, MAX_EDGE_CHUNK]);
+    expect(Math.max(...steps)).toBe(MAX_EDGE_CHUNK);
+    expect(sizes.at(-1)).toBe(total);
   });
 
   it("stops adding edges when cancelled", () => {
