@@ -13,6 +13,7 @@
     "budget": "node scripts/bundle-budget.mjs",
     "i18n:split": "node scripts/i18n-split.mjs",
     "kit:baseline": "node scripts/kit-baseline.mjs",
+    "raw:baseline": "node scripts/raw-baseline.mjs",
     "cascade:baseline": "node scripts/cascade-baseline.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome lint --error-on-warnings .",
