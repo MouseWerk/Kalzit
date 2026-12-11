@@ -165,9 +165,10 @@ every source of its panels, all as they are now.
   together (`graph.hold_busy` otherwise); the next visitor with the same stored content, values
   and range is served from it without a read. A changed dashboard, panel or value releases it.
 - `GET /public/dashboards/{token}/graph/results/{resultId}` and `POST .../summary`, `.../open`,
-  `.../search`: the held result of one of the link's panels, as the organization's routes of
-  docs/api/datasources.md answer them, with the link checked as above on every request. Visitors
-  see the groups as the panel shows them: levels other than by label are `403`. A result the link
+  `.../search`, `.../rows`: the held result of one of the link's panels, as the organization's
+  routes of docs/api/datasources.md answer them, with the link checked as above on every request.
+  Visitors see the groups as the panel shows them: by label, or by the levels saved with the panel
+  (`groupLevels`); other levels are `403`. A result the link
   does not hold (another link's included) answers `404 graph.result_gone`; a link that stopped
   working answers `sharing.unavailable` like every other public route. This work runs in the
   organization's query slots for visitors (`429 sharing.busy` as below) and in turns of its own,
@@ -291,9 +292,9 @@ what the panel's canvas draws, given per panel id in `graphViews`:
 `levels`, `expand`, `open` and `pulled` are the canvas's (docs/api/datasources.md, "Held graph
 results"; at most 3 levels, 500 divided or open groups and 1,000 pulled-out nodes, `422`
 otherwise). Its open groups' `max` and its pulled-out nodes together draw at most the panel's
-`nodeLimit` (`422 graph.draw_budget` with `nodes` and `max`). A public snapshot groups by label
-alone, as visitors do: other levels would show the values of a property the panel may not show
-(`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
+`nodeLimit` (`422 graph.draw_budget` with `nodes` and `max`). A public snapshot groups as visitors
+do, by label or by the levels saved with the panel (`groupLevels`): other levels would show the
+values of a property the panel may not show (`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
 sent: the server works it out from the result and leaves out a node the result does not hold.
 An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
 with the open groups' nodes beside them, as the canvas asks for them. The edges between two open

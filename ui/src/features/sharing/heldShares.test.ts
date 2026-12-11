@@ -302,6 +302,10 @@ describe("a snapshot of a dashboard with held results", () => {
       pulled: deeper.pulled,
     });
     again.unmount();
+    // A view grouped by the levels saved with its panel stays so, as visitors see it (D18).
+    const saved = renderHook(() => useRememberedView("r_ab_7", deeper, deeper.levels));
+    expect(graphViewsOf(client, "o1", "d1", {}, true).g1).toEqual(deeper);
+    saved.unmount();
   });
 
   it("keeps the view of each canvas of one result until that canvas goes", () => {

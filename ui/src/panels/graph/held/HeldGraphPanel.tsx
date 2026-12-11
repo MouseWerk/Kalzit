@@ -285,7 +285,12 @@ export function HeldGraphPanel({
         ? { open: JSON.parse(openText) as string[], pulled: [], keys: [], auto: true }
         : { open: linked.open, pulled: linked.pulled, keys: [], auto: false },
   );
-  useRememberedView(held.resultId, frozen === undefined ? state : null);
+  // The levels saved with the panel, for a public snapshot of this view (D18).
+  const savedOnPanel = useMemo<GroupLevel[]>(
+    () => JSON.parse(levelsText) as GroupLevel[],
+    [levelsText],
+  );
+  useRememberedView(held.resultId, frozen === undefined ? state : null, savedOnPanel);
   const [message, setMessage] = useState<Message | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [levelsOpen, setLevelsOpen] = useState(false);

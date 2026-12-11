@@ -463,7 +463,7 @@ async fn a_member_without_public_rights_freezes_views_only_into_internal_snapsho
 }
 
 #[tokio::test]
-async fn a_public_snapshot_groups_by_label_alone_never_by_a_property_the_panel_does_not_show() {
+async fn a_public_snapshot_groups_as_the_panel_never_by_a_property_the_panel_does_not_show() {
     let t = T::new().await;
     let source = t.source().await;
     t.setting("server", "sharing.public_enabled", json!(true)).await;
@@ -502,6 +502,22 @@ async fn a_public_snapshot_groups_by_label_alone_never_by_a_property_the_panel_d
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    // A panel that saves its levels (`groupLevels`) shows those groups to visitors of a public
+    // link: a public snapshot may keep a view grouped by them, and no other.
+    let saved = dashboard_of(
+        &t,
+        json!({ "id": "g1", "type": "network", "title": "Nach Land", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name",
+                             "groupLevels": [{ "by": "label" }, { "by": "property", "key": "land" }] },
+                "targets": [ { "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 10 } } ] }),
+    )
+    .await;
+    let r = t.post(&format!("~/dashboards/{saved}/snapshots"), by_land(true), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let by_name = json!({ "timeRange": range()["timeRange"], "public": true,
+                          "graphViews": { "g1": { "levels": [{ "by": "label" }, { "by": "property", "key": "name" }] } } });
+    let r = t.post(&format!("~/dashboards/{saved}/snapshots"), by_name, &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
     t.finish().await;
 }
 

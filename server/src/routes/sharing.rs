@@ -1619,13 +1619,16 @@ async fn create_snapshot(
     for (panel_id, view) in &views {
         view.check()?;
         // A view draws no more than its panel's places (board Graph087, D19).
-        if let Some(p) = panels.iter().find(|p| p.panel.id == *panel_id) {
+        let panel = panels.iter().find(|p| p.panel.id == *panel_id);
+        if let Some(p) = panel {
             view.check_places(sharing::node_limit(&p.panel))?;
         }
-        // A public snapshot keeps the panel's groups, by label: groups by a property would show
-        // its values, which the panel may not show (D2).
+        // A public snapshot keeps the panel's groups, by label or by its saved levels: groups by
+        // another property would show its values, which the panel may not show (D2).
         if body.public {
-            view.check_visitor_levels()?;
+            let saved =
+                panel.map(|p| crate::dashboards::panel_options::graph_levels(&p.panel.options)).unwrap_or_default();
+            view.check_visitor_levels(&saved)?;
         }
     }
     state.sharing.admit_snapshot(&state, &ctx.user.id)?;
