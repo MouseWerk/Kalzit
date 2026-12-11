@@ -401,6 +401,14 @@
       "w": 1440,
       "x": 59280,
       "y": 0
+    },
+    "SettingsRedesign2.dc.html": {
+      "expand": "fill",
+      "h": 21400,
+      "title": "Settings, second pass: Verwaltung and Konto (approved)",
+      "w": 1440,
+      "x": 60800,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -471,7 +479,8 @@
     "Network086.dc.html",
     "PluginPlatform.dc.html",
     "KitCss087.dc.html",
-    "Graph087.dc.html"
+    "Graph087.dc.html",
+    "SettingsRedesign2.dc.html"
   ],
   "pages": [],
   "title": "Kalzit Design Blueprint"
