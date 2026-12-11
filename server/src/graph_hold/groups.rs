@@ -574,6 +574,16 @@ impl<'a> Test<'a> {
             _ => false,
         }
     }
+
+    /// Whether a value is of the kind the condition reads (numbers, text or times).
+    fn reads(&self, value: &Read) -> bool {
+        matches!(
+            (self, value),
+            (Test::Range { .. }, Read::Number(_))
+                | (Test::Time { .. }, Read::Time(_))
+                | (Test::Values(_), Read::Text(_))
+        )
+    }
 }
 
 /// The values of a node's property as a filter reads them; `None` when the node is not in the
@@ -603,13 +613,60 @@ fn edge_values(target: &FilterTarget, property: &str, edge: &Edge) -> Option<Vec
     })
 }
 
-fn matches_values(filter: &GraphFilter, test: &Test, values: Option<Vec<Read>>) -> bool {
-    match values {
-        // Not in the filter's target: the filter does not speak about it.
-        None => true,
-        Some(values) if values.is_empty() => filter.keep_missing,
-        Some(values) => values.iter().any(|v| test.passes(v)),
+fn matches_values(filter: &GraphFilter, test: &Test, values: Option<Vec<Read>>, rules: Rules) -> bool {
+    match verdict(test, values, rules) {
+        Verdict::Outside | Verdict::In => true,
+        Verdict::Missing => filter.keep_missing,
+        Verdict::Out => false,
     }
+}
+
+/// One element against one filter.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    /// Not in the filter's target: the filter does not speak about it.
+    Outside,
+    /// Without a value (on the canvas: without a value of the kind the filter reads).
+    Missing,
+    In,
+    Out,
+}
+
+fn verdict(test: &Test, values: Option<Vec<Read>>, rules: Rules) -> Verdict {
+    let Some(mut values) = values else { return Verdict::Outside };
+    if rules == Rules::Canvas {
+        // Values of another kind count as none (`verdict` in `filters/evaluate.ts`).
+        values.retain(|v| test.reads(v));
+    }
+    if values.is_empty() {
+        Verdict::Missing
+    } else if values.iter().any(|v| test.passes(v)) {
+        Verdict::In
+    } else {
+        Verdict::Out
+    }
+}
+
+/// Whether a filter narrows anything (`narrows` in `ui/src/panels/graph/filters/model.ts`): on the
+/// canvas an open range or an empty list lets everything through.
+fn narrows(condition: &FilterCondition) -> bool {
+    match condition {
+        FilterCondition::Values { values } => !values.is_empty(),
+        FilterCondition::Range { min, max } | FilterCondition::Time { from: min, to: max, .. } => {
+            min.is_some() || max.is_some()
+        }
+    }
+}
+
+/// How filters are worked out: as on a held result (its groups, opening and search), or as the
+/// canvas works them out on a whole result it draws itself (`evaluateFilters` in
+/// `ui/src/panels/graph/filters/evaluate.ts`): there an open filter lets everything through,
+/// values of another kind count as none, and a node is left out when an edge filter reads some of
+/// its edges and none of them passes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rules {
+    Held,
+    Canvas,
 }
 
 /// What a hiding set lets through of a held result, for what goes with its groups to people who
@@ -658,6 +715,45 @@ pub fn shown_of(held: &Held, filters: &GraphFilters) -> ApiResult<Option<Shown>>
     Ok(Some(Shown { nodes, edges, schema }))
 }
 
+/// What a hiding set leaves out of a graph the server sends whole to people who see only what the
+/// panel shows (a public link's or a snapshot's graph at or below `HOLD_FROM_NODES` and
+/// `HOLD_FROM_EDGES`; D2): the ids of the nodes it hides and of the edges it hides or that have a
+/// hidden end, worked out as the canvas works them out on the graph it draws (`Rules::Canvas`).
+/// `None` for a dimming set or one that hides nothing: everything stays as it is.
+pub struct LeftOut {
+    pub nodes: HashSet<String>,
+    pub edges: HashSet<String>,
+}
+
+/// `LeftOut` of `graph` (the nodes and edges the canvas draws, merged as it merges them); stops
+/// with `control`.
+pub fn left_out_on_canvas(
+    graph: &crate::shapes::GraphSet,
+    filters: &GraphFilters,
+    control: &Control,
+) -> Result<Option<LeftOut>, Detail> {
+    if filters.mode != FilterMode::Hide {
+        return Ok(None);
+    }
+    let index = super::Index::of(graph);
+    let passes = Passes::over(graph, &index, Some(filters), control, Rules::Canvas)?;
+    if !passes.active {
+        return Ok(None);
+    }
+    let nodes =
+        graph.nodes.iter().enumerate().filter(|(i, _)| passes.left_out(*i)).map(|(_, node)| node.id.clone()).collect();
+    let gone = |at: u32| (at as usize) >= graph.nodes.len() || passes.left_out(at as usize);
+    let edges = graph
+        .edges
+        .iter()
+        .zip(&index.ends)
+        .enumerate()
+        .filter(|(k, (_, (a, b)))| passes.edge_left_out(*k) || gone(*a) || gone(*b))
+        .map(|(_, (edge, _))| edge.id.clone())
+        .collect();
+    Ok(Some(LeftOut { nodes, edges }))
+}
+
 /// What the filters let through, worked out once per request.
 struct Passes {
     /// Per node and per edge: whether it passes every filter about it (an edge's ends aside).
@@ -673,18 +769,29 @@ impl Passes {
     /// Stops with `control` (the query timeout, or the request going away): the filters run over
     /// the whole result.
     fn of(held: &Held, filters: Option<&GraphFilters>, control: &Control) -> Result<Self, Detail> {
-        let (n, m) = (held.graph.nodes.len(), held.graph.edges.len());
+        Self::over(&held.graph, &held.index, filters, control, Rules::Held)
+    }
+
+    /// `of` on a graph with its index, by `rules`.
+    fn over(
+        graph: &crate::shapes::GraphSet,
+        index: &super::Index,
+        filters: Option<&GraphFilters>,
+        control: &Control,
+        rules: Rules,
+    ) -> Result<Self, Detail> {
+        let (n, m) = (graph.nodes.len(), graph.edges.len());
         let hide = filters.is_some_and(|f| f.mode == FilterMode::Hide);
         let all = |active| Self { nodes: vec![true; n], edges: vec![true; m], active, hide };
         let Some(f) = filters.filter(|f| !f.filters.is_empty()) else { return Ok(all(false)) };
-        let degree = &held.index.degree;
+        let degree = &index.degree;
         // A filter whose property no element of its target has rests (the filter bar's
         // "missing"), kept for a result that has it.
         let present = |filter: &GraphFilter| -> Result<bool, Detail> {
             let has = |values: Option<Vec<Read>>| values.is_some_and(|v| !v.is_empty());
             match filter.target {
                 FilterTarget::Node { .. } => {
-                    for (i, node) in held.graph.nodes.iter().enumerate() {
+                    for (i, node) in graph.nodes.iter().enumerate() {
                         control.every(i)?;
                         if has(node_values(&filter.target, &filter.property, node, degree[i])) {
                             return Ok(true);
@@ -692,7 +799,7 @@ impl Passes {
                     }
                 }
                 FilterTarget::Edge { .. } => {
-                    for (k, e) in held.graph.edges.iter().enumerate() {
+                    for (k, e) in graph.edges.iter().enumerate() {
                         control.every(k)?;
                         if has(edge_values(&filter.target, &filter.property, e)) {
                             return Ok(true);
@@ -704,7 +811,7 @@ impl Passes {
         };
         let mut working: Vec<(&GraphFilter, Test)> = Vec::new();
         for filter in &f.filters {
-            if present(filter)? {
+            if (rules == Rules::Held || narrows(&filter.condition)) && present(filter)? {
                 working.push((filter, Test::of(&filter.condition)));
             }
         }
@@ -712,20 +819,48 @@ impl Passes {
             return Ok(all(false));
         }
         let mut nodes = Vec::with_capacity(n);
-        for (i, node) in held.graph.nodes.iter().enumerate() {
+        for (i, node) in graph.nodes.iter().enumerate() {
             control.every(i)?;
             nodes.push(working.iter().all(|(filter, test)| {
-                matches_values(filter, test, node_values(&filter.target, &filter.property, node, degree[i]))
+                matches_values(filter, test, node_values(&filter.target, &filter.property, node, degree[i]), rules)
             }));
         }
         let mut edges = Vec::with_capacity(m);
-        for (k, e) in held.graph.edges.iter().enumerate() {
+        for (k, e) in graph.edges.iter().enumerate() {
             control.every(k)?;
-            edges.push(
-                working.iter().all(|(filter, test)| {
-                    matches_values(filter, test, edge_values(&filter.target, &filter.property, e))
-                }),
-            );
+            edges.push(working.iter().all(|(filter, test)| {
+                matches_values(filter, test, edge_values(&filter.target, &filter.property, e), rules)
+            }));
+        }
+        if rules == Rules::Canvas {
+            // On the canvas an edge filter speaks about the ends of the edges it reads too: a node
+            // with such edges and none that passes is left out. An edge without a value that
+            // stays tells nothing about its ends.
+            for (filter, test) in working.iter().filter(|(f, _)| matches!(f.target, FilterTarget::Edge { .. })) {
+                let mut reads = vec![false; n];
+                let mut kept = vec![false; n];
+                for (k, (e, (a, b))) in graph.edges.iter().zip(&index.ends).enumerate() {
+                    control.every(k)?;
+                    let ok = match verdict(test, edge_values(&filter.target, &filter.property, e), rules) {
+                        Verdict::Outside => continue,
+                        Verdict::Missing if filter.keep_missing => continue,
+                        Verdict::Missing | Verdict::Out => false,
+                        Verdict::In => true,
+                    };
+                    for end in [*a, *b] {
+                        let end = end as usize;
+                        if end < n {
+                            reads[end] = true;
+                            kept[end] |= ok;
+                        }
+                    }
+                }
+                for (i, node) in nodes.iter_mut().enumerate() {
+                    if reads[i] && !kept[i] {
+                        *node = false;
+                    }
+                }
+            }
         }
         Ok(Self { nodes, edges, active: true, hide })
     }

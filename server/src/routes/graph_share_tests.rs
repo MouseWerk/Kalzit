@@ -1110,3 +1110,197 @@ async fn a_public_stream_whose_hiding_work_fails_sends_nothing_of_the_result() {
     assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
     t.finish().await;
 }
+
+/// A network panel over a small graph (sent whole, not held) with the stored filters `filters`:
+/// A reads 60 Kunde and Produkt nodes with edges between them, B 10 nodes of the label `Geheim`.
+async fn small_filtered_dashboard(t: &T, source: &str, filters: Value) -> String {
+    dashboard_of(
+        t,
+        json!({ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name", "filters": filters },
+                "targets": [
+                    { "refId": "A", "datasourceId": source, "query": { "nodes": 60, "edges": 120 } },
+                    { "refId": "B", "datasourceId": source,
+                      "query": { "nodes": 10, "edges": 0, "label": "Geheim", "prefix": "g" } }
+                ] }),
+    )
+    .await
+}
+
+/// Hides the label `Geheim` as a whole and every node from CH.
+fn without_geheim_and_ch(mode: &str) -> Value {
+    json!({ "mode": mode, "filters": [
+        { "id": "l", "target": { "kind": "node" }, "property": "@label",
+          "condition": { "kind": "values", "values": ["Kunde", "Produkt"] } },
+        { "id": "land", "target": { "kind": "node" }, "property": "land",
+          "keepMissing": false, "condition": { "kind": "values", "values": ["DE", "AT"] } }
+    ] })
+}
+
+/// The edges of A between nodes that are not from CH (`n{i}` is from CH for `i % 3 == 2`; edge
+/// `j` runs from `n{j % 60}` to `n{(7j + 1) % 60}`, as the test source reads them).
+fn edges_outside_ch() -> usize {
+    (0..120usize).filter(|j| (j % 60) % 3 != 2 && ((7 * j + 1) % 60) % 3 != 2).count()
+}
+
+/// The ids of the nodes of `graph`, and the id and ends of its edges.
+fn ids_of(graph: &Value) -> (Vec<String>, Vec<(String, String, String)>) {
+    let nodes = graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap().to_string()).collect();
+    let edges = graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            let text = |k: &str| e[k].as_str().unwrap().to_string();
+            (text("id"), text("from"), text("to"))
+        })
+        .collect();
+    (nodes, edges)
+}
+
+/// What a whole graph keeps of the panel's hiding filters: no node from CH and none of
+/// `Geheim`, no edge with an end left out, and nothing that names what is hidden.
+fn assert_within_hiding(nodes: &[String], edges: &[(String, String, String)], text: &str) {
+    let from_ch = |id: &str| id.starts_with('n') && id[1..].parse::<usize>().unwrap() % 3 == 2;
+    assert_eq!(nodes.len(), 40, "{text:.800}");
+    assert!(nodes.iter().all(|id| !from_ch(id) && !id.starts_with('g')), "{nodes:?}");
+    assert_eq!(edges.len(), edges_outside_ch(), "{text:.800}");
+    assert!(edges.iter().all(|(_, from, to)| nodes.contains(from) && nodes.contains(to)), "{edges:?}");
+    assert!(!text.contains("Geheim"), "the hidden label is not named: {text:.800}");
+    assert!(!text.contains("\"CH\""), "no value of a hidden node: {text:.800}");
+}
+
+#[tokio::test]
+async fn visitors_of_a_small_graph_get_only_what_the_panels_hiding_filters_leave() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = small_filtered_dashboard(&t, &source, without_geheim_and_ch("hide")).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+
+    // The stream sends the small graph whole: only what the filters leave, counted as sent.
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    let items = |kind: &str, ref_id: &str| -> Vec<Value> {
+        of_type(&lines, kind)
+            .iter()
+            .filter(|l| l["refId"] == ref_id)
+            .flat_map(|l| l["items"].as_array().unwrap().clone())
+            .collect()
+    };
+    let graph = json!({ "nodes": items("nodes", "A"), "edges": items("edges", "A") });
+    let (nodes, edges) = ids_of(&graph);
+    assert_within_hiding(&nodes, &edges, &r.text());
+    assert!(items("nodes", "B").is_empty(), "{:.800}", r.text());
+    let end = |ref_id: &str| of_type(&lines, "end").into_iter().find(|l| l["refId"] == ref_id).unwrap().clone();
+    let (a, b) = (end("A"), end("B"));
+    assert_eq!(a["held"], false, "{a}");
+    assert_eq!((a["nodes"].as_u64(), a["edges"].as_u64()), (Some(40), Some(edges.len() as u64)), "{a}");
+    assert_eq!(a["schema"]["labels"], json!(["Kunde", "Produkt"]), "{a}");
+    assert_eq!((b["nodes"].as_u64(), b["schema"]["labels"].clone()), (Some(0), json!([])), "{b}");
+
+    // The panel's answer without a stream holds the same.
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let (nodes, edges) = ids_of(&r.json()["results"]["A"]["result"]["graph"]);
+    assert_within_hiding(&nodes, &edges, &r.text());
+    assert_eq!(r.json()["results"]["B"]["result"]["graph"]["nodes"], json!([]), "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_of_a_small_graph_freezes_only_what_the_panels_hiding_filters_leave() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = small_filtered_dashboard(&t, &source, without_geheim_and_ch("hide")).await;
+    for public in [false, true] {
+        let body = json!({ "timeRange": range()["timeRange"], "public": public });
+        let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body, &t.owner).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+        let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+        let answer = stored(&t, &id).await;
+        let (nodes, edges) = ids_of(&answer["results"]["A"]["result"]["graph"]);
+        assert_within_hiding(&nodes, &edges, &answer.to_string());
+        if public {
+            let token = r.json()["token"].as_str().unwrap().to_string();
+            let page = t.send(Method::GET, &format!("/api/public/snapshots/{token}"), None, None).await;
+            assert_eq!(page.status, StatusCode::OK, "{}", page.text());
+            let (nodes, edges) = ids_of(&page.json()["results"]["g1"]["results"]["A"]["result"]["graph"]);
+            assert_within_hiding(&nodes, &edges, &page.text());
+        }
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn dimming_filters_leave_a_small_graph_whole_and_members_get_it_whole() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    // Dimming hides nothing: visitors get every node, as before.
+    let dimmed = small_filtered_dashboard(&t, &source, without_geheim_and_ch("dim")).await;
+    let token = public_link(&t, &dimmed, &t.owner).await;
+    let r = t.send(Method::POST, &format!("/api/public/dashboards/{token}/panels/g1/query"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let results = &r.json()["results"];
+    assert_eq!(results["A"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 60, "{}", r.text());
+    assert_eq!(results["A"]["result"]["graph"]["edges"].as_array().unwrap().len(), 120, "{}", r.text());
+    assert_eq!(results["B"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 10, "{}", r.text());
+
+    // Members get the panel's graph whole with a hiding set too: their canvas filters it.
+    let hiding = small_filtered_dashboard(&t, &source, without_geheim_and_ch("hide")).await;
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {} });
+    let r = t.post(&format!("~/dashboards/{hiding}/panels/g1/query/stream"), body, &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert_eq!(streamed_nodes(&lines, "A"), 60, "{:.600}", r.text());
+    assert_eq!(streamed_nodes(&lines, "B"), 10, "{:.600}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_small_graph_whose_panel_hides_by_a_lifetime_goes_to_no_visitor() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let small = json!({ "nodes": 60, "edges": 120 });
+    let hiding = filtered_dashboard_of(&t, &source, lifetime("hide"), small.clone()).await;
+    let token = public_link(&t, &hiding, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    // The server does not take the lifetime, and leaving it out would show what the panel hides.
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "nodes").is_empty() && of_type(&lines, "edges").is_empty(), "{}", r.text());
+    let error = &of_type(&lines, "error")[0]["error"];
+    assert_eq!(error["code"], "validation", "{error}");
+    assert_eq!(
+        (error["reason"].as_str(), error["params"]["filter"].as_str()),
+        (Some("graph.filter_unsupported"), Some("0"))
+    );
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let error = &r.json()["results"]["A"]["error"];
+    assert_eq!(
+        (error["reason"].as_str(), error["params"]["filter"].as_str()),
+        (Some("graph.filter_unsupported"), Some("0"))
+    );
+    // A snapshot keeps nothing of that graph either.
+    let body = json!({ "timeRange": range()["timeRange"], "public": true });
+    let r = t.post(&format!("~/dashboards/{hiding}/snapshots"), body, &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+    let answer = stored(&t, &id).await;
+    assert!(answer["results"]["A"].get("result").is_none(), "{answer}");
+    assert_eq!(answer["results"]["A"]["error"]["reason"], "graph.filter_unsupported", "{answer}");
+
+    // Dimming, the lifetime only fades: visitors get the graph whole.
+    let dimming = filtered_dashboard_of(&t, &source, lifetime("dim"), small).await;
+    let token = public_link(&t, &dimming, &t.owner).await;
+    let r = t.send(Method::POST, &format!("/api/public/dashboards/{token}/panels/g1/query"), Some(range()), None).await;
+    assert_eq!(r.json()["results"]["A"]["result"]["graph"]["nodes"].as_array().unwrap().len(), 60, "{}", r.text());
+    t.finish().await;
+}
