@@ -33,12 +33,13 @@ let collidingLabels: typeof import("./labelRoom").collidingLabels;
 let drawnFrame: typeof import("./labelRoom").drawnFrame;
 let keysStamp: typeof import("./labelRoom").keysStamp;
 let SigmaCanvas: typeof import("./SigmaCanvas").SigmaCanvas;
+let FramedSigma: typeof import("./SigmaCanvas").FramedSigma;
 
 beforeAll(async () => {
   restore = installWebGLStub();
   // Sigma reads WebGL constants while its module loads, so it loads after the stand-in.
   SigmaClass = (await import("sigma")).default;
-  ({ countRedraws, createRenderer, SigmaCanvas } = await import("./SigmaCanvas"));
+  ({ countRedraws, createRenderer, FramedSigma, SigmaCanvas } = await import("./SigmaCanvas"));
   ({ collidingLabels, drawnFrame, keysStamp } = await import("./labelRoom"));
 });
 
@@ -144,6 +145,43 @@ describe("handing a graph to the renderer", () => {
     const last = `e${view.edges.length - 1}`;
     expect(handover.renderer.getEdgeState(last).parallelCount).toBeGreaterThan(0);
     handover.renderer.kill();
+  });
+});
+
+describe("the first drawing's box", () => {
+  function twoNodes() {
+    const graph = new Graph({ type: "directed", multi: true });
+    graph.addNode("a", { x: 0, y: 0, size: 1 });
+    graph.addNode("b", { x: 1, y: 1, size: 1 });
+    return graph;
+  }
+  it("is set at the renderer's first refresh only, for the graph it was given to", () => {
+    const framed = twoNodes();
+    const other = twoNodes();
+    const bbox = { x: [-5, 5] as [number, number], y: [-3, 3] as [number, number] };
+    FramedSigma.frame(framed, bbox);
+    const setBox = vi.spyOn(SigmaClass.prototype, "setCustomBBox");
+    try {
+      // Another graph's renderer does not take it.
+      const plain = new FramedSigma(other, host(), { settings: { allowInvalidContainer: true } });
+      expect(setBox).not.toHaveBeenCalled();
+      plain.kill();
+      // The constructor's own refresh takes it, once; later refreshes leave it alone.
+      const renderer = new FramedSigma(framed, host(), {
+        settings: { allowInvalidContainer: true },
+      });
+      expect(setBox).toHaveBeenCalledTimes(1);
+      expect(renderer.getCustomBBox()).toEqual(bbox);
+      renderer.refresh();
+      expect(setBox).toHaveBeenCalledTimes(1);
+      renderer.kill();
+      // It was used up: a second renderer of the same graph starts without it.
+      const again = new FramedSigma(framed, host(), { settings: { allowInvalidContainer: true } });
+      expect(setBox).toHaveBeenCalledTimes(1);
+      again.kill();
+    } finally {
+      setBox.mockRestore();
+    }
   });
 });
 

@@ -76,6 +76,8 @@ const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 const canvas = () => document.querySelector<CanvasHost>(".graph__canvas");
 
 const started = performance.now();
+// Marks for a performance trace of the page (the browser's performance panel shows them).
+performance.mark("graph:render");
 createRoot(container).render(
   <PanelHostContext value={{}}>
     <plugin.Panel
@@ -93,6 +95,7 @@ createRoot(container).render(
 while ((canvas()?.kalzitNodePosition?.(watched) ?? null) === null) await frame();
 await frame();
 window.graphBench.firstDraw = performance.now() - started;
+performance.mark("graph:first-draw");
 const start = canvas()?.kalzitNodePlace?.(watched) ?? null;
 
 // Settled: the layout's note is gone and the node stands somewhere else.

@@ -43,6 +43,24 @@ tools/local-ci/run.sh --ref origin/main --only bench      # only the benchmarks;
 tools/local-ci/run.sh --ref origin/main --full --bench    # the full suite, then the benchmarks (status local/bench)
 ```
 
+## On the graphics card
+
+Playwright's headless Chromium draws WebGL in software (SwiftShader): the same on every machine,
+so the baseline and the regression check use it, and it is the slowest case. What people see is
+measured apart, by hand, on a machine with a graphics card:
+
+```sh
+cd ui && KALZIT_BENCH_GPU=1 npx playwright test -c e2e/bench.config.ts graph.bench.ts
+```
+
+This runs full Chromium (`channel: "chromium"`) and measures only the first draw:
+`ui/graph-gpu/first-draw/{5k,20k}` warm (pages in one browser after a first page that compiled
+the renderer's shaders) and `ui/graph-gpu/first-draw-cold/{5k,20k}` (the first page of a fresh
+browser, shaders compiled anew; the graphics driver may still keep compiled shaders of its own).
+The results go to `ui/e2e/.output/bench/graph-gpu.json`, never into the comparison; a run whose
+browser still draws in software stops. The 0.8.7 goal of 20,000 nodes drawn in under a second
+applies to the warm first draw in this mode.
+
 ## Regressions and the baseline
 
 `baseline.json` holds one median per benchmark and platform (`windows`, `linux`), measured on
