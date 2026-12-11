@@ -226,7 +226,7 @@ describe("rule editor logic", () => {
     // A stored measure reads back into the same body.
     const stored = draftFromRule({
       ...RULE,
-      query: { ...RULE.query, steps },
+      query: { query: { cypher: "MATCH (n) RETURN n" }, steps, variables: {} },
       reduce: { shape: "graph", measure: "nodesBeyond", step: "s2", beyond: "above", threshold: 3 },
     });
     expect(inputOf(stored).reduce).toEqual({
