@@ -802,24 +802,13 @@ async fn a_public_link_holds_one_result_for_all_visitors() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = visit(format!("/graph/results/{id}/open"), Some(json!({ "group": "g:Kunde" }))).await;
     assert_eq!(of_type(&r.lines(), "end")[0]["nodes"], 3_000);
-    // The panel's filter bar works for them within small bounds, however large the settings
-    // allow: 10 filters of 100 values at most.
-    let land = |id: usize, values: usize| {
-        json!({ "id": format!("f{id}"), "target": { "kind": "node" }, "property": "land", "keepMissing": false,
-                "condition": { "kind": "values", "values": (0..values).map(|v| format!("L{v}")).collect::<Vec<_>>() } })
-    };
-    let filters = |list: Vec<Value>| json!({ "filters": { "mode": "hide", "filters": list } });
-    let fits = visit(format!("/graph/results/{id}/summary"), Some(filters(vec![land(0, 100)]))).await;
-    assert_eq!(fits.status, StatusCode::OK, "{}", fits.text());
-    let long = visit(format!("/graph/results/{id}/summary"), Some(filters(vec![land(0, 101)]))).await;
-    assert_eq!(long.reason().0, "graph.filter_invalid", "{}", long.text());
-    let many = visit(
-        format!("/graph/results/{id}/search"),
-        Some(json!({ "text": "Kunde", "filters": { "mode": "dim",
-        "filters": (0..11).map(|i| land(i, 1)).collect::<Vec<_>>() } })),
-    )
-    .await;
-    assert_eq!(many.reason().0, "graph.filter_invalid", "{}", many.text());
+    // Their own filters are not used: they see what the panel shows (D2), here everything.
+    let hide_all = json!({ "filters": { "mode": "hide", "filters": [{ "id": "f", "target": { "kind": "node" },
+        "property": "land", "keepMissing": false, "condition": { "kind": "values", "values": ["none"] } }] } });
+    let r = visit(format!("/graph/results/{id}/summary"), Some(hide_all)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let kunde = r.json()["groups"].as_array().unwrap().iter().find(|g| g["id"] == "g:Kunde").cloned();
+    assert_eq!(kunde.map(|g| g["nodes"].clone()), Some(json!(3_000)), "{}", r.text());
     // Members cannot use the link's result as their own.
     assert_eq!(t.get(&format!("~/graph/results/{id}"), &t.owner).await.status, StatusCode::NOT_FOUND);
 

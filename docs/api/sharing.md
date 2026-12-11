@@ -217,6 +217,9 @@ nodes (board Graph087, D18): no node of it is cut for `nodeLimit`, while hidden 
 and properties are trimmed as described here. The panel's other graphs are cut as the canvas
 cuts them, to `nodeLimit` less the places the held graph's overview takes (one per label group;
 none of their nodes when the overview takes every place).
+Visitors work in such a graph with the panel's stored filters (`options.filters`), applied on the
+server within the organization's filter limits: filters a visitor sends are ignored, so a filter
+that hides nodes leaves them out of every group, opening and search.
 A graph that is large only by edges whose ends the panel does not draw is not held and is cut
 like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
@@ -282,7 +285,8 @@ what the panel's canvas draws, given per panel id in `graphViews`:
       "levels": [{ "by": "label" }],
       "expand": [],
       "open": [{ "group": "g:Produkt", "max": 19200, "edges": 100000, "partial": false }],
-      "pulled": [{ "id": "c7", "path": ["g:Kunde"] }]
+      "pulled": [{ "id": "c7", "path": ["g:Kunde"] }],
+      "result": "r_3f9c"
     }
   }
 }
@@ -295,6 +299,16 @@ otherwise). Its open groups' `max` and its pulled-out nodes together draw at mos
 alone, as visitors do: other levels would show the values of a property the panel may not show
 (`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
 sent: the server works it out from the result and leaves out a node the result does not hold.
+The panel's stored filters (`options.filters`) apply to the frozen view as on the canvas: a filter
+that hides nodes leaves them out of the snapshot, internal or public, and a dimming one marks
+them in the answers. `result` names the creator's held result the canvas draws: community and
+component levels keep the groups worked out on it (by node id, for the result read again for the
+snapshot), when the creator may have them worked out (`datasources:query` on its source). Nothing
+is worked out for the snapshot: when such a level's groups are not at hand (no or another
+`result`, released, never worked out, or no query rights), the view is frozen by label with its
+label groups open and its pulled-out nodes, and says why (`graph.snapshot_levels_gone`,
+`graph.snapshot_levels_forbidden`; `graph.snapshot_levels_unsuitable` for levels the result does
+not divide by).
 An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
 with the open groups' nodes beside them, as the canvas asks for them. The edges between two open
 groups a bundle joins (the bundled arcs) are frozen as the canvas asks for them too: per pair, the
@@ -303,21 +317,23 @@ joined to; of those, only edges whose two ends the snapshot draws (an open group
 are kept, so a group opened in part brings no edge to a node it did not draw.
 Freezing runs off the request threads within `datasources.query_timeout_secs` (`504
 query_timeout`) and stops when the request goes away. The view applies to the first such graph of the panel; a panel without one, and any
-further large graph, keeps its overview by label with nothing open. Levels the result cannot
-divide by fall back to that overview; open groups the overview does not draw are left out; a
+further large graph, keeps its overview by label with nothing open. Open groups the overview does
+not draw are left out; a
 group that grew since the canvas drew it keeps its best connected nodes within its places.
 
 Such a graph is stored in the `graph` shape with what is drawn in `nodes` and `edges` (trimmed as
 for visitors) and a `frozen` entry: `levels`, `expand`, `open`, `pulled`, the `summary` of the
 groups and bundles, `answers` (one per open group, one per pair of open groups with the edges
 between them, and one for the pulled-out nodes, each
-`{ group?, between?, nodes, edges, nodesOf, edgesOf, missing }` with positions into `nodes` and
-`edges`; `between` names the pair) and `complete`. Groups that were closed stay closed: their
+`{ group?, between?, nodes, edges, nodesOf, edgesOf, missing, fadedNodes?, fadedEdges? }` with
+positions into `nodes` and `edges`; `between` names the pair) and `complete`. A view frozen by
+label carries its reason as a notice of the graph. Groups that were closed stay closed: their
 nodes are not in the snapshot. When the snapshot would be too large and closing one open group
 of a graph makes it fit, the refusal names the smallest such group: `size`, `panelId`, `group`,
 `groupCaption` and `groupBytes` (what closing the group saves: the view is frozen again without it,
 for at most the three smallest groups that seem to make it fit, while a quarter of the query time
-is left; when none does or the time runs out, the refusal names no group). `201 { snapshot: SnapshotSummary, token? }`; a
+is left; when none does or the time runs out, the refusal names no group). `201 { snapshot: SnapshotSummary, token?, notices? }`,
+where `notices` lists `{ panelId, notice }` for each view frozen by label; a
 public snapshot's page is `/public/snapshots/{token}`. Without `expiresAt` an internal snapshot
 stays 7 days, a public one 30.
 

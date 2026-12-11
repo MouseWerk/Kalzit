@@ -17,10 +17,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::groups::{self, DRAW_MAX_EDGES, GraphSummary, Grouped, Level, OpenRequest, View};
+use super::groups::{self, DRAW_MAX_EDGES, GraphSummary, Grouped, Level, OpenRequest, Partition, Partitions, View};
 use super::{Held, Origin, Owner};
+use crate::dashboards::graph_filters::GraphFilters;
 use crate::error::{ApiError, ApiResult};
-use crate::shapes::{Edge, GraphSet, Node};
+use crate::shapes::{Edge, GraphSet, Node, Notice, NoticeSeverity};
 
 /// Open groups and pulled-out nodes one view may freeze.
 pub const MAX_OPEN: usize = groups::MAX_EXPAND;
@@ -46,6 +47,10 @@ pub struct FrozenView {
     /// pulled out (the canvas's edge budget for that answer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pulled_edges: Option<usize>,
+    /// The held result the canvas draws the view of: its community and component levels keep
+    /// the partitions worked out on it (`Parts`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -197,6 +202,11 @@ pub struct FrozenAnswer {
     pub nodes_of: usize,
     pub edges_of: usize,
     pub missing: usize,
+    /// With the panel's dimming filters: the positions of the nodes and edges drawn pale.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faded_nodes: Vec<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faded_edges: Vec<u32>,
 }
 
 /// A frozen view: the graph to store, and what each open group adds to it.
@@ -208,11 +218,47 @@ pub struct Frozen {
     pub groups: Vec<(String, String, usize)>,
 }
 
-/// Freezes `view` of `graph` (complete as `complete` says). A view whose levels the result cannot
-/// divide by falls back to the overview by label with nothing open; open groups the overview does
-/// not draw are left out, and a group that grew beyond its places keeps its best connected nodes.
-pub fn freeze(graph: GraphSet, complete: bool, view: &FrozenView, stop: &Stop) -> ApiResult<Frozen> {
-    Freezer::new(graph, complete, view)?.freeze(stop)
+/// The partitions a view's community and component levels draw with: the ones worked out on
+/// the held result the canvas draws (`FrozenView::result`), or why there are none.
+#[derive(Default)]
+pub enum Parts {
+    /// Nothing was looked up: the view has no such level, or its held result is not known.
+    #[default]
+    None,
+    /// The held result and its kept partitions by the level's place.
+    Kept { held: Arc<Held>, parts: Partitions },
+    /// The creator may not have these levels worked out (`graph.level_forbidden`).
+    Forbidden,
+}
+
+/// What a view draws with besides its levels: the panel's stored filters (D2: a snapshot holds
+/// only what the panel shows) and the partitions of its community and component levels.
+#[derive(Default)]
+pub struct Drawn {
+    pub filters: Option<GraphFilters>,
+    pub parts: Parts,
+}
+
+/// Why a view was frozen by label instead of its own levels: the code of the notice the frozen
+/// graph carries (board Graph087, frame 28, "Ehrlichkeit").
+pub const BY_LABEL_GONE: &str = "graph.snapshot_levels_gone";
+pub const BY_LABEL_FORBIDDEN: &str = "graph.snapshot_levels_forbidden";
+pub const BY_LABEL_UNSUITABLE: &str = "graph.snapshot_levels_unsuitable";
+
+fn by_label_notice(code: &str) -> Notice {
+    let text = match code {
+        BY_LABEL_GONE => "the snapshot shows the groups by label: their communities or components were not at hand",
+        BY_LABEL_FORBIDDEN => {
+            "the snapshot shows the groups by label: communities and components need query rights on the data source"
+        }
+        _ => "the snapshot shows the groups by label: the result does not divide by the view's levels",
+    };
+    Notice { severity: NoticeSeverity::Info, code: code.to_string(), params: None, text: text.to_string() }
+}
+
+/// Freezes `view` of `graph` (complete as `complete` says), as `Freezer::new` divides it.
+pub fn freeze(graph: GraphSet, complete: bool, view: &FrozenView, drawn: Drawn, stop: &Stop) -> ApiResult<Frozen> {
+    Freezer::new(graph, complete, view, drawn)?.freeze(stop)
 }
 
 /// A held result divided once by a view's levels, to freeze the view and the same view with one
@@ -222,38 +268,65 @@ pub struct Freezer {
     g: Grouped,
     view: FrozenView,
     summary: GraphSummary,
+    filters: Option<GraphFilters>,
+    /// Why the view was frozen by label, if it was.
+    by_label: Option<Notice>,
 }
 
 impl Freezer {
-    /// Divides `graph` by `view`'s levels; levels the result cannot divide by fall back to the
-    /// overview by label with nothing open.
-    pub fn new(graph: GraphSet, complete: bool, view: &FrozenView) -> ApiResult<Self> {
+    /// Divides `graph` by `view`'s levels with the panel's filters and the kept partitions of
+    /// `drawn`. A view whose community or component levels have no partition, or whose levels the
+    /// result cannot divide by, falls back to the overview by label with its label groups open
+    /// and its pulled-out nodes, and says why (`Freezer::by_label`).
+    pub fn new(graph: GraphSet, complete: bool, view: &FrozenView, drawn: Drawn) -> ApiResult<Self> {
         let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
         let origin = Origin::Free { sources: Vec::new() };
         let held = Held::new(String::new(), String::new(), owner, origin, graph, complete, 0);
+        let Drawn { filters, parts } = drawn;
+        // The partitions of the view's levels, read again for this result by node id, before
+        // anything is divided: a level without one is known here, not from an error.
+        let mut missing = None;
+        let mut partitions = Partitions::new();
+        for (at, _) in view.levels.iter().enumerate().filter(|(_, l)| l.is_partition()) {
+            match &parts {
+                Parts::Kept { held: from, parts } if parts.contains_key(&at) => {
+                    partitions.insert(at, Arc::new(partition_for(&held, from, &parts[&at])));
+                }
+                Parts::Forbidden => missing = Some(BY_LABEL_FORBIDDEN),
+                _ => missing = missing.or(Some(BY_LABEL_GONE)),
+            }
+        }
         let ask = |v: &FrozenView| -> ApiResult<(Grouped, GraphSummary)> {
-            // Without filters and without partitions: a view grouped by communities or components
-            // falls back to the overview by label, as levels the result cannot divide by do.
-            let view = View { levels: &v.levels, filters: None, partitions: None };
+            let view = View { levels: &v.levels, filters: filters.as_ref(), partitions: Some(&partitions) };
             let g = Grouped::of(&held, view, &groups::Work::unbounded())?;
-            let summary = groups::summary_in(&held, &g, &v.expand, groups::no_partitions())?;
+            let summary = groups::summary_in(&held, &g, &v.expand, &partitions)?;
             Ok((g, summary))
         };
-        let (view, (g, summary)) = match ask(view) {
-            Ok(done) => (view.clone(), done),
-            Err(_) => {
-                let plain = FrozenView::default();
-                let done = ask(&plain)?;
-                (plain, done)
-            }
+        let (view, (g, summary), by_label) = match missing {
+            Some(code) => (by_label(view), ask(&by_label(view))?, Some(by_label_notice(code))),
+            None => match ask(view) {
+                Ok(done) => (view.clone(), done, None),
+                // The filters are the panel's: when they fail, the view by label fails too.
+                Err(_) => (by_label(view), ask(&by_label(view))?, Some(by_label_notice(BY_LABEL_UNSUITABLE))),
+            },
         };
-        Ok(Self { held, g, view, summary })
+        Ok(Self { held, g, view, summary, filters, by_label })
+    }
+
+    /// Why the view was frozen by label instead of its own levels, if it was.
+    pub fn by_label(&self) -> Option<&Notice> {
+        self.by_label.as_ref()
     }
 
     /// The view frozen.
     pub fn freeze(&self, stop: &Stop) -> ApiResult<Frozen> {
         stop.check()?;
-        freeze_held(&self.held, &self.g, self.view.clone(), self.summary.clone(), stop)
+        self.freeze_view(self.view.clone(), stop)
+    }
+
+    fn freeze_view(&self, view: FrozenView, stop: &Stop) -> ApiResult<Frozen> {
+        let with = With { filters: self.filters.as_ref(), notice: self.by_label.as_ref() };
+        freeze_held(&self.held, &self.g, view, self.summary.clone(), with, stop)
     }
 
     /// The view frozen with the open group `group` closed: the other groups' shares of the edges
@@ -262,8 +335,39 @@ impl Freezer {
         stop.check()?;
         let mut view = self.view.clone();
         view.open.retain(|o| o.group != group);
-        freeze_held(&self.held, &self.g, view, self.summary.clone(), stop)
+        self.freeze_view(view, stop)
     }
+}
+
+/// `view` by label: its label groups open (a label group's id has one step) and its pulled-out
+/// nodes, as the canvas shows a public view (`graphViewsOf` in `ui/src/features/sharing`).
+fn by_label(view: &FrozenView) -> FrozenView {
+    FrozenView {
+        levels: Vec::new(),
+        expand: Vec::new(),
+        open: view.open.iter().filter(|o| !o.group.contains('/')).cloned().collect(),
+        pulled: view.pulled.clone(),
+        pulled_edges: view.pulled_edges,
+        result: None,
+    }
+}
+
+/// `part` of the result `from`, for `held` (the same query read again for the snapshot): each
+/// node keeps its community by id; a node `from` did not hold has none at this level.
+fn partition_for(held: &Held, from: &Held, part: &Partition) -> Partition {
+    let rank = held
+        .graph
+        .nodes
+        .iter()
+        .map(|n| from.index.by_id.get(&n.id).and_then(|at| part.rank.get(*at as usize)).copied().unwrap_or(u32::MAX))
+        .collect();
+    Partition { rank, count: part.count, ran_in: part.ran_in.clone(), reason: part.reason.clone() }
+}
+
+/// The panel's filters each answer keeps to and the notice the frozen graph adds.
+struct With<'a> {
+    filters: Option<&'a GraphFilters>,
+    notice: Option<&'a Notice>,
 }
 
 fn freeze_held(
@@ -271,6 +375,7 @@ fn freeze_held(
     g: &Grouped,
     mut view: FrozenView,
     summary: GraphSummary,
+    with: With<'_>,
     stop: &Stop,
 ) -> ApiResult<Frozen> {
     // Only drawn groups open, once each, as the canvas lets go of the others (`prune`).
@@ -294,7 +399,7 @@ fn freeze_held(
         stop.check()?;
         let mut req = OpenRequest {
             levels: view.levels.clone(),
-            filters: None,
+            filters: with.filters.cloned(),
             group: Some(o.group.clone()),
             ids: Vec::new(),
             max_nodes: Some(o.max),
@@ -324,7 +429,7 @@ fn freeze_held(
         stop.check()?;
         let req = OpenRequest {
             levels: view.levels.clone(),
-            filters: None,
+            filters: with.filters.cloned(),
             group: None,
             ids: Vec::new(),
             max_nodes: Some(0),
@@ -364,7 +469,7 @@ fn freeze_held(
         }
         let req = OpenRequest {
             levels: view.levels.clone(),
-            filters: None,
+            filters: with.filters.cloned(),
             group: None,
             max_nodes: Some(ids.len()),
             ids,
@@ -382,7 +487,7 @@ fn freeze_held(
         edges: out.edges,
         schema: held.graph.schema.clone(),
         truncated: held.graph.truncated.clone(),
-        notices: held.graph.notices.clone(),
+        notices: notices_with(held.graph.notices.clone(), with.notice),
         ..GraphSet::default()
     };
     let mut graph = serde_json::to_value(&set).map_err(|e| ApiError::internal("snapshot", e))?;
@@ -440,6 +545,9 @@ struct Out {
 
 impl Out {
     fn add(&mut self, group: Option<String>, opened: &groups::Opened<'_>) -> FrozenAnswer {
+        let faded: HashSet<&str> = opened.faded_nodes.iter().copied().collect();
+        let faded_edges: HashSet<&str> = opened.faded_edges.iter().copied().collect();
+        let (mut faded_nodes, mut faded_edge_at) = (Vec::new(), Vec::new());
         let mut nodes = Vec::with_capacity(opened.nodes.len());
         for node in &opened.nodes {
             let at = match self.node_at.get(&node.id) {
@@ -452,6 +560,9 @@ impl Out {
                     at
                 }
             };
+            if faded.contains(node.id.as_str()) {
+                faded_nodes.push(at);
+            }
             nodes.push(at);
         }
         let mut edges = Vec::with_capacity(opened.edges.len());
@@ -467,6 +578,9 @@ impl Out {
                     at
                 }
             };
+            if faded_edges.contains(edge.id.as_str()) {
+                faded_edge_at.push(at);
+            }
             edges.push(at);
         }
         FrozenAnswer {
@@ -477,6 +591,20 @@ impl Out {
             nodes_of: opened.nodes_of,
             edges_of: opened.edges_of,
             missing: opened.missing,
+            faded_nodes,
+            faded_edges: faded_edge_at,
+        }
+    }
+}
+
+/// The result's notices with `extra` after them.
+fn notices_with(notices: Option<Vec<Notice>>, extra: Option<&Notice>) -> Option<Vec<Notice>> {
+    match extra {
+        None => notices,
+        Some(extra) => {
+            let mut all = notices.unwrap_or_default();
+            all.push(extra.clone());
+            Some(all)
         }
     }
 }
@@ -516,7 +644,7 @@ mod tests {
 
     #[test]
     fn a_closed_view_keeps_only_the_overview() {
-        let frozen = freeze(graph(), true, &FrozenView::default(), &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &FrozenView::default(), Drawn::default(), &Stop::never()).unwrap();
         assert_eq!(frozen.graph["nodes"].as_array().unwrap().len(), 0);
         assert_eq!(frozen.graph["edges"].as_array().unwrap().len(), 0);
         let groups = frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap();
@@ -532,7 +660,7 @@ mod tests {
             pulled: vec![PulledView { id: "n3".into(), path: vec!["g:Kunde".into()] }],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         let nodes = frozen.graph["nodes"].as_array().unwrap();
         // The 40 Produkt nodes and Kunde 3, nothing else of Kunde.
         assert_eq!(nodes.len(), 41);
@@ -563,7 +691,7 @@ mod tests {
             ],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         let open = frozen.graph["frozen"]["open"].as_array().unwrap();
         assert_eq!(open.len(), 1);
         assert_eq!(open[0]["partial"], true);
@@ -577,9 +705,105 @@ mod tests {
             open: vec![OpenView { group: "g:Kunde".into(), max: 100, partial: false, edges: None }],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         assert_eq!(frozen.graph["frozen"]["levels"], json!([]));
-        assert_eq!(frozen.graph["frozen"]["open"], json!([]));
+        // By label, its label group stays open, and the snapshot says why it shows labels.
+        assert_eq!(frozen.graph["frozen"]["open"][0]["group"], "g:Kunde");
+        assert_eq!(frozen.graph["notices"][0]["code"], BY_LABEL_UNSUITABLE);
+    }
+
+    /// The result the canvas drew, with its community level worked out: even nodes in the first
+    /// community, odd ones in the second. The snapshot reads its nodes again in another order.
+    fn kept() -> (FrozenView, Drawn) {
+        let owner = Owner::Person { org_id: "o".into(), user_id: "u".into() };
+        let origin = Origin::Panel { dashboard_id: "d".into(), panel_id: "g1".into() };
+        let held = Held::new("r_1".into(), "A".into(), owner, origin, graph(), true, 0);
+        let rank: Vec<u32> =
+            held.graph.nodes.iter().map(|n| u32::from(n.id[1..].parse::<u32>().unwrap() % 2 == 1)).collect();
+        let part = Partition { rank, count: 2, ran_in: crate::shapes::RanIn::Server, reason: None };
+        let view = FrozenView {
+            levels: vec![Level::Community { algorithm: groups::Detection::Louvain, label: None }],
+            open: vec![OpenView { group: "g:c=1".into(), max: 100, partial: false, edges: None }],
+            pulled: vec![PulledView { id: "n1".into(), path: vec!["g:c=2".into()] }],
+            result: Some("r_1".into()),
+            ..FrozenView::default()
+        };
+        let parts = Partitions::from([(0, Arc::new(part))]);
+        (view, Drawn { filters: None, parts: Parts::Kept { held: Arc::new(held), parts } })
+    }
+
+    fn reversed() -> GraphSet {
+        let mut g = graph();
+        g.nodes.reverse();
+        g
+    }
+
+    #[test]
+    fn a_community_view_keeps_its_groups_open_groups_and_pulled_nodes() {
+        let (view, drawn) = kept();
+        let frozen = freeze(reversed(), true, &view, drawn, &Stop::never()).unwrap();
+        let f = &frozen.graph["frozen"];
+        assert_eq!(f["levels"][0]["by"], "community", "{f}");
+        let groups: Vec<&str> =
+            f["summary"]["groups"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
+        assert_eq!(groups, ["g:c=1", "g:c=2"]);
+        assert_eq!(f["open"][0]["group"], "g:c=1");
+        assert_eq!(f["pulled"][0]["id"], "n1");
+        // The 50 even nodes of the open community and the one pulled out of the other.
+        let nodes = frozen.graph["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 51);
+        let odd = |n: &Value| n["id"].as_str().unwrap()[1..].parse::<u32>().unwrap() % 2 == 1;
+        assert_eq!(nodes.iter().filter(|n| odd(n)).map(|n| n["id"].clone()).collect::<Vec<_>>(), [json!("n1")]);
+        assert!(frozen.graph.get("notices").is_none_or(Value::is_null), "{}", frozen.graph["notices"]);
+    }
+
+    #[test]
+    fn a_community_view_without_its_partition_falls_back_to_labels_and_says_why() {
+        let (view, _) = kept();
+        let forbidden = Drawn { filters: None, parts: Parts::Forbidden };
+        for (drawn, code) in [(Drawn::default(), BY_LABEL_GONE), (forbidden, BY_LABEL_FORBIDDEN)] {
+            let freezer = Freezer::new(graph(), true, &view, drawn).unwrap();
+            assert_eq!(freezer.by_label().map(|n| n.code.as_str()), Some(code));
+            let frozen = freezer.freeze(&Stop::never()).unwrap();
+            assert_eq!(frozen.graph["frozen"]["levels"], json!([]));
+            assert_eq!(frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap().len(), 2);
+            // The pulled-out node stays; the community is no group by label.
+            assert_eq!(frozen.graph["frozen"]["open"], json!([]));
+            assert_eq!(frozen.graph["nodes"].as_array().unwrap().len(), 1);
+            assert_eq!(frozen.graph["notices"][0]["code"], code);
+        }
+    }
+
+    fn only_kunde_0(mode: &str) -> GraphFilters {
+        serde_json::from_value(
+            json!({ "mode": mode, "filters": [{ "id": "f", "target": { "kind": "node", "label": "Kunde" },
+            "property": "name", "keepMissing": false, "condition": { "kind": "values", "values": ["Kunde 0"] } }] }),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_panels_filters_keep_hidden_nodes_out_and_mark_dimmed_ones() {
+        let view = FrozenView {
+            open: vec![OpenView { group: "g:Kunde".into(), max: 100, partial: false, edges: None }],
+            pulled: vec![PulledView { id: "n2".into(), path: Vec::new() }],
+            ..FrozenView::default()
+        };
+        // Hidden: only Kunde 0 of the open group; the pulled-out Kunde 2 is hidden too.
+        let hide = Drawn { filters: Some(only_kunde_0("hide")), parts: Parts::None };
+        let frozen = freeze(graph(), true, &view, hide, &Stop::never()).unwrap();
+        let ids: Vec<&str> =
+            frozen.graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["n0"]);
+        let kunde =
+            frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap().iter().find(|g| g["id"] == "g:Kunde");
+        assert_eq!(kunde.unwrap()["nodes"], 1);
+        // Dimmed: all of them, the others pale.
+        let dim = Drawn { filters: Some(only_kunde_0("dim")), parts: Parts::None };
+        let frozen = freeze(graph(), true, &view, dim, &Stop::never()).unwrap();
+        assert_eq!(frozen.graph["nodes"].as_array().unwrap().len(), 60);
+        let answer = &frozen.graph["frozen"]["answers"][0];
+        assert_eq!(answer["fadedNodes"].as_array().unwrap().len(), 59, "{answer:.300}");
     }
 
     #[test]
@@ -601,7 +825,7 @@ mod tests {
             ],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         assert_eq!(frozen.graph["frozen"]["pulled"], json!([{ "id": "n3", "path": ["g:Kunde"] }]));
     }
 
@@ -613,7 +837,7 @@ mod tests {
             pulled_edges: Some(5),
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
         assert_eq!(answers[1]["edges"].as_array().unwrap().len(), 5);
         assert_eq!(answers[1]["edgesOf"], 40);
@@ -629,7 +853,7 @@ mod tests {
             ],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &both(None), &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &both(None), Drawn::default(), &Stop::never()).unwrap();
         let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
         assert_eq!(answers.len(), 3);
         // The pair after the groups: the 60 purchases between them, no nodes.
@@ -643,10 +867,10 @@ mod tests {
         // Closing either group drops the edges between them: both count them.
         let kunde = frozen.groups.iter().find(|g| g.0 == "g:Kunde").unwrap().2;
         let kunde_only = FrozenView { open: vec![both(None).open[0].clone()], ..FrozenView::default() };
-        let without = freeze(graph(), true, &kunde_only, &Stop::never()).unwrap();
+        let without = freeze(graph(), true, &kunde_only, Drawn::default(), &Stop::never()).unwrap();
         assert!(kunde > without.groups[0].2);
         // The later group's free edges, less its own 39, are what the pair may draw.
-        let tight = freeze(graph(), true, &both(Some(45)), &Stop::never()).unwrap();
+        let tight = freeze(graph(), true, &both(Some(45)), Drawn::default(), &Stop::never()).unwrap();
         let pair = &tight.graph["frozen"]["answers"][2];
         assert_eq!(pair["edges"].as_array().unwrap().len(), 6);
         assert_eq!(pair["edgesOf"], 60);
@@ -663,7 +887,7 @@ mod tests {
             ],
             ..FrozenView::default()
         };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         let nodes = frozen.graph["nodes"].as_array().unwrap();
         let edges = frozen.graph["edges"].as_array().unwrap();
         let ids: HashSet<&str> = nodes.iter().map(|n| n["id"].as_str().unwrap()).collect();
@@ -699,7 +923,7 @@ mod tests {
             OpenView { group: "g:Produkt".into(), max: 40, partial: false, edges: None },
         ];
         let first = FrozenView { open: open.clone(), ..FrozenView::default() };
-        let first = freeze(graph(), true, &first, &Stop::never()).unwrap();
+        let first = freeze(graph(), true, &first, Drawn::default(), &Stop::never()).unwrap();
         let drawn: HashSet<String> =
             first.graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap().to_string()).collect();
         // A Kunde the partly open group does not draw, pulled out: its purchase joins it to Produkt.
@@ -707,7 +931,7 @@ mod tests {
         let i: usize = id[1..].parse().unwrap();
         let view =
             FrozenView { open, pulled: vec![PulledView { id: id.clone(), path: Vec::new() }], ..FrozenView::default() };
-        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let frozen = freeze(graph(), true, &view, Drawn::default(), &Stop::never()).unwrap();
         let nodes = frozen.graph["nodes"].as_array().unwrap();
         let edges = frozen.graph["edges"].as_array().unwrap();
         let pair = &frozen.graph["frozen"]["answers"][2];
@@ -757,7 +981,7 @@ mod tests {
             ..FrozenView::default()
         };
         let stop = Stop::new(60, Arc::new(AtomicBool::new(true)));
-        let refused = freeze(graph(), true, &view, &stop).err().unwrap();
+        let refused = freeze(graph(), true, &view, Drawn::default(), &stop).err().unwrap();
         assert_eq!(refused.code, "query_timeout");
     }
 

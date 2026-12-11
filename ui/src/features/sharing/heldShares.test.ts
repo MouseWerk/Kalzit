@@ -73,7 +73,16 @@ function frozenAnswer(): QueryResponse {
       pulled: [{ id: "k3", path: ["g:Kunde"] }],
       summary,
       answers: [
-        { group: "g:Produkt", nodes: [2, 0, 1], edges: [0, 1], nodesOf: 3, edgesOf: 2, missing: 0 },
+        {
+          group: "g:Produkt",
+          nodes: [2, 0, 1],
+          edges: [0, 1],
+          nodesOf: 3,
+          edgesOf: 2,
+          missing: 0,
+          fadedNodes: [0],
+          fadedEdges: [1],
+        },
         {
           between: ["g:Kunde", "g:Produkt"],
           nodes: [],
@@ -128,6 +137,8 @@ describe("a snapshot's frozen graph", () => {
     });
     expect(opened.nodes.map((n) => n.id)).toEqual(["k3", "p1", "p2"]);
     expect(opened.edges.map((e) => e.id)).toEqual(["e1", "e2"]);
+    // The panel's dimming filters, as frozen.
+    expect([opened.fadedNodes, opened.fadedEdges]).toEqual([["p1"], ["e2"]]);
     const pulled = await openHeld(held, { levels: [], ids: ["k3"], maxNodes: 1 });
     expect(pulled.nodes.map((n) => n.id)).toEqual(["k3"]);
     // A group that was closed is not in the snapshot.
@@ -272,7 +283,8 @@ describe("a snapshot of a dashboard with held results", () => {
       pulled: [],
     };
     const { unmount } = renderHook(() => useRememberedView("r_ab_7", view));
-    expect(graphViewsOf(client, "o1", "d1")).toEqual({ g1: view });
+    // With the result it draws, whose community levels the snapshot keeps.
+    expect(graphViewsOf(client, "o1", "d1")).toEqual({ g1: { ...view, result: "r_ab_7" } });
     expect(graphViewsOf(client, "o1", "d1", { g1: ["g:Kunde"] }).g1?.open).toEqual([
       { group: "g:Produkt", max: 10, partial: false },
     ]);
@@ -290,7 +302,7 @@ describe("a snapshot of a dashboard with held results", () => {
       pulled: [{ id: "n1", path: ["g:Kunde", "g:Kunde/land=DE"] }],
     };
     const again = renderHook(() => useRememberedView("r_ab_7", deeper));
-    expect(graphViewsOf(client, "o1", "d1").g1).toEqual(deeper);
+    expect(graphViewsOf(client, "o1", "d1").g1).toEqual({ ...deeper, result: "r_ab_7" });
     expect(graphViewsOf(client, "o1", "d1", {}, true).g1).toEqual({
       levels: [],
       expand: [],

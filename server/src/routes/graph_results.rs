@@ -290,7 +290,7 @@ async fn summary(
 ) -> ApiResult<Json<GraphSummary>> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    let (work, _cancel) = work_for(&state, &ctx.org_id).await?;
     Ok(Json(blocking(held, move |h| groups::summary_with(h, &req, &parts, &work)).await?))
 }
 
@@ -302,7 +302,7 @@ async fn open(
 ) -> ApiResult<Response> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    let (work, _cancel) = work_for(&state, &ctx.org_id).await?;
     let lines = blocking(held, move |h| opened_body_with(h, &req, &parts, &work)).await?;
     Ok(lines_response(lines).into_response())
 }
@@ -315,7 +315,7 @@ async fn search(
 ) -> ApiResult<Json<SearchAnswer>> {
     let held = owned(&state, &ctx, &id).await?;
     let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    let (work, _cancel) = work_for(&state, &ctx.org_id).await?;
     Ok(Json(blocking(held, move |h| groups::search_with(h, &req, &parts, &work)).await?))
 }
 
@@ -329,7 +329,7 @@ async fn distribution(
     let held = owned(&state, &ctx, &id).await?;
     // The catalog and histograms scan the whole result: within the query timeout, and stopped
     // when the request goes away.
-    let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+    let (work, _cancel) = work_for(&state, &ctx.org_id).await?;
     Ok(Json(blocking(held, move |h| groups::distribution_with(h, &req, &work.control)).await?))
 }
 
@@ -345,23 +345,10 @@ impl Drop for CancelOnDrop {
     }
 }
 
-/// The filters a visitor of a public link may send at most: the panel's filter bar works for
-/// them, but a link is open to anyone, so each request stays small whatever the settings allow.
-pub(crate) const VISITOR_LIMITS: FilterLimits = FilterLimits { max_filters: 10, max_filter_values: 100 };
-
-/// The bounds of one request's work on a held result of `org_id`: its filter limits (at most
-/// `cap`), the query timeout, and a stop when the request goes away (keep the guard alive while
-/// the work runs).
-pub(crate) async fn work_for(
-    state: &AppState,
-    org_id: &str,
-    cap: Option<FilterLimits>,
-) -> ApiResult<(Work, CancelOnDrop)> {
-    let mut limits = FilterLimits::load(state, org_id).await?;
-    if let Some(cap) = cap {
-        limits.max_filters = limits.max_filters.min(cap.max_filters);
-        limits.max_filter_values = limits.max_filter_values.min(cap.max_filter_values);
-    }
+/// The bounds of one request's work on a held result of `org_id`: its filter limits, the query
+/// timeout, and a stop when the request goes away (keep the guard alive while the work runs).
+pub(crate) async fn work_for(state: &AppState, org_id: &str) -> ApiResult<(Work, CancelOnDrop)> {
+    let limits = FilterLimits::load(state, org_id).await?;
     let secs = crate::settings::get(state, "datasources.query_timeout_secs").await?.as_u64().unwrap_or(30).max(1);
     let cancelled = Arc::new(AtomicBool::new(false));
     let work = Work { limits, control: Control::new(cancelled.clone(), secs) };
@@ -372,7 +359,7 @@ pub(crate) async fn work_for(
 /// "Communities" step needs (board Graph087, "Community-Ebenen brauchen, was der Schritt
 /// braucht"), `datasources:query` on the source. A free query's reader has it already; a panel's
 /// viewer does not, and a panel without one source gives nobody a level that runs on it.
-async fn may_work_out(state: &AppState, ctx: &OrgCtx, held: &Held) -> ApiResult<()> {
+pub(crate) async fn may_work_out(state: &AppState, ctx: &OrgCtx, held: &Held) -> ApiResult<()> {
     let allowed = match (&held.origin, held.source.as_deref()) {
         (Origin::Free { .. }, _) => true,
         (Origin::Panel { .. }, Some(source)) => {
@@ -590,7 +577,7 @@ async fn export(
     let (format, content, scope) = match req.format {
         HeldFormat::CsvGroups | HeldFormat::CsvBundles => {
             let parts = partitions_for(&state, &ctx, &held, &req.levels).await?;
-            let (work, _cancel) = work_for(&state, &ctx.org_id, None).await?;
+            let (work, _cancel) = work_for(&state, &ctx.org_id).await?;
             let bundles = req.format == HeldFormat::CsvBundles;
             let wanted =
                 SummaryRequest { levels: req.levels.clone(), filters: req.filters.clone(), expand: req.expand.clone() };

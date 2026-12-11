@@ -82,6 +82,11 @@ export interface FrozenHeld {
   pulledEdges?: number;
   /** Where the dashboard is, for readers who may open it; absent on public pages. */
   dashboardHref?: string | undefined;
+  /**
+   * The held result the view is drawn from, sent with a snapshot: its community and component
+   * levels keep the groups worked out on it.
+   */
+  result?: string;
 }
 
 /**

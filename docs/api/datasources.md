@@ -2573,8 +2573,8 @@ panel; a large answer is held once per link and panel for every visitor until th
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
 `/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
 panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`) and send at most 10 filters of at most 100 values each, within the
-organization's limits. While a public stream reads it sends no `start`, `progress` or
+(other `levels` answer `403`) and the panel's stored filters (`options.filters`, within the
+organization's limits): filters a visitor sends are ignored (D2). While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
 
@@ -3888,6 +3888,9 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
 | `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
+| `graph.snapshot_levels_gone` | | notice on a snapshot's frozen graph: its view is kept by label, because the community or component groups of the creator's held result were not at hand (released, or never worked out) |
+| `graph.snapshot_levels_forbidden` | | notice on a snapshot's frozen graph: its view is kept by label, because community and component levels need `datasources:query` on the source |
+| `graph.snapshot_levels_unsuitable` | | notice on a snapshot's frozen graph: its view is kept by label, because the result read for the snapshot does not divide by the view's levels |
 | `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
 | `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
 | `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |
