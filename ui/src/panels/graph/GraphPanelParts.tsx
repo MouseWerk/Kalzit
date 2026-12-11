@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/i18n";
 import type { AreaMode } from "./canvas/selection";
 import { type GraphPalette, prefersReducedMotion } from "./colors";
 import type { DrawStyle, Emphasis } from "./drawing";
+import type { DetailLevel } from "./held/detail";
 import type { LayoutMode } from "./layoutProtocol";
 import { createFrameSource, GuideLayer } from "./layouts/GuideLayer";
 import { LayoutWork } from "./layouts/LayoutNotes";
@@ -260,6 +261,11 @@ interface DrawnGraphProps {
   onGestureHint: (gesture: "wheel" | "touch") => void;
   onReady: (ready: boolean) => void;
   camera: { current: CameraState | null };
+  /** A held result's detail level and its reports (board Graph087, frames 9 and 10). */
+  detail?: DetailLevel | null | undefined;
+  onDetail?: ((auto: { level: DetailLevel; inView: number }) => void) | undefined;
+  onSlow?: (() => void) | undefined;
+  restEdges?: boolean | undefined;
   ref: Ref<CanvasHandle>;
 }
 

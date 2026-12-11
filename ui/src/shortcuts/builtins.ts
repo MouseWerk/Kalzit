@@ -568,6 +568,22 @@ export const BUILTIN_SHORTCUTS = [
     label: "shortcuts.graph.previousPath",
   },
   { id: "graph.top", area: "graph", keys: [combo("G")], label: "shortcuts.graph.top" },
+  // A result the server holds, drawn as groups (board Graph087, frame 25): G takes over from the
+  // quick action there.
+  {
+    id: "graph.groups",
+    area: "graph",
+    keys: [combo("G")],
+    context: "held",
+    label: "shortcuts.graph.groups",
+  },
+  { id: "graph.bundles", area: "graph", keys: [combo("B")], label: "shortcuts.graph.bundles" },
+  {
+    id: "graph.closeGroup",
+    area: "graph",
+    keys: [combo("Backspace")],
+    label: "shortcuts.graph.closeGroup",
+  },
   {
     id: "graph.suggestions",
     area: "graph",
