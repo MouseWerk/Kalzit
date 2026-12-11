@@ -294,14 +294,17 @@ impl Held {
     }
 }
 
-/// What a panel's query is read for: its range and the values of the dashboard's variables
+/// What a panel's query is read for: what the panel reads (its kind, queries, steps and time
+/// overrides), its range and the values of the dashboard's variables
 /// (`sharing::current_variables`), as one key.
 pub fn request_key(
+    panel: &crate::dashboards::model::Panel,
     range: &crate::shapes::TimeRange,
     variables: &std::collections::BTreeMap<String, serde_json::Value>,
 ) -> String {
     use sha2::Digest;
-    let content = serde_json::to_vec(&(range.from, range.to, variables)).unwrap_or_default();
+    let reads = (&panel.kind, &panel.targets, &panel.transformations, &panel.time_from, &panel.time_shift);
+    let content = serde_json::to_vec(&(reads, range.from, range.to, variables)).unwrap_or_default();
     hex::encode(sha2::Sha256::digest(&content))
 }
 

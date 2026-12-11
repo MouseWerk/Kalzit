@@ -2577,6 +2577,12 @@ panel or the variables changed it is released (`404`). Visitors keep the panel's
 panel was saved): filters a visitor sends are ignored (D2). Dimming filters on a lifetime or a
 value read as a time are left aside, as the canvas does; a hiding set with one answers `422
 graph.filter_unsupported` for that panel, since leaving it out would show what the panel hides.
+The stream and `GET .../graph/results/{resultId}` keep to the same filters: the overview's groups,
+the `end` line's and the status's node and edge counts and the schema count and name only what a
+hiding set leaves (a label or edge type that is all hidden is not named), and paths and
+suggested edges are not sent then; with a hiding set the result cannot take, the stream sends an
+`error` line with `graph.filter_unsupported` instead of the overview, the `end` line counts
+nothing, and the status answers `422`.
 While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
@@ -3903,7 +3909,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.level_forbidden` | | community and component levels on a panel's result need `datasources:query` on its source |
 | `graph.property_unsuitable` | `key` | the property has mostly distinct text values and divides into no useful groups |
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
-| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet; visitors of a public link get it for a panel whose hiding filters hold one |
+| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet; visitors of a public link get it for a panel whose hiding filters hold one, with `filter` as that filter's place in the panel's set (from 0) |
 | `graph.search_invalid` | | the search text is empty or too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |

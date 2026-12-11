@@ -518,11 +518,12 @@ pub fn browser_only(filter: &GraphFilter) -> bool {
 /// The part of a panel's stored filters a held result works out, as the canvas sends it
 /// (`heldFilters` in `ui/src/panels/graph/held/heldSteps.ts`): dimming ones without those that run
 /// in the browser only (they would only fade). A hiding set that holds one is refused with that
-/// filter's id: leaving it out would show what the panel hides (D2).
-pub fn held_part(set: GraphFilters) -> Result<GraphFilters, String> {
+/// filter's place in the set (not its id, which the panel's author named): leaving it out would
+/// show what the panel hides (D2).
+pub fn held_part(set: GraphFilters) -> Result<GraphFilters, usize> {
     if set.mode == FilterMode::Hide {
-        return match set.filters.iter().find(|f| browser_only(f)) {
-            Some(f) => Err(f.id.clone()),
+        return match set.filters.iter().position(browser_only) {
+            Some(at) => Err(at),
             None => Ok(set),
         };
     }
@@ -609,6 +610,52 @@ fn matches_values(filter: &GraphFilter, test: &Test, values: Option<Vec<Read>>) 
         Some(values) if values.is_empty() => filter.keep_missing,
         Some(values) => values.iter().any(|v| test.passes(v)),
     }
+}
+
+/// What a hiding set lets through of a held result, for what goes with its groups to people who
+/// see only what the panel shows (a public link's stream and status): the nodes and edges left,
+/// and the schema of those alone (a label or edge type that is all hidden is not named). `None`
+/// for a set that hides nothing, which leaves everything as it is.
+pub struct Shown {
+    pub nodes: usize,
+    pub edges: usize,
+    pub schema: crate::shapes::GraphSchema,
+}
+
+pub fn shown_of(held: &Held, filters: &GraphFilters) -> ApiResult<Option<Shown>> {
+    let passes = Passes::of(held, Some(filters), &Control::unbounded()).map_err(|d| work_error(d, "filters"))?;
+    if !(passes.active && passes.hide) {
+        return Ok(None);
+    }
+    let mut labels: HashSet<&str> = HashSet::new();
+    let mut nodes = 0;
+    for (i, node) in held.graph.nodes.iter().enumerate() {
+        if !passes.left_out(i) {
+            nodes += 1;
+            labels.extend(node.labels.iter().map(String::as_str));
+        }
+    }
+    let mut types: HashSet<&str> = HashSet::new();
+    let mut edges = 0;
+    for (k, (edge, (a, b))) in held.graph.edges.iter().zip(&held.index.ends).enumerate() {
+        let end_kept = |at: u32| (at as usize) < held.graph.nodes.len() && !passes.left_out(at as usize);
+        if !passes.edge_left_out(k) && end_kept(*a) && end_kept(*b) {
+            edges += 1;
+            types.insert(edge.edge_type.as_str());
+        }
+    }
+    let schema = &held.graph.schema;
+    let schema = crate::shapes::GraphSchema {
+        labels: schema.labels.iter().filter(|l| labels.contains(l.as_str())).cloned().collect(),
+        edge_types: schema.edge_types.iter().filter(|t| types.contains(t.as_str())).cloned().collect(),
+        property_keys: schema
+            .property_keys
+            .iter()
+            .filter(|(k, _)| labels.contains(k.as_str()) || types.contains(k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    };
+    Ok(Some(Shown { nodes, edges, schema }))
 }
 
 /// What the filters let through, worked out once per request.

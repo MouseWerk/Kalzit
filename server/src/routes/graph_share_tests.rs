@@ -2,6 +2,8 @@
 //! D18 and D19), through the real router with the graph kind of `graph_tests`.
 
 use axum::http::{Method, StatusCode};
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::{NOW, T, of_type, result_id};
@@ -805,7 +807,7 @@ async fn a_panel_hiding_by_a_lifetime_refuses_visitors_and_keeps_nothing_in_a_sn
     {
         let r = t.send(Method::POST, &format!("{base}/graph/results/{id}/{path}"), Some(body), None).await;
         assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "graph.filter_unsupported"));
-        assert_eq!(r.json()["error"]["params"]["filter"], "life", "{}", r.text());
+        assert_eq!(r.json()["error"]["params"]["filter"], "0", "{}", r.text());
     }
     // A snapshot keeps nothing of that graph and says why; the snapshot itself is made.
     for public in [false, true] {
@@ -867,5 +869,114 @@ async fn visitors_get_the_edges_between_two_groups_within_the_panels_hide_filter
         assert!(kunde.is_multiple_of(6), "{edge}");
     }
     assert!(of_type(&lines, "end")[0]["edgesOf"].as_u64().unwrap() < 50, "{}", r.text());
+    t.finish().await;
+}
+
+/// The groups of a stream's summary line by id, with their node counts.
+fn summary_groups(lines: &[Value]) -> BTreeMap<String, u64> {
+    of_type(lines, "summary")[0]["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| (g["id"].as_str().unwrap().to_string(), g["nodes"].as_u64().unwrap()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_public_stream_sends_the_overview_within_the_panels_stored_filters() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    // Read, then served from the held result: both keep to the hide filter.
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        let groups = summary_groups(&lines);
+        assert_eq!((groups["g:Kunde"], groups["g:Produkt"]), (1_000, 3_000), "{groups:?}");
+        let end = of_type(&lines, "end")[0];
+        assert_eq!((end["nodes"].as_u64(), end["held"].as_bool()), (Some(4_000), Some(true)), "{end}");
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        assert_eq!(status.json()["nodes"], 4_000, "{}", status.text());
+    }
+
+    // A label hidden whole is not named, nor are the edge types only its nodes have.
+    let produkt = json!({ "mode": "hide", "filters": [{ "id": "p", "target": { "kind": "node" }, "property": "@label",
+                          "condition": { "kind": "values", "values": ["Produkt"] } }] });
+    let dashboard = filtered_dashboard(&t, &source, produkt).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let lines = r.lines();
+    assert_eq!(summary_groups(&lines).keys().collect::<Vec<_>>(), ["g:Produkt"]);
+    let end = of_type(&lines, "end")[0];
+    assert_eq!(end["schema"]["labels"], json!(["Produkt"]), "{end}");
+    assert_eq!(end["schema"]["edgeTypes"], json!([]), "{end}");
+    assert!(!r.text().contains("\"Kunde"), "{}", r.text().chars().take(600).collect::<String>());
+    let id = result_id(&lines);
+    let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+    assert_eq!(status.json()["schema"]["labels"], json!(["Produkt"]), "{}", status.text());
+
+    // A hiding lifetime: no overview, an error line, nothing counted; the status refuses too.
+    let dashboard = filtered_dashboard(&t, &source, lifetime("hide")).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        assert!(of_type(&lines, "summary").is_empty(), "{}", r.text());
+        let error = &of_type(&lines, "error")[0]["error"];
+        assert_eq!(
+            (error["reason"].as_str(), error["params"]["filter"].as_str()),
+            (Some("graph.filter_unsupported"), Some("0"))
+        );
+        let end = of_type(&lines, "end")[0];
+        assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+        assert_eq!(end["schema"]["labels"], json!([]), "{end}");
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        assert_eq!(status.reason().0, "graph.filter_unsupported", "{}", status.text());
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_keeps_components_read_with_the_same_variable_values() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" },
+        "variables": [{ "name": "schritt", "type": "custom", "options": ["1m", "5m"] }],
+        "panels": [{ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "options": { "clickDetails": false, "caption": "name" },
+                     "targets": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 400 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    // As the canvas reads the panel and the share dialog sends the snapshot: the same values.
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {}, "variables": { "schritt": "5m" } });
+    let r = t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &t.owner).await;
+    let result = result_id(&r.lines());
+    let levels = json!([{ "by": "component" }]);
+    let s = t.post(&format!("~/graph/results/{result}/summary"), json!({ "levels": levels }), &t.owner).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let snapshot = |value: &str| {
+        json!({ "timeRange": range()["timeRange"], "variables": { "schritt": value },
+                "graphViews": { "g1": { "levels": levels, "result": result } } })
+    };
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), snapshot("5m"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert!(r.json().get("notices").is_none(), "{}", r.text());
+    // Another value: read for something else, by label.
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), snapshot("1m"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_GONE, "{}", r.text());
     t.finish().await;
 }

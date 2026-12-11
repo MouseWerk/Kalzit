@@ -123,8 +123,13 @@ async fn panel_stream(
     let range = sharing::round_range(body.time_range);
     let variables = current_variables(&link.model, &row.variables()?);
     let key = format!("{}:{}:{}", content_hash(&link, at, &variables)?, range.from, range.to);
+    // What goes with its groups keeps to the panel's stored filters (D2).
+    let filters: graph_stream::LinkFilters =
+        crate::dashboards::graph_filters::of_options(&link.panels[at].panel.options)
+            .map(crate::graph_hold::groups::held_part)
+            .transpose();
     if let Some(held) = state.graph_results.for_link(&row.id, panel_id, &key, state.clock.monotonic_ms()) {
-        return Ok(graph_stream::replay(state, held).await);
+        return Ok(graph_stream::replay(state, held, &filters).await);
     }
     let limits = HoldLimits::load(state, &row.org_id).await?;
     graph_stream::check_room(state, &limits, None)?;
@@ -162,7 +167,14 @@ async fn panel_stream(
             Ok(public_response(answer))
         })
     };
-    let hold = Hold { owner, origins: Origins::Link { key }, limits, keep_partial: false, quiet: true, replaces: None };
+    let hold = Hold {
+        owner,
+        origins: Origins::Link { key, filters },
+        limits,
+        keep_partial: false,
+        quiet: true,
+        replaces: None,
+    };
     Ok(graph_stream::respond(state.clone(), hold, job))
 }
 
@@ -207,14 +219,7 @@ async fn visitor_work<T: Send + 'static>(
 fn held_filters(
     set: crate::dashboards::graph_filters::GraphFilters,
 ) -> ApiResult<crate::dashboards::graph_filters::GraphFilters> {
-    crate::graph_hold::groups::held_part(set).map_err(|id| {
-        ApiError::validation(
-            "the panel hides nodes by a lifetime or a time read from other values, which a large result does not take",
-        )
-        .with_field("filters")
-        .because("graph.filter_unsupported")
-        .param("filter", id)
-    })
+    crate::graph_hold::groups::held_part(set).map_err(super::graph_stream::unsupported_filter)
 }
 
 /// The result `id` when the link of `token` works now and holds it for one of its panels, with
@@ -277,8 +282,23 @@ async fn public_result_status(
     Path((token, id)): Path<(String, String)>,
 ) -> Response {
     let answer = async {
-        let (held, _, _) = link_result(&state, &info, &token, &id).await?;
-        Ok::<_, ApiError>(Json(super::graph_results::status_of(&state, &held)))
+        let (held, _, stored) = link_result(&state, &info, &token, &id).await?;
+        let mut status = super::graph_results::status_of(&state, &held);
+        // Its counts and schema keep to the panel's stored filters, as its groups do (D2).
+        if let Some(set) = stored.map(held_filters).transpose()? {
+            let h = held.clone();
+            let shown = super::graph_results::blocking_within(
+                super::graph_results::Lane::Visitors,
+                state.sharing.public_wait(),
+                sharing::busy,
+                move || crate::graph_hold::groups::shown_of(&h, &set),
+            )
+            .await?;
+            if let Some(shown) = shown {
+                (status.nodes, status.edges, status.schema) = (shown.nodes, shown.edges, shown.schema);
+            }
+        }
+        Ok::<_, ApiError>(Json(status))
     };
     public(answer.await)
 }
@@ -1707,7 +1727,7 @@ async fn create_snapshot(
     let mut results = String::from("{");
     let mut notices = Vec::new();
     // What the panels are read for, to match the creator's held results (`kept_parts`).
-    let request = crate::graph_hold::request_key(&body.time_range, &sharing::current_variables(&model, &variables));
+    let values = sharing::current_variables(&model, &variables);
     for p in panels.iter().filter(|p| !p.panel.targets.is_empty()) {
         // Each value takes at least two bytes of JSON, so a query never needs more rows than half
         // of what is left: one panel cannot hold more than the cap in memory.
@@ -1753,6 +1773,7 @@ async fn create_snapshot(
             };
             let parts = match view {
                 Some(view) => {
+                    let request = crate::graph_hold::request_key(&p.panel, &body.time_range, &values);
                     held_snapshot::kept_parts(&state, &ctx, &dashboard_id, &p.panel.id, view, &request).await?
                 }
                 None => crate::graph_hold::frozen::Parts::None,
