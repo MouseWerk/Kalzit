@@ -732,8 +732,9 @@ export async function readGraphs(
     else lastHeld.delete(owner);
     // A result this entry shared with another one was neither replaced nor released above. When
     // panels sharing it read again together, each saw the other still holding it; the last one
-    // to finish finds nobody holding it any more and releases it.
-    if (before !== undefined && ours) {
+    // to finish finds nobody holding it any more and releases it. An answer nobody owns any more
+    // never releases a shared id: the server's expiry takes it instead.
+    if (before !== undefined && ours && !unowned) {
       const left = shared.filter((id) => !held.includes(id) && !claimed(id));
       if (left.length > 0) releaseHeld(before.orgId, left, 1);
     }

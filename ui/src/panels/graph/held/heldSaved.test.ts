@@ -64,6 +64,17 @@ describe("what a person opened (frames 15 and 16)", () => {
     // A crafted link parameter loses only its bad ids.
     const link = `?graph-p1=${encodeURIComponent(JSON.stringify(crafted))}`;
     expect(heldFromLink(link, "p1")).toEqual(held);
+    // A level with a control character or an overlong key loses the levels alone.
+    for (const key of ["land\u0085", "k".repeat(101)]) {
+      const level = { by: "property", key };
+      const link = `?graph-p1=${encodeURIComponent(JSON.stringify({ ...held, levels: [{ by: "label" }, level] }))}`;
+      expect(heldFromLink(link, "p1")).toEqual({ ...held, levels: [] });
+    }
+    expect(
+      readViewState({
+        held: { levels: [{ by: "label" }, { by: "property", key: "a", label: "B\u007f" }] },
+      }).held?.levels,
+    ).toEqual([]);
     // Characters above the control range stay.
     expect(readViewState({ held: { pulled: ["n\u00a0"] } }).held?.pulled).toEqual(["n\u00a0"]);
   });

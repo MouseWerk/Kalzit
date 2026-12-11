@@ -74,12 +74,16 @@ function readLevel(value: unknown): GroupLevel | null {
   if (value.by === "label") return { by: "label" };
   if (value.by !== "property" || typeof value.key !== "string" || value.key === "") return null;
   const unit = value.unit;
-  return {
+  const level: GroupLevel = {
     by: "property",
     key: value.key,
     ...(typeof value.label === "string" && value.label !== "" ? { label: value.label } : {}),
     ...(unit === "year" || unit === "quarter" || unit === "month" ? { unit } : {}),
   };
+  // A key or label the server would refuse (a crafted link's, say) makes the levels unusable,
+  // so only they are lost and not the rest of what is kept.
+  if (levelTooLong(level) || hasControl(level.key) || hasControl(level.label ?? "")) return null;
+  return level;
 }
 
 /** Levels of a saved state or a panel's options; empty when they are not usable. */
