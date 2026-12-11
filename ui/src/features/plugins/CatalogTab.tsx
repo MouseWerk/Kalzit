@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, Fragment, type ReactNode, useDeferredValue, useId, useState } from "react";
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
@@ -349,7 +350,10 @@ function useSettingChange() {
   return mutation;
 }
 
-/** The catalog's address, refresh interval and proxy switch (board frame 5A, second card). */
+/**
+ * The catalog's address and refresh interval (board frame 5A, second card); its way out is its
+ * route under Ausgehende Verbindungen (board Network086).
+ */
 function SettingsCard({
   view,
   onChanged,
@@ -361,10 +365,8 @@ function SettingsCard({
   const { t } = useI18n();
   const urlId = useId();
   const hoursId = useId();
-  const proxyHintId = useId();
-  const proxyId = useId();
   const change = useSettingChange();
-  const { url, refreshHours, useProxy } = view.settings;
+  const { url, refreshHours } = view.settings;
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? url.value;
   const urlError = change.error !== null && change.variables?.key === "url" ? change.error : null;
@@ -462,31 +464,15 @@ function SettingsCard({
         <div className="catalog-setting">
           <div className="catalog-setting__text">
             <span className="plugin-switch__title">{t("plugins.catalog.proxy")}</span>
-            <p className="plugins-hint" id={proxyHintId}>
-              {t("plugins.catalog.proxyText")}
-            </p>
+            <p className="plugins-hint">{t("plugins.catalog.proxyText")}</p>
           </div>
           <div className="catalog-setting__control">
-            <label className="catalog-switch" htmlFor={proxyId}>
-              <Switch
-                id={proxyId}
-                checked={useProxy.value}
-                aria-describedby={proxyHintId}
-                disabled={!useProxy.editable}
-                onChange={() =>
-                  change.mutate({
-                    key: "useProxy",
-                    value: !useProxy.value,
-                    version: useProxy.version,
-                    undoValue: useProxy.value,
-                  })
-                }
-              />
-              <span>{t("plugins.catalog.proxy")}</span>
-            </label>
+            <Link to="/settings/$section" params={{ section: "outbound" }}>
+              {t("plugins.catalog.proxyOpen")}
+            </Link>
           </div>
         </div>
-        {url.editable && refreshHours.editable && useProxy.editable ? null : (
+        {url.editable && refreshHours.editable ? null : (
           <p className="plugins-hint plugins-lock">
             <Icon name="lock" />
             {t("plugins.catalog.locked")}

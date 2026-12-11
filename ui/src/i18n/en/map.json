@@ -146,7 +146,7 @@
   "map.admin.cacheDaysHint": "1 to 365. After that, an image is fetched again.",
   "map.admin.proxyTitle": "Outbound proxy:",
   "map.admin.proxyNone": "None is set; the server fetches the map images directly.",
-  "map.admin.proxyUsed": "Map images use the proxy from Administration > Network, HTTPS and proxy ({proxy}).",
+  "map.admin.proxyUsed": "Map images use the proxy from Administration > Outbound connections ({proxy}).",
   "map.admin.test": "Test map images",
   "map.admin.testing": "Testing…",
   "map.admin.tested": "Map image {tile} loaded: {size}, {type}, {ms} ms.",

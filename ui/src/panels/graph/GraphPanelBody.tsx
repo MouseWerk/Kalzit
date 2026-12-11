@@ -123,6 +123,8 @@ import { useFilterLimits, useGraphFilters } from "./filters/useGraphFilters";
 import { GraphState } from "./GraphState";
 import { GraphTable } from "./GraphTable";
 import { type GraphDisplay, GraphToolbar, TOOLBAR_DIRECTIONS } from "./GraphToolbar";
+import { DetailMenu, NARROW_STAGE_PX, SlowHint, useHeldDetail } from "./held/DetailControl";
+import type { HeldCanvas } from "./held/heldView";
 import {
   capValues,
   labelCounts,
@@ -173,10 +175,11 @@ import { TimeHelp } from "./timebar/TimeHelp";
 import { useTimeBar } from "./timebar/useTimeBar";
 import type { Explorer, ExplorerStep } from "./useExplorer";
 import type { LayoutExtras } from "./useGraphLayout";
-import { allVisible, nodeIdOfKey, visibleAt } from "./view";
+import { allVisible, nodeIdOfKey, type ViewEdge, type ViewNode, visibleAt } from "./view";
 import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
 import "./graph.css";
 import "../panels.css";
+import { Kbd } from "../../components/Kbd";
 import { isInsideSelectPopup } from "../../components/Select";
 import { DrawnGraph, Probes, TimeSlider, useGraph, useSameList } from "./GraphPanelParts";
 
@@ -274,6 +277,11 @@ const NO_PINS: ReadonlyMap<string, PinnedNode> = new Map();
 interface BodyProps extends GraphPanelProps {
   graphs: readonly PanelGraph[];
   explorer: Explorer | null;
+  /**
+   * A held result's overview (board Graph087): its groups and bundles are in `graphs`; opening,
+   * closing and pulling nodes out ask the server through these.
+   */
+  held?: HeldCanvas | null | undefined;
 }
 
 /**
@@ -286,7 +294,15 @@ interface BodyProps extends GraphPanelProps {
  * reads (no `ref.current = ...` in render, no `ref={size.measure}` on an object whose size render
  * reads), and build menu entries as one array rather than pushing closures into it.
  */
-export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRange }: BodyProps) {
+export function GraphPanelBody({
+  graphs,
+  options,
+  title,
+  mode,
+  explorer,
+  timeRange,
+  held = null,
+}: BodyProps) {
   const { t, language } = useI18n();
   const host = usePanelHost();
   const linkValues = useLinkValues();
@@ -324,6 +340,14 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   // pinned nodes with their places, and what they hid. In the panel editor the pinned nodes are
   // the panel's options, saved for everyone.
   const history = useHistory();
+  // A held result's group steps (open, close, pull out) are steps of this history too, so Ctrl+Z
+  // takes them back like every step on the canvas (board Graph087, frames 6 and 25).
+  const heldRecorder = held?.setRecorder;
+  useEffect(() => {
+    if (heldRecorder === undefined) return;
+    heldRecorder((label, undo, redo) => history.record(label, undo, redo));
+    return () => heldRecorder(null);
+  });
   const editOptions = host.editOptions;
   // The layout shown: the panel's until the viewer picks another in the layout menu; in the
   // panel editor a pick is written to the panel's options.
@@ -398,7 +422,8 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const restoreTimeBar = timeBarState.restore;
   // The bar shows once a source is set up, or as the person opened or closed it (T).
   const [timeBarOpen, setTimeBarOpen] = useState<boolean | null>(null);
-  const timeBarShown = timeBarOpen ?? timeBarState.bar.sources.length > 0;
+  // A held result has no filters, time bar or data export yet (they work on loaded nodes).
+  const timeBarShown = held === null && (timeBarOpen ?? timeBarState.bar.sources.length > 0);
   const [timeFocus, setTimeFocus] = useState(0);
   // A range under way (dragging, playing): drawn at once, kept when it ends.
   const [timePreview, setTimePreview] = useState<BarRange | null>(null);
@@ -406,7 +431,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const [onlyChanges, setOnlyChanges] = useState(false);
   // The bar shows while filters are set, or as the person opened or closed it (Shift+F).
   const [filterBarOpen, setFilterBarOpen] = useState<boolean | null>(null);
-  const filterBarShown = filterBarOpen ?? filters.set.filters.length > 0;
+  const filterBarShown = held === null && (filterBarOpen ?? filters.set.filters.length > 0);
   const [filterFocus, setFilterFocus] = useState(0);
   // Each pinned node as it was when pinned (kept while its step is gone).
   const [pinned, setPinned] = useState<ReadonlyMap<string, PinnedNode>>(NO_PINS);
@@ -431,7 +456,12 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   } | null>(null);
   const [minimap, setMinimap] = useState<boolean | null>(null);
   const [showPins, setShowPins] = useState(false);
-  const [edgeWalk, setEdgeWalk] = useState<{ node: number; at: number } | null>(null);
+  // The walk along edges (K) or along the bundles of a held result (B, with their `list`).
+  const [edgeWalk, setEdgeWalk] = useState<{
+    node: number;
+    at: number;
+    list?: readonly number[];
+  } | null>(null);
   // Taken apart: an object whose `measure` is given as a ref counts as a ref for the React
   // Compiler, and reading its size during render would then keep the panel uncompiled.
   const { measure: measureStage, width: stageWidth, height: stageHeight } = useBoxSize();
@@ -439,6 +469,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
   const minimapSmall =
     stageWidth > 0 && (stageWidth < MINIMAP_MIN_WIDTH || stageHeight < MINIMAP_MIN_HEIGHT);
   const minimapOpen = minimap ?? !minimapSmall;
+  const narrowStage = stageWidth > 0 && stageWidth < NARROW_STAGE_PX;
   // Whether the focus is inside the panel; Escape clears the selection only then.
   const rootRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -503,8 +534,21 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       unlabelled: translate(language, "graph.cluster.unlabelled"),
     };
   }, [language]);
-  const graph = useGraph(sets, options, layout, mode === "force", open, unclustered, texts, found);
+  const graph = useGraph(
+    sets,
+    options,
+    layout,
+    mode === "force",
+    open,
+    unclustered,
+    texts,
+    found,
+    held?.view ?? null,
+  );
   const { model, parts, view, times, ranks, labelGroup, labelShape } = graph;
+  // A held result's detail levels and the frame-rate hint (board Graph087, frames 9 and 10);
+  // under 280 px no hint floats over the canvas (frame 15).
+  const heldDetail = useHeldDetail(view.edges.length);
   // What the chosen layout reads from the result, and the layout drawn: the panel's own while
   // the chosen one cannot apply (no coordinates, no times, too many nodes for a hierarchy).
   const plans = useLayoutPlans(model, view, choice, mode, language);
@@ -1151,11 +1195,27 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     const node = view.nodes[index];
     if (node === undefined) return;
     if (node.node < 0) {
-      openGroup(node.cluster, node.caption);
+      openNode(node);
       return;
     }
     if (options.clickAction === "variable") setVariableFrom(index);
     if (options.clickAction === "expand") expand(index);
+  }
+
+  /**
+   * Opens the group a cluster stands for: a held result's group on the server (an open one stays
+   * as it is; its menu closes it), else the label group.
+   */
+  function openNode(node: ViewNode) {
+    if (node.held !== undefined) {
+      // Enter on an open group's ring closes it (board Graph087, frame 25).
+      if (held !== null) {
+        if (node.heldOpen === true) held.close(node.held);
+        else held.open(node.held);
+      }
+      return;
+    }
+    openGroup(node.cluster, node.caption);
   }
 
   /** Opens a group, as a step of the history. */
@@ -1295,6 +1355,16 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
         () => setOnly(true),
       );
     }
+  }
+
+  /** The edges a walk goes through: its own list (the bundles, B) or the node's edges (K). */
+  function walkedEdges(walk: { node: number; list?: readonly number[] }): readonly number[] {
+    return walk.list ?? edgesAt(walk.node);
+  }
+
+  /** The caption of a view node, for the history's words. */
+  function nodeCaptionOf(index: number): string {
+    return view.nodes[index]?.caption ?? "";
   }
 
   /** The visible edges at a node, for the walk along them (K). */
@@ -1777,7 +1847,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     if (data === undefined) return;
     if (hiddenIds.includes(data.id)) showItems([data.id]);
     const node = view.nodes[view.nodeOf[hit.index] ?? -1];
-    if (node !== undefined && node.node < 0) openGroup(node.cluster, node.caption);
+    if (node !== undefined && node.node < 0) openNode(node);
     setJumpTarget(data.id);
   }
 
@@ -1804,7 +1874,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       x: (box?.left ?? 0) + (box?.width ?? 0) / 2,
       y: (box?.top ?? 0) + (box?.height ?? 0) / 2,
     };
-    const walked = edgeWalk === null ? undefined : edgesAt(edgeWalk.node)[edgeWalk.at];
+    const walked = edgeWalk === null ? undefined : walkedEdges(edgeWalk)[edgeWalk.at];
     const kind: "node" | "edge" = walked !== undefined ? "edge" : "node";
     const index = walked ?? cursorIndex ?? primary;
     const target = index === null ? null : (canvasRef.current?.targetOf(kind, index) ?? null);
@@ -1910,6 +1980,9 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     if (isComposingKey(event)) return;
     // Any key on the canvas ends a playback, so what it does acts on a graph that holds still.
     if (!MODIFIER_KEYS.has(event.key)) endPlayback();
+    // A held result's keys (board Graph087, frame 25): G opens "Gruppen", B goes to the bundles,
+    // Backspace closes the open group the focus is in.
+    if (held !== null && heldKey(event)) return;
     // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
     if (quick !== null) {
       if (event.key === "Escape" && quick.state !== null) {
@@ -2014,7 +2087,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       case "walkSelect": {
         event.preventDefault();
         if (edgeWalk === null) return;
-        const around = edgesAt(edgeWalk.node);
+        const around = walkedEdges(edgeWalk);
         if (around.length === 0) return;
         if (action.kind === "walkSelect") {
           const edge = around[edgeWalk.at];
@@ -2022,7 +2095,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           return;
         }
         const at = (edgeWalk.at + action.by + around.length) % around.length;
-        setEdgeWalk({ node: edgeWalk.node, at });
+        setEdgeWalk({ ...edgeWalk, at });
         setAnnouncement(
           t("graphCanvas.announce.edgeAt", {
             edge: describeEdge(around[at] as number),
@@ -2125,11 +2198,71 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
     }
   }
 
+  /** The keys of a held result's canvas; true when the key was taken. */
+  function heldKey(event: KeyboardEvent<HTMLDivElement>): boolean {
+    if (held === null) return false;
+    if (matchesShortcut("graph.groups", event)) {
+      event.preventDefault();
+      held.openLevels();
+      return true;
+    }
+    if (matchesShortcut("graph.bundles", event)) {
+      event.preventDefault();
+      walkBundles(cursorIndex ?? primary);
+      return true;
+    }
+    if (matchesShortcut("graph.closeGroup", event)) {
+      const at = cursorIndex ?? primary;
+      const node = at === null ? undefined : view.nodes[at];
+      const ring = node?.heldOpen === true ? at : node?.within;
+      const group = ring === undefined || ring === null ? undefined : view.nodes[ring];
+      if (group?.held === undefined || group.heldOpen !== true) return false;
+      event.preventDefault();
+      held.close(group.held);
+      // The focus goes to the group, which stands closed in the same place.
+      setCursor(group.key);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * B: from the focused node or group to the bundles (frame 25): the bundles at it, or at the
+   * ring it lies in, else all bundles; the arrow keys go through them like K's walk.
+   */
+  function walkBundles(cursorAt: number | null) {
+    const node = cursorAt === null ? undefined : view.nodes[cursorAt];
+    const from = node === undefined ? null : node.node >= 0 ? (node.within ?? null) : cursorAt;
+    const bundles = view.edges.flatMap((edge, i) =>
+      edge.edge < 0 && visibility.edges[i] === 1 ? [i] : [],
+    );
+    const at =
+      from === null
+        ? []
+        : bundles.filter((i) => {
+            const edge = view.edges[i] as ViewEdge;
+            return edge.source === from || edge.target === from;
+          });
+    const list = at.length > 0 ? at : bundles;
+    if (list.length === 0) {
+      setAnnouncement(t("graphCanvas.held.noBundles"));
+      return;
+    }
+    setEdgeWalk({ node: from ?? cursorAt ?? -1, at: 0, list });
+    setAnnouncement(
+      t("graphCanvas.announce.edgeAt", {
+        edge: describeEdge(list[0] as number),
+        at: number.format(1),
+        count: number.format(list.length),
+      }),
+    );
+  }
+
   /** K: to the edges of the focused node, and back. */
   function walkEdges(cursorAt: number | null) {
     if (edgeWalk !== null) {
       setEdgeWalk(null);
-      setAnnouncement(describeNode(edgeWalk.node));
+      if (edgeWalk.node >= 0) setAnnouncement(describeNode(edgeWalk.node));
       return;
     }
     if (cursorAt === null) return;
@@ -2154,7 +2287,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
       setCard(null);
       return;
     }
-    const walked = edgeWalk === null ? undefined : edgesAt(edgeWalk.node)[edgeWalk.at];
+    const walked = edgeWalk === null ? undefined : walkedEdges(edgeWalk)[edgeWalk.at];
     const target =
       walked !== undefined
         ? canvasRef.current?.targetOf("edge", walked)
@@ -2576,7 +2709,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
               ]
             : []),
           // The selected nodes as a file: the export's dialog, where "Selection" is a scope.
-          ...(host.exportData?.allowed === true
+          ...(host.exportData?.allowed === true && held === null
             ? [
                 { kind: "separator" as const, key: "s2" },
                 {
@@ -2628,12 +2761,32 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
               },
             ]
           : []),
-        ...(node !== undefined && node.node < 0
+        ...(node !== undefined && node.node < 0 && node.heldOpen !== true
           ? [
               {
                 key: "open",
                 label: t("graphCanvas.menu.openGroup"),
-                onSelect: () => openGroup(node.cluster, node.caption),
+                onSelect: () => openNode(node),
+              },
+            ]
+          : []),
+        // A held result's open group closes from its ring; a pulled-out node goes back into its
+        // group (board Graph087, frames 8 and 12).
+        ...(node?.held !== undefined && node.heldOpen === true && held !== null
+          ? [
+              {
+                key: "close",
+                label: t("graphCanvas.held.close"),
+                onSelect: () => held.close(node.held as string),
+              },
+            ]
+          : []),
+        ...(data !== undefined && held?.isPulled(data.id) === true
+          ? [
+              {
+                key: "pullBack",
+                label: t("graphCanvas.held.pullBack"),
+                onSelect: () => held.pullBack(data.id, nodeCaptionOf(open.index)),
               },
             ]
           : []),
@@ -2870,13 +3023,17 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
         }
         onCloseGroups={open.size > 0 ? closeGroups : null}
         styleRules={panelStyle.button}
-        filters={{
-          count: filters.set.filters.length,
-          open: filterBarShown,
-          toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
-        }}
+        filters={
+          held !== null
+            ? undefined
+            : {
+                count: filters.set.filters.length,
+                open: filterBarShown,
+                toggle: () => (filterBarShown ? setFilterBarOpen(false) : openFilters()),
+              }
+        }
         time={
-          short
+          short || held !== null
             ? undefined
             : {
                 open: timeBarShown,
@@ -2931,6 +3088,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
           own={own}
           open={exportOpen}
           onOpen={setExportOpen}
+          dataNote={held === null ? undefined : t("graphCanvas.held.noDataExport")}
           legend={{
             labels: legend,
             hidden: hiddenLabels,
@@ -3010,7 +3168,7 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                   : t("graphCanvas.announce.edgesSelected", {
                       edges: countText(t, language, "edge", selectedEdges.size),
                     })}{" "}
-            <kbd className="kbd">Esc</kbd> {t("graph.summary.clears")}
+            <Kbd>Esc</Kbd> {t("graph.summary.clears")}
           </span>
         )}
       </p>
@@ -3250,6 +3408,14 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                     onArea={selectArea}
                     onGestureHint={setGestureHint}
                     camera={camera}
+                    {...(held === null
+                      ? {}
+                      : {
+                          detail: heldDetail.level,
+                          onDetail: heldDetail.onDetail,
+                          onSlow: heldDetail.onSlow,
+                          restEdges: heldDetail.restEdges,
+                        })}
                   />
                 </Suspense>
               )}
@@ -3297,12 +3463,25 @@ export function GraphPanelBody({ graphs, options, title, mode, explorer, timeRan
                 />
               )}
             </div>
+            {held === null ? null : <SlowHint detail={heldDetail} narrow={narrowStage} />}
             <div className="graph-canvas__bottom">
-              <HiddenList
-                entries={hiddenEntries}
-                onShow={(id) => showItems([id])}
-                onShowAll={() => showItems()}
-              />
+              {held === null ? (
+                <HiddenList
+                  entries={hiddenEntries}
+                  onShow={(id) => showItems([id])}
+                  onShowAll={() => showItems()}
+                />
+              ) : (
+                // A held result's detail menu bottom left, with what was hidden above it.
+                <div className="graph-canvas__start">
+                  <HiddenList
+                    entries={hiddenEntries}
+                    onShow={(id) => showItems([id])}
+                    onShowAll={() => showItems()}
+                  />
+                  <DetailMenu detail={heldDetail} />
+                </div>
+              )}
               <div className="graph-canvas__middle">
                 {selectedList.length >= 2 ? (
                   <SelectionBar

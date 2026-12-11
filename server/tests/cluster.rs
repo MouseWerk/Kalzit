@@ -189,6 +189,44 @@ async fn postgres_changes_reach_the_other_server() {
     schema.drop_now().await;
 }
 
+/// A notification connection the database ends (as a firewall dropping an idle connection does)
+/// is replaced at once, and changes arrive by NOTIFY again on the new one: with the poll set to a
+/// minute, only a notification brings the change within seconds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn postgres_a_killed_notification_connection_comes_back() {
+    let Some(schema) = schema().await else { return };
+    let a = Server::start(&schema.url).await;
+    let b = Server::start(&schema.url).await;
+    eventually("the second server listens", common::HANG_GUARD, || async {
+        b.state.cluster.is_listening() && b.state.cluster.listen_backend() != 0
+    })
+    .await;
+    b.state.cluster.set_options(Options { poll: Duration::from_secs(60), ..fast() });
+    let killed = b.state.cluster.listen_backend();
+    let (ended,): (bool,) = sqlx::query_as("SELECT pg_terminate_backend(CAST($1 AS INTEGER))")
+        .bind(killed)
+        .fetch_one(&a.state.db)
+        .await
+        .unwrap();
+    assert!(ended);
+    eventually("a new notification connection", Duration::from_secs(10), || async {
+        b.state.cluster.is_listening() && ![0, killed].contains(&b.state.cluster.listen_backend())
+    })
+    .await;
+
+    let stamp = b.state.datasources.query_cache().stamp("org-1", "ds-1");
+    a.state.datasources.query_cache().rights_changed(Some("org-1"));
+    let changed = Instant::now();
+    eventually("the change arrives by NOTIFY", Duration::from_secs(10), || async {
+        b.state.datasources.query_cache().stamp("org-1", "ds-1") != stamp
+    })
+    .await;
+    assert!(changed.elapsed() < Duration::from_secs(10), "not by the minute's poll");
+    a.finish().await;
+    b.finish().await;
+    schema.drop_now().await;
+}
+
 /// A session ended on one server is refused on the other at once: sessions live in the database
 /// and are looked up per request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

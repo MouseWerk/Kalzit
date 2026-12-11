@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 const ENV_PREFIX: &str = "KALZIT_";
 const SECTIONS: &[&str] = &["server", "tls", "security", "sessions", "database", "paths", "log", "smtp", "metrics"];
+/// `KALZIT_NETWORK_ROUTE_<KEY>`: the route of a service or item (`AI__OPENAI` is `ai:openai`).
+const NETWORK_ROUTE_PREFIX: &str = "NETWORK_ROUTE_";
 /// `KALZIT_*` variables that are not settings. Any other `KALZIT_*` name is a typo and an error.
 const OTHER_VARIABLES: &[&str] = &[
     "CONFIG",
@@ -64,6 +66,9 @@ pub struct Config {
     /// Cross-origin requests (`cors`): a value set here locks that setting in the UI. Not a
     /// `KALZIT_CORS_*` section; the environment sets them as `KALZIT_SETTING_CORS_*`.
     pub cors: CorsConfig,
+    /// Outbound network profiles and routes from the file (`network`): shown read-only in
+    /// Verwaltung > Ausgehende Verbindungen. `KALZIT_NETWORK_ROUTE_<KEY>` sets a route.
+    pub network: NetworkConfig,
     /// The settings `kalzit.toml` sets, as `section.key`, so the settings page can tell a value
     /// from the file from the default even when both are equal.
     #[serde(skip)]
@@ -110,7 +115,41 @@ pub struct ServerConfig {
     pub base_path: String,
 }
 
-/// `/metrics` in the Prometheus text format (`metrics`).
+/// `[network]` of `kalzit.toml`: profiles (`[[network.profile]]`) and routes (`[network.routes]`,
+/// service or item key to profile id). Both are locked in the UI (`network`).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkConfig {
+    pub profile: Vec<NetworkProfileConfig>,
+    pub routes: std::collections::BTreeMap<String, String>,
+}
+
+/// One `[[network.profile]]`. The password never stands in the file: `password_env` names an
+/// environment variable, `password_file` a file (relative to the configuration file).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkProfileConfig {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// "direct", "system" or "manual".
+    pub mode: String,
+    pub proxy: String,
+    pub resolve_by_proxy: bool,
+    pub no_proxy: Vec<String>,
+    pub username: String,
+    pub password_env: String,
+    pub password_file: Option<PathBuf>,
+    /// PEM files of extra root certificates (relative to the configuration file).
+    pub ca_files: Vec<PathBuf>,
+    /// SHA-256 of the proxy's own certificate (hex, colons allowed), for an `https://` proxy.
+    pub proxy_pin_sha256: String,
+    /// "10s"; 1 to 60 seconds.
+    pub connect_timeout: String,
+    /// Organization slugs or ids the profile is shared with; `["*"]` for all.
+    pub orgs: Vec<String>,
+}
+
 /// `[cors]` of `kalzit.toml`: each key set here is the value of the setting `cors.<key>`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -145,6 +184,7 @@ impl CorsConfig {
     }
 }
 
+/// `/metrics` in the Prometheus text format (`metrics`).
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetricsConfig {
@@ -214,6 +254,13 @@ pub struct DatabaseConfig {
     /// `sqlite://...` or `postgres://...`. Default: SQLite file in the data directory.
     pub url: Option<String>,
     pub max_connections: u32,
+    /// PostgreSQL: after this many idle seconds the database sends TCP keepalive probes on each of
+    /// Kalzit's connections (`tcp_keepalives_idle`), so a firewall, NAT or load balancer that
+    /// drops idle connections keeps them. 0 leaves the database's own setting. Ignored on SQLite.
+    pub keepalive_secs: u64,
+    /// PostgreSQL: an unused connection of the pool is closed after this many seconds, below the
+    /// idle limit of common firewalls. Ignored on SQLite.
+    pub idle_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -301,7 +348,7 @@ impl Default for SessionConfig {
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
-        Self { url: None, max_connections: 10 }
+        Self { url: None, max_connections: 10, keepalive_secs: 60, idle_timeout_secs: 180 }
     }
 }
 
@@ -339,6 +386,58 @@ fn windows_program_data_folder(program_data: Option<std::ffi::OsString>) -> Opti
 #[cfg(windows)]
 fn windows_data_dir(program_data: Option<std::ffi::OsString>) -> Option<PathBuf> {
     windows_program_data_folder(program_data).map(|folder| folder.join("data"))
+}
+
+/// Libraries that write routine details at INFO for every connection or statement: the SOCKS5
+/// client of the MongoDB driver (five lines per connection, with the target's address) and the
+/// notices PostgreSQL sends with a statement (a data source's query included). With a global
+/// level of info, debug or trace they log from WARN on, unless `log.level` names them, or a
+/// module above them, itself.
+pub const QUIET_BY_DEFAULT: &[&str] = &["fast_socks5", "sqlx::postgres::notice"];
+
+impl LogConfig {
+    /// The filter of the server log: `level`, plus WARN for the `QUIET_BY_DEFAULT` targets that
+    /// `level` does not name, when its global level is info, debug or trace (`log_directives`).
+    /// A global level ("debug") does not count as naming them.
+    pub fn filter(&self) -> Result<tracing_subscriber::EnvFilter> {
+        tracing_subscriber::EnvFilter::try_new(log_directives(&self.level))
+            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.level))
+    }
+}
+
+/// `level` with `<target>=warn` added for each quiet target it leaves to the global level.
+fn log_directives(level: &str) -> String {
+    const LEVELS: [&str; 6] = ["off", "error", "warn", "info", "debug", "trace"];
+    // Only a filter that lets these libraries log below WARN needs the cap: an empty one (the
+    // libraries' defaults apply) or one whose global level is info, debug or trace. A stricter
+    // global level ("error", "off"), or none ("kalzit=debug" alone), already keeps them quieter.
+    let global = level.split(',').map(|d| d.trim().to_ascii_lowercase()).rfind(|d| LEVELS.contains(&d.as_str()));
+    let louder = match global.as_deref() {
+        Some(g) => ["info", "debug", "trace"].contains(&g),
+        None => level.trim().is_empty(),
+    };
+    if !louder {
+        return level.trim().to_string();
+    }
+    let named: Vec<&str> = level
+        .split(',')
+        .map(str::trim)
+        // A directive without `=` is a global level ("debug") or a target alone ("sqlx").
+        .filter(|d| d.contains(['=', '[']) || !LEVELS.contains(&d.to_ascii_lowercase().as_str()))
+        .map(|d| d.split(['=', '[']).next().unwrap_or_default().trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let mut directives = level.trim().to_string();
+    for quiet in QUIET_BY_DEFAULT {
+        let covered = named.iter().any(|t| quiet == t || quiet.strip_prefix(t).is_some_and(|r| r.starts_with("::")));
+        if !covered {
+            if !directives.is_empty() {
+                directives.push(',');
+            }
+            directives.push_str(&format!("{quiet}=warn"));
+        }
+    }
+    directives
 }
 
 impl Default for LogConfig {
@@ -459,6 +558,13 @@ impl Config {
         if let Some(base) = from_file(&config, "tls.key_file") {
             config.tls.key_file = config.tls.key_file.as_ref().map(|p| base.join(p));
         }
+        // Network profiles come only from the file; their files are relative to it.
+        if let Some(base) = &file_dir {
+            for profile in &mut config.network.profile {
+                profile.ca_files = profile.ca_files.iter().map(|p| base.join(p)).collect();
+                profile.password_file = profile.password_file.as_ref().map(|p| base.join(p));
+            }
+        }
         if config.source("smtp.password") == Source::File && !config.smtp.password.is_empty() {
             config.warnings.push(
                 "smtp.password in the configuration file is readable by everyone who may read the file; give it in \
@@ -536,10 +642,19 @@ impl Config {
             .collect();
         let defaults = toml::Table::try_from(Config::default()).context("serializing the defaults")?;
         let mut env_keys = BTreeSet::new();
+        let mut env_routes = Vec::new();
         for (name, raw) in env {
             let Some(rest) = name.strip_prefix(ENV_PREFIX) else { continue };
             // Runtime settings (`KALZIT_SETTING_<KEY>`) are checked by `settings::check_environment`.
             if OTHER_VARIABLES.contains(&rest) || rest.to_ascii_uppercase().starts_with(SETTING_PREFIX) {
+                continue;
+            }
+            if let Some(key) = rest.to_ascii_uppercase().strip_prefix(NETWORK_ROUTE_PREFIX) {
+                let key = key.to_ascii_lowercase().replace("__", ":");
+                if key.is_empty() || raw.trim().is_empty() {
+                    bail!("{name} needs a service key and a profile id");
+                }
+                env_routes.push((key, raw.trim().to_string()));
                 continue;
             }
             let lower = rest.to_ascii_lowercase();
@@ -564,6 +679,10 @@ impl Config {
         let mut config: Config = toml::Value::Table(doc).try_into().context("reading settings")?;
         config.file_keys = file_keys;
         config.env_keys = env_keys;
+        for (key, profile) in env_routes {
+            config.env_keys.insert(format!("network.routes.{key}"));
+            config.network.routes.insert(key, profile);
+        }
         config.server.base_path = normalize_base_path(&config.server.base_path)?;
         config.validate()?;
         config.warnings.extend(metrics_network_warnings(&config));
@@ -574,6 +693,28 @@ impl Config {
         crate::settings::check_file_values(self).map_err(|e| anyhow::anyhow!("[cors] in the configuration: {e}"))?;
         if self.server.http_addr.is_empty() && self.server.https_addr.is_empty() {
             bail!("server.http_addr and server.https_addr are both empty; nothing to listen on");
+        }
+        // A route of a service that does not exist would be ignored silently; a typo must not
+        // leave a service on another way out than the admin wrote.
+        for (key, profile) in &self.network.routes {
+            if !crate::network::is_route_key(key) {
+                bail!(
+                    "network.routes: {key} is not a route; routes are {} or ai:<provider id>",
+                    crate::network::SERVICES.iter().map(|s| s.key).collect::<Vec<_>>().join(", ")
+                );
+            }
+            if profile.trim().is_empty() {
+                bail!("network.routes: {key} names no profile");
+            }
+        }
+        let mut ids = std::collections::HashSet::new();
+        for profile in &self.network.profile {
+            if profile.id.trim().is_empty() {
+                bail!("[[network.profile]]: every profile has an id");
+            }
+            if !ids.insert(profile.id.as_str()) {
+                bail!("[[network.profile]]: the id {} is used twice", profile.id);
+            }
         }
         for (key, addr) in [("http_addr", &self.server.http_addr), ("https_addr", &self.server.https_addr)] {
             if !addr.is_empty() {
@@ -640,6 +781,12 @@ impl Config {
         if self.database.max_connections == 0 {
             bail!("database.max_connections must be at least 1");
         }
+        if self.database.keepalive_secs != 0 && !(10..=7200).contains(&self.database.keepalive_secs) {
+            bail!("database.keepalive_secs must be 0 (the database's own setting) or 10 to 7200");
+        }
+        if !(10..=86_400).contains(&self.database.idle_timeout_secs) {
+            bail!("database.idle_timeout_secs must be 10 to 86400");
+        }
         // Without `scheme://` there is no host part, the password cannot be told apart, and
         // the value is never echoed here.
         if let Some(url) = &self.database.url
@@ -667,8 +814,7 @@ impl Config {
             }
         }
         crate::mail::settings::check_config(&self.smtp)?;
-        tracing_subscriber::EnvFilter::try_new(&self.log.level)
-            .with_context(|| format!("log.level \"{}\" is not a filter like \"info\"", self.log.level))?;
+        self.log.filter()?;
         Ok(())
     }
 
@@ -1138,6 +1284,27 @@ mod tests {
     }
 
     #[test]
+    fn network_route_keys_are_checked_when_the_configuration_loads() {
+        let ok = Config::from_sources(
+            "[network.routes]\ncatalog = \"direct\"\n\"ai:openai\" = \"standard\"\n",
+            env(&[("KALZIT_NETWORK_ROUTE_MAP", "direct")]),
+        )
+        .unwrap();
+        assert_eq!(ok.network.routes.get("map").map(String::as_str), Some("direct"));
+        assert!(ok.env_keys.contains("network.routes.map"));
+        // A typo in the file or in a variable is an error, never a route that is ignored.
+        let e = Config::from_sources("[network.routes]\ncatlog = \"direct\"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("catlog is not a route"), "{e:#}");
+        let e = Config::from_sources("", env(&[("KALZIT_NETWORK_ROUTE_MAPS", "direct")])).unwrap_err();
+        assert!(format!("{e:#}").contains("maps is not a route"), "{e:#}");
+        let e = Config::from_sources("[network.routes]\nmap = \" \"\n", env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("map names no profile"), "{e:#}");
+        let twice = "[[network.profile]]\nid = \"p\"\nname = \"P\"\n[[network.profile]]\nid = \"p\"\nname = \"Q\"\n";
+        let e = Config::from_sources(twice, env(&[])).unwrap_err();
+        assert!(format!("{e:#}").contains("the id p is used twice"), "{e:#}");
+    }
+
+    #[test]
     fn environment_wins_over_file() {
         let c = Config::from_sources(
             "[server]\nhttp_addr = \"127.0.0.1:4000\"\n",
@@ -1319,9 +1486,37 @@ mod tests {
             "[sessions]\nlifetime_hours = 9999999999\n",
             "[log]\nlevel = \"kalzit=nonsense[\"\n",
             "[log]\nevent_log = \"info\"\n",
+            "[database]\nkeepalive_secs = 5\n",
+            "[database]\nkeepalive_secs = 7201\n",
+            "[database]\nidle_timeout_secs = 0\n",
+            "[database]\nidle_timeout_secs = 9\n",
+            "[database]\nidle_timeout_secs = 86401\n",
         ] {
             assert!(Config::from_sources(toml, env(&[])).is_err(), "{toml}");
         }
+    }
+
+    #[test]
+    fn database_keepalive_and_idle_time_are_read() {
+        let c = Config::from_sources("", env(&[])).unwrap();
+        assert_eq!((c.database.keepalive_secs, c.database.idle_timeout_secs), (60, 180));
+        let off = Config::from_sources("[database]\nkeepalive_secs = 0\nidle_timeout_secs = 10\n", env(&[])).unwrap();
+        assert_eq!((off.database.keepalive_secs, off.database.idle_timeout_secs), (0, 10));
+        let from_env = Config::from_sources(
+            "",
+            env(&[("KALZIT_DATABASE_KEEPALIVE_SECS", "30"), ("KALZIT_DATABASE_IDLE_TIMEOUT_SECS", "86400")]),
+        )
+        .unwrap();
+        assert_eq!((from_env.database.keepalive_secs, from_env.database.idle_timeout_secs), (30, 86_400));
+        let link = crate::db::PgLink::from_config(&off.database);
+        assert_eq!(link.keepalive, None);
+        assert_eq!(link.keepalive_statement(), None);
+        let link = crate::db::PgLink::from_config(&from_env.database);
+        let sql = link.keepalive_statement().unwrap();
+        assert!(
+            sql.contains("'tcp_keepalives_idle', '30'") && sql.contains("'tcp_keepalives_interval', '10'"),
+            "{sql}"
+        );
     }
 
     #[test]
@@ -1623,5 +1818,77 @@ mod tests {
             assert_eq!(without_verbatim(PathBuf::from(r"\\?\Volume{1}\x")), PathBuf::from(r"\\?\Volume{1}\x"));
         }
         assert_eq!(without_verbatim(PathBuf::from("/var/lib/kalzit")), PathBuf::from("/var/lib/kalzit"));
+    }
+
+    #[test]
+    fn quiet_libraries_log_from_warn_unless_named() {
+        assert_eq!(log_directives("info"), "info,fast_socks5=warn,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("debug"), "debug,fast_socks5=warn,sqlx::postgres::notice=warn");
+        // Named itself, or a module above it: the person's directive counts.
+        assert_eq!(log_directives("info,fast_socks5=info"), "info,fast_socks5=info,sqlx::postgres::notice=warn");
+        assert_eq!(log_directives("info,sqlx=debug"), "info,sqlx=debug,fast_socks5=warn");
+        assert_eq!(log_directives("trace,sqlx,fast_socks5[x]=debug"), "trace,sqlx,fast_socks5[x]=debug");
+        // Not a module above it: `sqlx::post` is not `sqlx::postgres`.
+        assert_eq!(
+            log_directives("info,sqlx::post=info"),
+            "info,sqlx::post=info,fast_socks5=warn,sqlx::postgres::notice=warn"
+        );
+        // A stricter global level, or none, stays as it is: the cap would only let more through.
+        assert_eq!(log_directives("error"), "error");
+        assert_eq!(log_directives("off"), "off");
+        assert_eq!(log_directives("warn"), "warn");
+        assert_eq!(log_directives("kalzit=debug"), "kalzit=debug");
+        assert_eq!(log_directives("info,error"), "info,error");
+        assert_eq!(log_directives(""), "fast_socks5=warn,sqlx::postgres::notice=warn");
+        let c = Config::from_sources(
+            "[log]
+level = \"kalzit=debug,info\"
+",
+            env(&[]),
+        )
+        .unwrap();
+        assert!(c.log.filter().is_ok());
+    }
+
+    /// What the server log writes with the default level: the SOCKS5 client's lines per
+    /// connection and PostgreSQL's notices are gone, their warnings and Kalzit's own lines stay.
+    #[test]
+    fn the_default_log_leaves_out_routine_library_lines() {
+        #[derive(Clone, Default)]
+        struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Capture {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let logged = |level: &str| {
+            let capture = Capture::default();
+            let writer = capture.clone();
+            let config = LogConfig { level: level.into(), ..LogConfig::default() };
+            let subscriber = tracing_subscriber::fmt()
+                .with_env_filter(config.filter().unwrap())
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish();
+            tracing::subscriber::with_default(subscriber, || {
+                tracing::info!(target: "fast_socks5::client", "Connected @ 192.0.2.1:27017");
+                tracing::info!(target: "sqlx::postgres::notice", "relation already exists, skipping");
+                tracing::warn!(target: "fast_socks5::client", "socks warning stays");
+                tracing::info!(target: "kalzit::server", "kalzit line stays");
+            });
+            String::from_utf8(capture.0.lock().unwrap().clone()).unwrap()
+        };
+        let text = logged(&LogConfig::default().level);
+        assert!(!text.contains("192.0.2.1") && !text.contains("already exists"), "{text}");
+        assert!(text.contains("socks warning stays") && text.contains("kalzit line stays"), "{text}");
+        // A stricter level is not made louder by the cap.
+        for level in ["error", "off", "kalzit=debug"] {
+            let text = logged(level);
+            assert!(!text.contains("socks warning stays") && !text.contains("192.0.2.1"), "{level}: {text}");
+        }
     }
 }

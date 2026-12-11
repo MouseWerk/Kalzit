@@ -43,6 +43,14 @@ const KIT_SHEETS = [
   "components/segmented.css",
   "components/listToolbar.css",
   "components/figureTile.css",
+  "components/table.css",
+  "components/tag.css",
+  "components/popover.css",
+  "components/drawer.css",
+  "components/pagination.css",
+  "components/progress.css",
+  "components/avatar.css",
+  "components/kbd.css",
 ];
 
 function classesOf(selector: string): string[] {

@@ -150,11 +150,14 @@ async fn pool(conn: &Connection) -> Result<Arc<ConnPool<Conn>>, SourceError> {
 async fn open(conn: &Connection) -> Result<Conn, SourceError> {
     let s: Settings = conn.settings_as()?;
     let port = s.port.unwrap_or(6379) as u16;
-    let tls = s
-        .tls
-        .unwrap_or(false)
-        .then_some(socket::Tls { ca_pem: s.ca_cert.as_deref(), skip_verify: s.tls_skip_verify.unwrap_or(false) });
-    let opened = socket::open(conn.policy(), &s.host, port, CONNECT_TIMEOUT, tls, "redis.tls").await?;
+    let tls = s.tls.unwrap_or(false).then_some(socket::Tls {
+        ca_pem: s.ca_cert.as_deref(),
+        skip_verify: s.tls_skip_verify.unwrap_or(false),
+        pin: conn.tls_pin(),
+    });
+    let opened =
+        socket::open(conn.policy(), conn.proxy().map(|p| p.as_ref()), &s.host, port, CONNECT_TIMEOUT, tls, "redis.tls")
+            .await?;
     let mut c = Conn { stream: BufStream::new(opened.stream), probe: opened.probe, broken: false };
     let login = async {
         let user = s.user.as_deref().filter(|u| !u.trim().is_empty());

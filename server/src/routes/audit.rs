@@ -251,7 +251,8 @@ fn export_event<'a>(
     }
 }
 
-fn too_slow() -> ApiError {
+/// An export whose file took longer than `Limits::make` (`export::Limits`) to make.
+pub(crate) fn too_slow() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "busy",

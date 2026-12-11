@@ -106,9 +106,13 @@ prüft nicht, wer sie empfängt; das Formular warnt, solange der Schalter an ist
 den Kontaktpunkt mit **Zertifikat nicht geprüft**, und das Audit-Log hält Ein- und Ausschalten fest.
 Bei Slack und Teams gibst du zum Ändern die URL des Kanals erneut ein, bei Jira das Token. Mail hat keinen solchen
 Schalter: sie geht über die Mail-Einstellungen des Servers. Der Schalter braucht eine
-`https://`-Adresse, und Kalzit lehnt ihn ab, solange der Ausgangs-Proxy `https://` ist und der
-Empfänger nicht zu seinen Ausnahmen gehört: auch der Proxy und seine Anmeldung blieben sonst
-ungeprüft.
+`https://`-Adresse. Über einen `https://`-Proxy wirkt der Schalter nur auf den Empfänger: Das
+Zertifikat und den Fingerabdruck des Proxys prüft Kalzit weiter.
+
+Sicherer als der Schalter: Nach einem gescheiterten Test eines Webhooks, Slack-, Teams- oder
+Jira-Kontaktpunkts zeigt **Diesem Zertifikat vertrauen…** das Zertifikat des Empfängers (Name,
+Aussteller, Ende der Gültigkeit, SHA-256) und hält genau dieses fest; jedes andere scheitert
+dann, bis du ihm vertraust.
 
 Nachrichten an Slack und Teams zeigen Zustand, Gruppe und je Instanz Regel, Labels, reduzierten
 Wert und Bedingung, mit Schaltflächen, um die Regel oder das Panel zu öffnen und stummzuschalten;

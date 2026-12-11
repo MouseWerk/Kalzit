@@ -344,14 +344,15 @@ pub async fn reach(state: &AppState, target: &Target, secret: Option<Zeroizing<S
                 ));
             }
             let policy = state.datasources.policy(state).await?;
-            let proxy = crate::outbound::current(state).await?;
+            let proxy = crate::network::proxy_for(state, "backups").await?;
             let guard = local_guard(state, &endpoint_url);
             let client = crate::http::client_proxied(
                 HttpOptions { timeout: s3::TIMEOUT, extra_root_pem: None, skip_tls_verify: false, policy },
                 guard,
                 proxy,
             )
-            .map_err(|e| ApiError::internal("the backup target's HTTP client", e))?;
+            .map_err(|e| ApiError::internal("the backup target's HTTP client", e))?
+            .labelled("backups", None);
             let secret = secret.ok_or_else(|| {
                 field_error(
                     "secretAccessKey",

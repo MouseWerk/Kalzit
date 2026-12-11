@@ -1353,7 +1353,19 @@ mod tests {
         let targets: Vec<&str> = kind.all_settings().filter(|f| f.target).map(|f| f.name).collect();
         assert_eq!(
             targets,
-            ["hosts", "port", "srv", "replicaSet", "database", "user", "authSource", "tls", "caCert", "tlsSkipVerify"]
+            [
+                "hosts",
+                "port",
+                "srv",
+                "replicaSet",
+                "database",
+                "user",
+                "authSource",
+                "tls",
+                "caCert",
+                "tlsSkipVerify",
+                "tlsPinSha256"
+            ]
         );
     }
 

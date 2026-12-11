@@ -25,6 +25,12 @@ export interface ViewNode {
   shape: NodeShape;
   /** Nodes a cluster stands for (1 for a node). */
   members: number;
+  /** The group id of a held result's group this node stands for (board Graph087). */
+  held?: string;
+  /** Whether that group is open: its nodes are drawn inside its ring. */
+  heldOpen?: boolean;
+  /** The view index of the open group (its ring) a node of a held result was opened from. */
+  within?: number;
 }
 
 export interface ViewEdge {
@@ -39,6 +45,11 @@ export interface ViewEdge {
   count: number;
   /** The edge's type, for its label; "" for edges merged between clusters. */
   type: string;
+  /**
+   * The rings (view indexes) of two open groups of a held result this edge runs between, when
+   * the edges between them are drawn as bundled arcs (board Graph087, frame 11).
+   */
+  arc?: readonly [number, number];
 }
 
 /** The result's node id of a view key (`n:<id>`); null for the key of a group (`c:<label>`). */
@@ -73,6 +84,24 @@ export interface ViewInput {
   labelGroup?: (label: number) => number;
   /** The shape of a label, by its label index (default: a circle for every label). */
   labelShape?: (label: number) => NodeShape;
+  /** The groups and bundles of a held result, drawn as clusters and merged edges. */
+  held?: HeldViewInput | null;
+}
+
+/**
+ * A held result's overview in the graph the panel draws (board Graph087): its groups are nodes
+ * of the graph that stand for many, its bundles edges that stand for many. Drawn as clusters, so
+ * layout, renderer, keyboard and table treat them as the label groups.
+ */
+export interface HeldViewInput {
+  /** By node id: the group, the nodes it stands for, its caption and whether it is open. */
+  groups: ReadonlyMap<string, { group: string; members: number; caption: string; open: boolean }>;
+  /** By edge id: the edges a bundle stands for. */
+  bundles: ReadonlyMap<string, number>;
+  /** By node id: the open group a node was opened from (absent for pulled-out nodes). */
+  members?: ReadonlyMap<string, string>;
+  /** By edge id: the two open groups whose edges between them are drawn as bundled arcs. */
+  arcs?: ReadonlyMap<string, readonly [string, string]>;
 }
 
 /** The group of a ramp step (0 to 4): below -1, so it is neither a palette index nor neutral. */
@@ -91,7 +120,29 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
   const clusterIndex = new Map<number, number>();
   const clusterMembers: number[] = [];
 
+  const heldMembers: number[] = [];
+  // The view index of each held group, by its group id: the ring its opened nodes lie in.
+  const heldAt = new Map<string, number>();
   model.nodes.forEach((node, i) => {
+    const held = input.held?.groups.get(node.id);
+    if (held !== undefined) {
+      nodeOf[i] = nodes.length;
+      heldMembers.push(nodes.length);
+      heldAt.set(held.group, nodes.length);
+      nodes.push({
+        key: `h:${held.group}`,
+        node: -1,
+        cluster: node.label,
+        caption: held.caption,
+        group: node.label < 0 ? -1 : (input.labelGroup?.(node.label) ?? node.label),
+        size: MIN_NODE_SIZE,
+        shape: input.labelShape?.(node.label) ?? "circle",
+        members: held.members,
+        held: held.group,
+        heldOpen: held.open,
+      });
+      return;
+    }
     const grouped = input.cluster && !input.open.has(node.label);
     if (!grouped) {
       nodeOf[i] = nodes.length;
@@ -127,15 +178,28 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
     (nodes[at] as ViewNode).members++;
   });
 
-  if (clusterMembers.length > 0) {
+  // Opened nodes of a held result lie in the ring of the group they were opened from.
+  const members = input.held?.members;
+  if (members !== undefined && members.size > 0) {
+    for (const view of nodes) {
+      if (view.node < 0) continue;
+      const group: string | undefined = members.get(model.nodes[view.node]?.id ?? "");
+      const ring: number | undefined = group === undefined ? undefined : heldAt.get(group);
+      if (ring !== undefined && nodes[ring]?.heldOpen === true) view.within = ring;
+    }
+  }
+
+  if (clusterMembers.length > 0 || heldMembers.length > 0) {
+    const all = [...clusterMembers, ...heldMembers];
     const sizes = scaleValues(
-      clusterMembers.map((at) => (nodes[at] as ViewNode).members),
+      all.map((at) => (nodes[at] as ViewNode).members),
       MIN_NODE_SIZE * 2,
       MAX_NODE_SIZE * 1.5,
     );
-    clusterMembers.forEach((at, i) => {
+    all.forEach((at, i) => {
       const view = nodes[at] as ViewNode;
       view.size = sizes[i] ?? MAX_NODE_SIZE;
+      if (view.held !== undefined) return;
       view.caption = input.clusterCaption(
         model.labels[view.cluster] ?? input.unlabelled,
         view.members,
@@ -153,6 +217,9 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
     const targetNode = nodes[target] as ViewNode;
     if (sourceNode.node >= 0 && targetNode.node >= 0) {
       edgeOf[i] = edges.length;
+      const pair = input.held?.arcs?.get(edge.id);
+      const from = pair === undefined ? undefined : heldAt.get(pair[0]);
+      const to = pair === undefined ? undefined : heldAt.get(pair[1]);
       edges.push({
         key: `e:${edge.id}`,
         source,
@@ -161,6 +228,7 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
         edge: i,
         count: 1,
         type: edge.type,
+        ...(from === undefined || to === undefined ? {} : { arc: [from, to] as const }),
       });
       return;
     }
@@ -176,7 +244,7 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
       edges.push({ key, source, target, width: 1, edge: -1, count: 0, type: "" });
     }
     edgeOf[i] = at;
-    (edges[at] as ViewEdge).count++;
+    (edges[at] as ViewEdge).count += input.held?.bundles.get(edge.id) ?? 1;
   });
   if (merged.size > 0) {
     const ats = [...merged.values()];

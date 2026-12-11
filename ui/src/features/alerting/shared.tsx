@@ -5,6 +5,7 @@ import { Breadcrumbs, type Crumb } from "../../components/Breadcrumbs";
 import { EmptyState } from "../../components/EmptyState";
 import { Page } from "../../components/Page";
 import { SegmentedControl } from "../../components/SegmentedControl";
+import { Tag } from "../../components/Tag";
 import { type MessageKey, useI18n } from "../../i18n/i18n";
 import { zoneOption } from "../../lib/timeSettings";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
@@ -91,9 +92,9 @@ export function LabelChips({ labels }: { labels: Readonly<Record<string, string>
   return (
     <span className="alert-labels">
       {pairs.map((pair) => (
-        <span key={pair} className="alert-chip alert-chip--mono" translate="no">
+        <Tag key={pair} mono translate="no">
           {pair}
-        </span>
+        </Tag>
       ))}
     </span>
   );

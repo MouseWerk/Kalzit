@@ -3,10 +3,29 @@ import type { Translate } from "../../../i18n/i18n";
 import { bodyReason, errorReason, reasonText } from "../../datasources/reasons";
 
 /**
+ * The browser's own answer for a streamed graph read the person stopped and the server kept
+ * nothing of (features/datasources/graphStream.ts). The server never sends it, so it has no
+ * reason; its message tells it from the server's refusals.
+ */
+export const READ_STOPPED = "the read was stopped";
+
+function isReadStopped(body: { code: string; message: string; reason?: string }): boolean {
+  return (
+    body.code === "query_rejected" && body.reason === undefined && body.message === READ_STOPPED
+  );
+}
+
+/**
  * The user-facing text for any failure: the translation of its reason when the server sent one
  * (the server's English text when this UI does not know it), else that of its error code.
  */
 export function errorMessage(t: Translate, error: unknown): string {
+  if (isApiError(error) && isRecord(error.body) && isRecord(error.body.error)) {
+    const { code, message, reason } = error.body.error;
+    if (typeof code === "string" && typeof message === "string" && reason === undefined) {
+      if (isReadStopped({ code, message })) return t("errors.readStopped");
+    }
+  }
   const reason = errorReason(error);
   const text = reason === undefined ? undefined : reasonText(t, reason);
   if (text !== undefined) {
@@ -47,6 +66,9 @@ export function errorBodyMessage(
     requestId?: string;
   },
 ): string {
+  if (isReadStopped(body)) {
+    return t("errors.readStopped");
+  }
   const reason = bodyReason(body);
   const text = reason === undefined ? undefined : reasonText(t, reason);
   if (text !== undefined) {

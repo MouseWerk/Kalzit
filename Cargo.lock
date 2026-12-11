@@ -3150,6 +3150,7 @@ dependencies = [
  "ldap3",
  "libc",
  "libm",
+ "log",
  "lopdf",
  "mime_guess",
  "mongodb",

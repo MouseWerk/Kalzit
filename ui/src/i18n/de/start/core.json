@@ -64,6 +64,7 @@
   "errors.invalid_setup_token": "Der Einrichtungscode stimmt nicht. Kopier ihn noch einmal aus „setup-token.txt“.",
   "errors.setup_token_expired": "Dieser Einrichtungscode gilt nicht mehr. Der Server wurde neu gestartet und hat einen neuen Code erzeugt; kopier den aktuellen aus „setup-token.txt“.",
   "errors.not_found": "Das wurde nicht gefunden.",
+  "errors.readStopped": "Abgebrochen.",
   "errors.internal": "Auf dem Server ist ein Fehler aufgetreten. Versuch es noch einmal; wenn es wieder passiert, sieh im Server-Log nach.",
   "errors.requestId": "Anfrage-ID: {id}",
   "errors.method_not_allowed": "Der Server nimmt diese Art von Anfrage hier nicht an. Prüf, ob die Versionen von Oberfläche und Server zusammenpassen.",
@@ -84,5 +85,6 @@
   "notFound.text": "Diese Adresse gibt es nicht. Vielleicht wurde sie verschoben oder falsch eingegeben.",
   "notFound.home": "Zu Start",
   "home.title": "Start",
-  "home.welcome": "Willkommen, {name}"
+  "home.welcome": "Willkommen, {name}",
+  "errors.network_profile_unavailable": "Das Netzwerkprofil lässt sich gerade nicht nutzen. Frag den Server-Admin."
 }

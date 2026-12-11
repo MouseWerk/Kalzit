@@ -316,30 +316,6 @@
     border-block-end: 0;
   }
 
-  .updates-bar {
-    appearance: none;
-    inline-size: 100%;
-    block-size: 0.375rem;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    overflow: hidden;
-  }
-
-  .updates-bar::-webkit-progress-bar {
-    background: var(--bg-hover);
-  }
-
-  .updates-bar::-webkit-progress-value {
-    border-radius: var(--radius-pill);
-    background: var(--text-muted);
-  }
-
-  .updates-bar::-moz-progress-bar {
-    border-radius: var(--radius-pill);
-    background: var(--text-muted);
-  }
-
   .updates-steps {
     display: grid;
     grid-template-columns: repeat(4, 1fr);

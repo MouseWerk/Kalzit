@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/i18n";
 import type { AreaMode } from "./canvas/selection";
 import { type GraphPalette, prefersReducedMotion } from "./colors";
 import type { DrawStyle, Emphasis } from "./drawing";
+import type { DetailLevel } from "./held/detail";
 import type { LayoutMode } from "./layoutProtocol";
 import { createFrameSource, GuideLayer } from "./layouts/GuideLayer";
 import { LayoutWork } from "./layouts/LayoutNotes";
@@ -31,6 +32,7 @@ import {
 import {
   buildView,
   type GraphView,
+  type HeldViewInput,
   labelRanks,
   shouldCluster,
   timeSteps,
@@ -60,6 +62,8 @@ export function useGraph(
   unclustered: boolean,
   texts: { cluster: (label: string, members: number) => string; unlabelled: string },
   found: Communities | null,
+  /** A held result's groups and bundles in `sets` (board Graph087); they replace the label groups. */
+  held: HeldViewInput | null = null,
 ) {
   const model = useMemo(
     () => buildGraphModel(sets, { nodeLimit: options.nodeLimit, caption: options.caption }),
@@ -110,6 +114,7 @@ export function useGraph(
     );
   }, [model, parts, found, colorBy, property, labelGroup]);
   const cluster =
+    held === null &&
     grouping &&
     !unclustered &&
     shouldCluster(
@@ -130,8 +135,21 @@ export function useGraph(
         unlabelled,
         labelGroup,
         labelShape,
+        held,
       }),
-    [model, sizes, widths, groups, cluster, open, clusterText, unlabelled, labelGroup, labelShape],
+    [
+      model,
+      sizes,
+      widths,
+      groups,
+      cluster,
+      open,
+      clusterText,
+      unlabelled,
+      labelGroup,
+      labelShape,
+      held,
+    ],
   );
   const times = useMemo(
     () => edgeTimes(model, options.timeProperty),
@@ -224,6 +242,11 @@ interface DrawnGraphProps {
   onGestureHint: (gesture: "wheel" | "touch") => void;
   onReady: (ready: boolean) => void;
   camera: { current: CameraState | null };
+  /** A held result's detail level and its reports (board Graph087, frames 9 and 10). */
+  detail?: DetailLevel | null | undefined;
+  onDetail?: ((auto: { level: DetailLevel; inView: number }) => void) | undefined;
+  onSlow?: (() => void) | undefined;
+  restEdges?: boolean | undefined;
   ref: Ref<CanvasHandle>;
 }
 

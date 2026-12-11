@@ -117,6 +117,16 @@ describe("queryProblem", () => {
     expect(other.plain).not.toBe("The data source reported an error.");
   });
 
+  it("says a full memory for large graph results instead of only a busy server", () => {
+    const problem = queryProblem(de, "A", {
+      code: "busy",
+      reason: "graph.hold_busy",
+      message: "too many held results",
+    });
+    expect(problem.kind).toBe("busy");
+    expect(problem.plain).toBe(de("datasources.reason.graph.hold_busy"));
+  });
+
   it("keeps only the general text and the code when the server sent no words of the source", () => {
     const problem = queryProblem(en, "A", { code: "datasource_error", message: "" });
     expect(problem.detail).toBe(

@@ -1,0 +1,1239 @@
+import { type QueryClient, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { isRecord } from "../../../api/client";
+import type { GraphSet } from "../../../api/generated/shapes";
+import { Button } from "../../../components/Button";
+import { Card, CardBody } from "../../../components/Card";
+import { Checkbox } from "../../../components/Checkbox";
+import { Input } from "../../../components/Field";
+import { Notice } from "../../../components/Notice";
+import { Select } from "../../../components/Select";
+import { Skeleton } from "../../../components/Skeleton";
+import {
+  drawBudgetOf,
+  fetchSummary,
+  type GroupLevel,
+  goneCauseOf,
+  type HeldGroup,
+  type HeldHit,
+  type HeldRef,
+  type HeldSummary,
+  heldOf,
+  openHeld,
+  searchHeld,
+} from "../../../features/datasources/heldResults";
+import { errorReason, reasonText } from "../../../features/datasources/reasons";
+import { type Translate, useI18n } from "../../../i18n/i18n";
+import { isComposingKey } from "../../../lib/ime";
+import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
+import "../../panels.css";
+import type { PanelGraph } from "../../types";
+import { nodeCaption } from "../adapter";
+import { useBoxSize } from "../canvas/useBoxSize";
+import { MAX_NODE_LIMIT } from "../options";
+import { countText } from "../plural";
+import {
+  ARC_FROM,
+  ancestry,
+  betweenPairs,
+  closeBelow,
+  closeGroup,
+  compose,
+  type GroupWords,
+  groupName,
+  type HeldCanvas,
+  type HeldState,
+  initialHeld,
+  missingGroups,
+  type OpenedPart,
+  pendingDraw,
+  placesTaken,
+  planOpen,
+  prune,
+  rereadChange,
+  rootLabel,
+  type StepRecorder,
+} from "./heldView";
+import "./held.css";
+
+/** At most this many levels (D8). */
+export const MAX_LEVELS = 3;
+/** "Die N am stärksten vernetzten zeigen" opens at most this many of a group too large (frame 9). */
+export const BEST_CONNECTED = 500;
+/** Search hits listed; the total says how many there are (frame 12). */
+const SEARCH_LIMIT = 50;
+const SEARCH_SETTLE_MS = 300;
+/** Pulled-out nodes one request takes (the server's limit of ids). */
+const MAX_PULLED = 1_000;
+/** Edges drawn at most (the server's own limit of one answer, D13). */
+const MAX_EDGES = 100_000;
+/** On phones (the narrow layout) a quarter of the nodes and edges (D13). */
+export const PHONE_NODES = 5_000;
+export const PHONE_EDGES = 25_000;
+const PHONE_QUERY = "(width <= 48rem)";
+
+function subscribePhone(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function isPhone(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches;
+}
+
+/** True on the narrow layout of phones. */
+function usePhone(): boolean {
+  return useSyncExternalStore(subscribePhone, isPhone);
+}
+
+function isDefaultLevels(levels: readonly GroupLevel[]): boolean {
+  return levels.length === 1 && levels[0]?.by === "label";
+}
+
+const SUMMARY_KEY = "graph-held-summary";
+const OPEN_KEY = "graph-held-open";
+const SEARCH_KEY = "graph-held-search";
+
+/** The question or note over the canvas after an attempt to open (frame 9) or a lost result. */
+type Message =
+  | { kind: "tooLarge"; group: string; name: string; nodes: number; free: number }
+  | { kind: "full"; group: string; name: string; nodes: number; free: number }
+  | { kind: "expired" }
+  | { kind: "reread"; note: Reread }
+  | { kind: "missing"; missing: string[] }
+  | { kind: "rights" }
+  | { kind: "narrowed" }
+  | { kind: "error"; text: string };
+
+/** "Neu gelesen" (frame 17): the new count, how it compares, since when, and what is gone. */
+interface Reread {
+  kind: "more" | "fewer" | "same";
+  by: number;
+  nodes: number;
+  /** When the result before was read (Unix ms). */
+  since: number;
+  /** Names of open groups the new result no longer has. */
+  missing: string[];
+}
+
+/** Panels narrower than this draw no floating notes (frame 15); in px. */
+export const NARROW_PX = 280;
+
+/** The words of "Neu gelesen", for the note and the live region. */
+function rereadText(t: Translate, language: string, dateLocale: DateLocale, note: Reread): string {
+  const number = new Intl.NumberFormat(language);
+  const nodes = number.format(note.nodes);
+  const parts = [
+    note.kind === "same"
+      ? t("graphCanvas.held.rereadSame", { nodes })
+      : t(note.kind === "more" ? "graphCanvas.held.rereadMore" : "graphCanvas.held.rereadFewer", {
+          nodes,
+          by: number.format(note.by),
+          time: dateTimeFormat(dateLocale, { timeStyle: "short" }).format(note.since),
+        }),
+    note.missing.length === 0
+      ? t("graphCanvas.held.reopened")
+      : t("graphCanvas.held.missing", { names: note.missing.join(", ") }),
+  ];
+  return parts.join(" ");
+}
+
+/** Asks the views that read `resultId` to read again (an expired or released result, frame 17). */
+export function rereadHeld(client: QueryClient, resultId: string): Promise<void> {
+  return client.invalidateQueries({
+    predicate: (query) => holdsResult(query.state.data, resultId),
+  });
+}
+
+function holdsResult(data: unknown, resultId: string): boolean {
+  return (
+    Array.isArray(data) &&
+    data.some(
+      (outcome) =>
+        isRecord(outcome) &&
+        isRecord(outcome.result) &&
+        outcome.result.shape === "graph" &&
+        heldOf(outcome.result.graph as GraphSet)?.resultId === resultId,
+    )
+  );
+}
+
+/** Results read again once already: a second loss is said, not read again in a loop. */
+const rereadOnce = new Set<string>();
+
+export interface HeldPanelProps {
+  graphs: readonly PanelGraph[];
+  /** The graph that stands for a held result. */
+  heldAt: number;
+  /** The panel's drawing limit ("Knoten höchstens"). */
+  nodeLimit: number;
+  /** The property node captions come from (the panel's option). */
+  caption: string;
+  /** Draws the canvas with the composed graphs and the handles for the held result's groups. */
+  children: (graphs: readonly PanelGraph[], held: HeldCanvas) => React.ReactNode;
+}
+
+/**
+ * A held result on the canvas (board Graph087): the overview of its groups and bundles, groups
+ * opened in place or divided by their next level, single nodes pulled out of closed groups, a
+ * search over the whole result, the grouping levels, and the states of frames 9 and 17. The
+ * canvas itself is the graph panel's; this asks the server and composes what it draws.
+ */
+export function HeldGraphPanel({ graphs, heldAt, nodeLimit, caption, children }: HeldPanelProps) {
+  const { t, language, dateLocale } = useI18n();
+  const client = useQueryClient();
+  const panelGraph = graphs[heldAt] as PanelGraph;
+  const held = heldOf(panelGraph.graph) as HeldRef;
+  // One held result is drawn per panel (the first); the others are said, and released with the
+  // panel's next read like it.
+  const moreHeld = graphs.filter((g, i) => i !== heldAt && heldOf(g.graph) !== undefined).length;
+  const [state, setState] = useState<HeldState>(initialHeld);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [levelsOpen, setLevelsOpen] = useState(false);
+  // "Kanten zwischen geöffneten Gruppen bündeln" in "Gruppen" (frame 5, D15): on by default.
+  const [arcsOn, setArcsOn] = useState(true);
+  // How the canvas records a step of its history (Ctrl+Z, frames 6 and 25).
+  const recorder = useRef<StepRecorder | null>(null);
+  // Narrower than 280 px: no floating notes; the line under the canvas carries the count
+  // (frame 15).
+  const { measure, width } = useBoxSize();
+  const narrow = width > 0 && width < NARROW_PX;
+  // The result read before this one, for "Neu gelesen" (frame 17, D22).
+  const [shown, setShown] = useState<{ resultId: string; nodes: number; at: number } | null>(null);
+  // Phones draw less (D13): 5,000 nodes and 25,000 edges.
+  const phone = usePhone();
+  const limit = Math.max(1, Math.min(nodeLimit, MAX_NODE_LIMIT, phone ? PHONE_NODES : Infinity));
+  const edgeLimit = phone ? PHONE_EDGES : MAX_EDGES;
+  const number = useMemo(() => new Intl.NumberFormat(language), [language]);
+
+  const words = useMemo<GroupWords>(
+    () => ({
+      other: (values) => t("graphCanvas.held.other", { count: number.format(values) }),
+      rest: () => t("graphCanvas.held.rest"),
+      none: (key) =>
+        key === undefined ? t("graphCanvas.held.noLabel") : t("graphCanvas.held.without", { key }),
+      range: (min, max) =>
+        t("graphCanvas.held.range", { min: number.format(min), max: number.format(max) }),
+      caption: (name, nodes, { open, pulled }) =>
+        open
+          ? t("graphCanvas.held.captionOpen", { name, count: number.format(nodes) })
+          : pulled > 0
+            ? t("graphCanvas.held.captionPulled", {
+                name,
+                count: number.format(nodes - pulled),
+                pulled: number.format(pulled),
+              })
+            : t("graphCanvas.held.caption", { name, count: number.format(nodes) }),
+    }),
+    [t, number],
+  );
+
+  // Another read of the same view (a refresh, a read after the result expired) keeps what was
+  // open as far as its groups are still there (the keys below name the result); the note of an
+  // expired result stays until the next step on the canvas.
+
+  // The stream ended with the overview by label: the first look needs no request of its own.
+  const streamedSummary =
+    state.expand.length === 0 && isDefaultLevels(state.levels) ? held.summary : undefined;
+  const summary = useQuery({
+    queryKey: [SUMMARY_KEY, held.orgId, held.resultId, state.levels, state.expand],
+    queryFn: ({ signal }) =>
+      fetchSummary(held, { levels: state.levels, expand: state.expand }, signal),
+    ...(streamedSummary === undefined ? {} : { initialData: streamedSummary }),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    // Other levels or another division keep the last overview on screen until the new one.
+    placeholderData: (previous) => previous,
+  });
+  // Each open group is asked for once, whatever else is open or pulled out; the pulled-out nodes
+  // come in one request of their own, with the drawn nodes of the open groups so the edges
+  // between them are drawn too. Answers nobody shows any more are dropped at once (gcTime 0):
+  // each holds up to the draw limit.
+  const pulledIds = state.pulled.slice(0, MAX_PULLED).map((p) => p.id);
+  const openQueries = state.open.map((o) => ({
+    queryKey: [OPEN_KEY, held.orgId, held.resultId, state.levels, o],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      openHeld(
+        held,
+        {
+          levels: state.levels,
+          group: o.group,
+          maxNodes: o.max,
+          ...(o.edges === undefined ? {} : { maxEdges: o.edges }),
+          partial: o.partial,
+        },
+        signal,
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false,
+  }));
+  const openGroups = state.open.map((o) => o.group);
+  const groupsOpened = useQueries({
+    queries: openQueries,
+    combine: (results) => ({
+      data: results.flatMap((q, i): OpenedPart[] =>
+        q.data === undefined ? [] : [{ group: openGroups[i] ?? null, data: q.data }],
+      ),
+      loaded: results.map((q) => q.data !== undefined),
+      failure: results.find((q) => q.error !== null)?.error ?? null,
+      failedAt: results.findIndex((q) => q.error !== null),
+    }),
+  });
+  // The edges between two open groups, asked for once per pair (frame 11): drawn one by one, as
+  // bundled arcs from ARC_FROM on.
+  const pairs = betweenPairs(summary.data ?? null, state.open, edgeLimit);
+  const betweenOpened = useQueries({
+    queries: pairs.map(({ pair, maxEdges }) => ({
+      queryKey: [OPEN_KEY, held.orgId, held.resultId, state.levels, "between", pair, maxEdges],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        openHeld(held, { levels: state.levels, between: pair, maxNodes: 0, maxEdges }, signal),
+      staleTime: Number.POSITIVE_INFINITY,
+      gcTime: 0,
+      retry: false,
+    })),
+    combine: (results) =>
+      results.flatMap((q, i): OpenedPart[] => {
+        const pair = pairs[i]?.pair;
+        return q.data === undefined || pair === undefined
+          ? []
+          : [{ group: null, between: pair, data: q.data }];
+      }),
+  });
+  const besidePulled = useMemo(() => {
+    if (pulledIds.length === 0) return [];
+    const pulled = new Set(pulledIds);
+    const others = groupsOpened.data.flatMap((part) => part.data.nodes.map((n) => n.id));
+    return others.filter((id) => !pulled.has(id)).slice(0, MAX_PULLED - pulledIds.length);
+  }, [pulledIds, groupsOpened.data]);
+  const pulledQuery = useQuery({
+    queryKey: [
+      OPEN_KEY,
+      held.orgId,
+      held.resultId,
+      state.levels,
+      null,
+      pulledIds,
+      besidePulled,
+      state.pulledEdges,
+    ],
+    queryFn: ({ signal }) =>
+      openHeld(
+        held,
+        {
+          levels: state.levels,
+          ids: [...pulledIds, ...besidePulled],
+          maxNodes: pulledIds.length + besidePulled.length,
+          // The edges free when the last node was pulled out (whole draw limit, D13).
+          maxEdges: state.pulledEdges ?? edgeLimit,
+        },
+        signal,
+      ),
+    enabled: pulledIds.length > 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false,
+    // Another pull keeps the nodes pulled before on the canvas until the new answer.
+    placeholderData: (previous) => previous,
+  });
+  const openedData = useMemo(
+    (): OpenedPart[] => [
+      ...groupsOpened.data,
+      ...betweenOpened,
+      ...(pulledIds.length === 0 || pulledQuery.data === undefined
+        ? []
+        : [{ group: null, data: pulledQuery.data }]),
+    ],
+    [groupsOpened.data, betweenOpened, pulledQuery.data, pulledIds.length],
+  );
+  const opened = {
+    data: openedData,
+    failure: groupsOpened.failure ?? (pulledIds.length === 0 ? null : pulledQuery.error),
+    failedAt: groupsOpened.failedAt,
+  };
+
+  // A lost result is read again once, keeping the view (frame 17); a lost right is said and not
+  // read again; any other failure is said.
+  const [searchLost, setSearchLost] = useState<Error | null>(null);
+  const failure = summary.error ?? opened.failure ?? searchLost;
+  const onFailure = useEffectEvent((failure: Error) => {
+    const gone = goneCauseOf(failure);
+    if (gone === "rights") {
+      setMessage({ kind: "rights" });
+      setAnnouncement(t("graphCanvas.held.rights"));
+      return;
+    }
+    if (gone !== null && !rereadOnce.has(held.resultId)) {
+      rereadOnce.add(held.resultId);
+      setMessage({ kind: "expired" });
+      setAnnouncement(t("graphCanvas.held.expired"));
+      reread();
+      return;
+    }
+    const budget = drawBudgetOf(failure);
+    if (budget !== null) {
+      // The server counted differently than the overview (a pulled node took a place): the
+      // group goes back and the question of frame 9 asks what to do.
+      const open = failure === opened.failure ? state.open[opened.failedAt] : undefined;
+      if (open !== undefined) {
+        setState((s) => closeGroup(s, open.group));
+        setMessage({
+          kind: "tooLarge",
+          group: open.group,
+          name: nameOf(open.group),
+          nodes: budget.nodes,
+          free: budget.max,
+        });
+      }
+      return;
+    }
+    const reason = errorReason(failure);
+    setMessage({
+      kind: "error",
+      text: (reason === undefined ? undefined : reasonText(t, reason)) ?? failure.message,
+    });
+  });
+  useEffect(() => {
+    if (failure !== null) onFailure(failure);
+  }, [failure]);
+
+  // Kalzit read the result again (it expired, or "Neu lesen"): the view stays, and a note says
+  // "Neu gelesen" once the new result is there (frame 17, D22).
+  const asked = useRef(false);
+  function reread() {
+    asked.current = true;
+    void rereadHeld(client, held.resultId);
+  }
+  // A new result in the same view: after a reread its note; after any read, the open groups it
+  // no longer has are named once its overview is there (frame 15).
+  const changedFrom = useRef<{ nodes: number; at: number } | null>(null);
+  const onResult = useEffectEvent(() => {
+    const now = Date.now();
+    if (shown !== null && shown.resultId !== held.resultId) {
+      changedFrom.current = { nodes: shown.nodes, at: shown.at };
+      if (asked.current) {
+        asked.current = false;
+        const note: Reread = {
+          ...rereadChange(shown.nodes, held.nodes),
+          nodes: held.nodes,
+          since: shown.at,
+          missing: [],
+        };
+        setMessage({ kind: "reread", note });
+        setAnnouncement(rereadText(t, language, dateLocale, note));
+      }
+    }
+    setShown({ resultId: held.resultId, nodes: held.nodes, at: now });
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per result read, the effect event reads the rest
+  useEffect(() => {
+    onResult();
+  }, [held.resultId]);
+
+  // Open groups that the new overview no longer has are let go, and said after another read.
+  const data = summary.data;
+  const fresh = data !== undefined && !summary.isPlaceholderData;
+  const onOverview = useEffectEvent((overview: HeldSummary) => {
+    if (fresh && changedFrom.current !== null) {
+      changedFrom.current = null;
+      const missing = missingGroups(state, overview).map((id) => nameOf(id));
+      if (missing.length > 0) {
+        setMessage((current) =>
+          current?.kind === "reread"
+            ? { kind: "reread", note: { ...current.note, missing } }
+            : { kind: "missing", missing },
+        );
+        setAnnouncement(t("graphCanvas.held.missing", { names: missing.join(", ") }));
+      }
+    }
+    setState((s) => prune(s, overview));
+  });
+  useEffect(() => {
+    if (data !== undefined) onOverview(data);
+  }, [data]);
+
+  const composed = useMemo(
+    () =>
+      data === undefined
+        ? null
+        : compose(
+            data,
+            opened.data,
+            state,
+            {
+              schema: panelGraph.graph.schema,
+              notices: panelGraph.graph.notices,
+            },
+            words,
+            { on: arcsOn, from: ARC_FROM },
+          ),
+    [data, opened.data, state, panelGraph.graph, words, arcsOn],
+  );
+  // The limit holds for everything together: opens still on their way count before they arrive.
+  const pending = pendingDraw(
+    data ?? null,
+    state.open,
+    groupsOpened.loaded,
+    pulledIds.length > 0 && pulledQuery.data === undefined ? pulledIds.length : 0,
+  );
+  const taken = placesTaken(data ?? null, (composed?.nodes ?? 0) + pending.nodes);
+  const freeEdges = Math.max(0, edgeLimit - (composed?.graph.edges.length ?? 0) - pending.edges);
+  // A group opened or closed beside the pulled-out nodes changes what the pulled request reads:
+  // its edges are counted again from what is free now (its own last edges included), so the
+  // whole drawing stays within the edge limit.
+  const besideKey = besidePulled.join("\n");
+  const onBesideChanged = useEffectEvent((_beside: string) => {
+    if (pulledIds.length === 0) return;
+    const pulledEdges = freeEdges + (pulledQuery.data?.edges.length ?? 0);
+    setState((s) => (s.pulledEdges === pulledEdges ? s : { ...s, pulledEdges }));
+  });
+  useEffect(() => {
+    onBesideChanged(besideKey);
+  }, [besideKey]);
+  // A smaller limit (the window narrowed to a phone's): open groups close, the latest first,
+  // then the pulled-out nodes, until what is drawn fits; a note says so.
+  const over =
+    data !== undefined && taken > limit && (state.open.length > 0 || pulledIds.length > 0);
+  const onOver = useEffectEvent(() => {
+    setState((s) =>
+      s.open.length > 0
+        ? closeGroup(s, (s.open.at(-1) as { group: string }).group)
+        : { ...s, pulled: [] },
+    );
+    setMessage({ kind: "narrowed" });
+    setAnnouncement(t("graphCanvas.held.narrowed", { limit: number.format(limit) }));
+  });
+  // One group per step: the next step sees the places the closed one gave back.
+  const overStep = over ? state.open.length + pulledIds.length : -1;
+  useEffect(() => {
+    if (overStep >= 0) onOver();
+  }, [overStep]);
+
+  function groupOf(id: string): HeldGroup | undefined {
+    return data?.groups.find((g) => g.id === id);
+  }
+
+  function nameOf(id: string): string {
+    const group = groupOf(id);
+    if (group !== undefined) return groupName(group, words);
+    return stepName(id, words);
+  }
+
+  /**
+   * A step on the canvas: the new state, recorded in the canvas's history so Ctrl+Z takes it
+   * back (frames 6 and 25). Taking back or applying again does nothing once the levels changed:
+   * the groups it named are another grouping's.
+   */
+  function change(label: string, next: HeldState) {
+    const before = state;
+    setState(next);
+    recorder.current?.(
+      label,
+      () => setState((s) => (s.levels === before.levels ? before : s)),
+      () => setState((s) => (s.levels === next.levels ? next : s)),
+    );
+  }
+
+  function open(id: string) {
+    const group = groupOf(id);
+    if (group === undefined) return;
+    setMessage(null);
+    const plan = planOpen(group, limit, taken);
+    const name = groupName(group, words);
+    if (plan.kind === "open") {
+      change(t("graphCanvas.step.opened", { name }), {
+        ...state,
+        open: [...state.open, { group: id, max: plan.max, partial: false, edges: freeEdges }],
+        trail: id,
+      });
+      setAnnouncement(
+        t("graphCanvas.held.announce.opened", {
+          name,
+          nodes: number.format(group.nodes),
+          taken: number.format(taken - 1 + group.nodes),
+          limit: number.format(limit),
+        }),
+      );
+      return;
+    }
+    if (plan.kind === "divide") {
+      change(t("graphCanvas.step.opened", { name }), {
+        ...state,
+        expand: [...state.expand, id],
+        trail: id,
+      });
+      setAnnouncement(
+        t("graphCanvas.held.announce.divided", { name, nodes: number.format(group.nodes) }),
+      );
+      return;
+    }
+    setMessage({ kind: plan.kind, group: id, name, nodes: group.nodes, free: plan.free });
+    setAnnouncement(
+      plan.kind === "full"
+        ? t("graphCanvas.held.full", {
+            name,
+            nodes: number.format(group.nodes),
+            free: number.format(plan.free),
+            limit: number.format(limit),
+          })
+        : t("graphCanvas.held.tooLarge", {
+            name,
+            nodes: number.format(group.nodes),
+            free: number.format(plan.free),
+          }),
+    );
+  }
+
+  function openBest(id: string, free: number) {
+    setMessage(null);
+    const max = Math.max(1, Math.min(free, BEST_CONNECTED));
+    change(t("graphCanvas.step.opened", { name: nameOf(id) }), {
+      ...state,
+      open: [...state.open, { group: id, max, partial: true, edges: freeEdges }],
+      trail: id,
+    });
+  }
+
+  function close(id: string) {
+    const name = nameOf(id);
+    change(t("graphCanvas.step.closedOne", { name }), closeGroup(state, id));
+    setAnnouncement(t("graphCanvas.held.announce.closed", { name }));
+  }
+
+  /** The path's crumb: closes everything below `id`. */
+  function closeUnder(id: string) {
+    change(t("graphCanvas.step.closedBelow", { name: nameOf(id) }), closeBelow(state, id));
+  }
+
+  function closeAll() {
+    setMessage(null);
+    change(t("graphCanvas.step.closed"), closeBelow(state, null));
+  }
+
+  function pullBack(nodeId: string, name: string) {
+    change(t("graphCanvas.step.pulledBack", { name }), {
+      ...state,
+      pulled: state.pulled.filter((p) => p.id !== nodeId),
+    });
+  }
+
+  function pull(hit: HeldHit) {
+    const drawnOpen = state.open.some((o) => hit.path.includes(o.group));
+    const name = nodeCaption(hit.node, caption);
+    if (!drawnOpen && !state.pulled.some((p) => p.id === hit.node.id)) {
+      // A pulled-out node takes a place like any other (the whole draw limit).
+      if (taken >= limit || state.pulled.length >= MAX_PULLED) {
+        setMessage({ kind: "full", group: "", name, nodes: 1, free: 0 });
+        setAnnouncement(
+          t("graphCanvas.held.full", {
+            name,
+            nodes: number.format(1),
+            free: number.format(0),
+            limit: number.format(limit),
+          }),
+        );
+        return;
+      }
+      // The pulled request answers all pulled nodes again: its own last edges are free for it.
+      const pulledEdges = freeEdges + (pulledQuery.data?.edges.length ?? 0);
+      change(t("graphCanvas.step.pulled", { name }), {
+        ...state,
+        pulled: [...state.pulled, { id: hit.node.id, path: hit.path }],
+        pulledEdges,
+      });
+    }
+    setAnnouncement(t("graphCanvas.held.announce.pulled", { name }));
+  }
+
+  function setLevels(levels: GroupLevel[]) {
+    setMessage(null);
+    setState({ ...initialHeld(levels), pulled: state.pulled });
+  }
+
+  const canvas: HeldCanvas | null =
+    composed === null
+      ? null
+      : {
+          view: composed.view,
+          open,
+          close,
+          pullBack: (nodeId, name) => pullBack(nodeId, name),
+          isPulled: (nodeId) => state.pulled.some((p) => p.id === nodeId),
+          openLevels: () => setLevelsOpen(true),
+          setRecorder: (record) => {
+            recorder.current = record;
+          },
+        };
+
+  const drawnGraphs = useMemo(
+    () =>
+      composed === null
+        ? null
+        : graphs.map((g, i) => (i === heldAt ? { ...g, graph: composed.graph } : g)),
+    [graphs, heldAt, composed],
+  );
+
+  const trail = state.trail === null ? [] : ancestry(state.trail);
+  const levelsText = state.levels
+    .map((level) =>
+      level.by === "label"
+        ? t("graphCanvas.held.level.label")
+        : level.label === undefined
+          ? level.key
+          : t("graphCanvas.held.levelFor", { key: level.key, label: level.label }),
+    )
+    .join(" › ");
+  const groupCount = data?.groups.length ?? 0;
+  const groupsText =
+    new Intl.PluralRules(language).select(groupCount) === "one"
+      ? t("graphCanvas.held.count.group.one", { count: number.format(groupCount) })
+      : t("graphCanvas.held.count.group.other", { count: number.format(groupCount) });
+
+  return (
+    <div className={narrow ? "graph-held graph-held--narrow" : "graph-held"} ref={measure}>
+      <div className="graph-held__bar">
+        <p className="graph-held__status">
+          {narrow ? null : <>{t("graphCanvas.held.grouped", { levels: levelsText })} </>}
+          {t("graphCanvas.held.drawn", {
+            groups: groupsText,
+            nodes: countText(t, language, "node", data?.totals.nodes ?? held.nodes),
+          })}{" "}
+          <span className="graph-held__places">
+            {t("graphCanvas.held.places", {
+              // Never more than the limit, also for the moment before groups close.
+              taken: number.format(Math.min(taken, limit)),
+              limit: number.format(limit),
+            })}
+          </span>
+          {held.complete ? null : (
+            <span className="graph-held__incomplete">{t("graphCanvas.held.incomplete")}</span>
+          )}
+          {narrow ? null : (
+            <>
+              {" "}
+              <span className="graph-held__hint">{t("graphCanvas.held.notYet")}</span>
+            </>
+          )}
+          {narrow || moreHeld === 0 ? null : (
+            <>
+              {" "}
+              <span className="graph-held__hint">
+                {t("graphCanvas.held.moreHeld", { count: number.format(moreHeld) })}
+              </span>
+            </>
+          )}
+        </p>
+        <div className="graph-held__tools">
+          <Button size="small" aria-expanded={levelsOpen} onClick={() => setLevelsOpen((v) => !v)}>
+            {t("graphCanvas.held.groups")}
+          </Button>
+          {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
+            <Button size="small" variant="ghost" onClick={closeAll}>
+              {t("graphCanvas.held.closeAll")}
+            </Button>
+          ) : null}
+        </div>
+        <HeldSearch
+          held={held}
+          levels={state.levels}
+          caption={caption}
+          words={words}
+          onShow={pull}
+          onLost={setSearchLost}
+        />
+      </div>
+      {trail.length === 0 ? null : (
+        <nav className="graph-held__path" aria-label={t("graphCanvas.held.path")}>
+          <ol className="graph-held__crumbs">
+            <li>
+              <Button size="small" variant="ghost" onClick={closeAll}>
+                {t("graphCanvas.held.all")}
+              </Button>
+            </li>
+            {trail.map((id, i) => (
+              <li key={id}>
+                {i === trail.length - 1 ? (
+                  <span className="graph-held__crumb" aria-current="location">
+                    {nameOf(id)}
+                  </span>
+                ) : (
+                  <Button size="small" variant="ghost" onClick={() => closeUnder(id)}>
+                    {nameOf(id)}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+      {levelsOpen ? (
+        <LevelsCard
+          levels={state.levels}
+          schema={panelGraph.graph.schema}
+          onChange={setLevels}
+          arcs={arcsOn}
+          onArcs={setArcsOn}
+          onClose={() => setLevelsOpen(false)}
+        />
+      ) : null}
+      {message === null ? null : (
+        <HeldMessage
+          message={message}
+          narrow={narrow}
+          limit={limit}
+          onBest={openBest}
+          onDivide={() => {
+            setMessage(null);
+            setLevelsOpen(true);
+          }}
+          onCloseAll={closeAll}
+          onReread={() => {
+            setMessage(null);
+            reread();
+          }}
+        />
+      )}
+      <p className="visually-hidden" role="status">
+        {announcement}
+      </p>
+      <div className="graph-held__canvas">
+        {drawnGraphs === null || canvas === null ? (
+          <Skeleton variant="panel" className="panel-skeleton" />
+        ) : (
+          children(drawnGraphs, canvas)
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The name of a group the overview does not draw (a search hit's path): its last step. */
+function stepName(id: string, words: GroupWords): string {
+  const steps = id.split("/");
+  if (steps.length === 1) return rootLabel(id) ?? words.none(undefined);
+  const last = steps.at(-1) ?? "";
+  const [key, value] = last.split("=");
+  if (value === undefined) {
+    if (last === "~other") return words.rest();
+    if (last === "~none") return words.none(undefined);
+    return decode(last);
+  }
+  if (value === "~other") return words.rest();
+  if (value === "~none") return words.none(decode(key ?? ""));
+  return decode(value);
+}
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function HeldMessage({
+  message,
+  narrow,
+  limit,
+  onBest,
+  onDivide,
+  onCloseAll,
+  onReread,
+}: {
+  message: Message;
+  /** A panel narrower than 280 px: the note is a line, not a box over the canvas (frame 15). */
+  narrow: boolean;
+  limit: number;
+  onBest: (group: string, free: number) => void;
+  onDivide: () => void;
+  onCloseAll: () => void;
+  onReread: () => void;
+}) {
+  const { t, language, dateLocale } = useI18n();
+  const number = new Intl.NumberFormat(language);
+  const Note = narrow ? NoteLine : Notice;
+  switch (message.kind) {
+    case "tooLarge":
+      return (
+        <Note
+          className="graph-held__message"
+          actions={
+            <span className="graph-held__actions">
+              <Button size="small" onClick={onDivide}>
+                {t("graphCanvas.held.divide")}
+              </Button>
+              <Button size="small" onClick={() => onBest(message.group, message.free)}>
+                {t("graphCanvas.held.showBest", {
+                  count: number.format(Math.min(message.free, BEST_CONNECTED)),
+                })}
+              </Button>
+            </span>
+          }
+        >
+          {t("graphCanvas.held.tooLarge", {
+            name: message.name,
+            nodes: number.format(message.nodes),
+            free: number.format(message.free),
+          })}
+        </Note>
+      );
+    case "full":
+      return (
+        <Note
+          className="graph-held__message"
+          actions={
+            <Button size="small" onClick={onCloseAll}>
+              {t("graphCanvas.held.closeAll")}
+            </Button>
+          }
+        >
+          {t("graphCanvas.held.full", {
+            name: message.name,
+            nodes: number.format(message.nodes),
+            free: number.format(message.free),
+            limit: number.format(limit),
+          })}
+        </Note>
+      );
+    case "expired":
+      return <Note className="graph-held__message">{t("graphCanvas.held.expired")}</Note>;
+    case "reread":
+      return (
+        <Note className="graph-held__message">
+          {rereadText(t, language, dateLocale, message.note)}
+        </Note>
+      );
+    case "missing":
+      return (
+        <Note className="graph-held__message">
+          {t("graphCanvas.held.missing", { names: message.missing.join(", ") })}
+        </Note>
+      );
+    case "narrowed":
+      return (
+        <Note className="graph-held__message">
+          {t("graphCanvas.held.narrowed", { limit: number.format(limit) })}
+        </Note>
+      );
+    case "rights":
+      return (
+        <Note className="graph-held__message" tone="danger">
+          {t("graphCanvas.held.rights")}
+        </Note>
+      );
+    case "error":
+      return (
+        <Note
+          className="graph-held__message"
+          tone="danger"
+          actions={
+            <Button size="small" onClick={onReread}>
+              {t("graphCanvas.held.reread")}
+            </Button>
+          }
+        >
+          {message.text}
+        </Note>
+      );
+  }
+}
+
+/**
+ * A note as a line of text with its buttons, for panels narrower than 280 px: nothing floats or
+ * boxes over a canvas that small (frame 15). Danger still reads first, in words, never in colour
+ * alone.
+ */
+function NoteLine({
+  tone,
+  actions,
+  className,
+  children,
+}: {
+  tone?: "info" | "danger";
+  actions?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <p
+      className={[
+        className,
+        "graph-held__line",
+        tone === "danger" ? "graph-held__line--danger" : "",
+      ]
+        .filter((part) => part !== undefined && part !== "")
+        .join(" ")}
+    >
+      {children} {actions}
+    </p>
+  );
+}
+
+/** Search in the whole held result, not only in what is drawn (frame 12, D17). */
+function HeldSearch({
+  held,
+  levels,
+  caption,
+  words,
+  onShow,
+  onLost,
+}: {
+  held: HeldRef;
+  levels: readonly GroupLevel[];
+  caption: string;
+  words: GroupWords;
+  onShow: (hit: HeldHit) => void;
+  onLost: (error: Error) => void;
+}) {
+  const { t, language } = useI18n();
+  const id = useId();
+  const [text, setText] = useState("");
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(text.trim()), SEARCH_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  const search = useQuery({
+    queryKey: [SEARCH_KEY, held.orgId, held.resultId, levels, settled],
+    queryFn: ({ signal }) =>
+      searchHeld(held, { levels, text: settled, limit: SEARCH_LIMIT }, signal),
+    enabled: settled !== "",
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+  const number = new Intl.NumberFormat(language);
+  const pathText = (path: string[]) => path.map((group) => stepName(group, words)).join(" › ");
+  // A lost result goes to the panel, which reads it again once (frame 17).
+  const lost = search.error !== null && goneCauseOf(search.error) !== null ? search.error : null;
+  useEffect(() => {
+    if (lost !== null) onLost(lost);
+  }, [lost, onLost]);
+  return (
+    <div className="graph-held__search">
+      <label className="visually-hidden" htmlFor={id}>
+        {t("graphCanvas.held.search.label")}
+      </label>
+      <Input
+        id={id}
+        type="search"
+        value={text}
+        placeholder={t("graphCanvas.held.search.label")}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && text !== "" && !isComposingKey(event)) {
+            event.stopPropagation();
+            setText("");
+          }
+        }}
+      />
+      {settled === "" ? null : (
+        <section className="graph-held__hits" aria-label={t("graphCanvas.held.search.hits")}>
+          {search.isPending ? (
+            <p className="graph-held__hint">{t("graphCanvas.held.search.searching")}</p>
+          ) : search.data === undefined ? (
+            <p className="graph-held__hint">
+              {reasonText(t, errorReason(search.error) ?? { reason: "" }) ??
+                t("graphCanvas.held.search.failed")}
+            </p>
+          ) : search.data.total === 0 ? (
+            <p className="graph-held__hint">{t("graphCanvas.held.search.none")}</p>
+          ) : (
+            <>
+              <p className="graph-held__hint">
+                {t("graphCanvas.held.search.total", {
+                  shown: number.format(search.data.hits.length),
+                  total: number.format(search.data.total),
+                })}
+              </p>
+              <ul className="graph-held__hit-list">
+                {search.data.hits.map((hit) => (
+                  <li key={hit.node.id} className="graph-held__hit">
+                    <span className="graph-held__hit-name">{nodeCaption(hit.node, caption)}</span>
+                    <span className="graph-held__hint">
+                      {[
+                        hit.node.labels.join(", "),
+                        hit.path.length === 0
+                          ? null
+                          : t("graphCanvas.held.search.in", { path: pathText(hit.path) }),
+                      ]
+                        .filter((part) => part !== null && part !== "")
+                        .join(" · ")}
+                    </span>
+                    <Button size="small" onClick={() => onShow(hit)}>
+                      {t("graphCanvas.held.search.show")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** "Gruppen": up to three levels, from outside in (frame 5, D8 and D9). */
+function LevelsCard({
+  levels,
+  schema,
+  onChange,
+  arcs,
+  onArcs,
+  onClose,
+}: {
+  levels: readonly GroupLevel[];
+  schema: GraphSet["schema"];
+  onChange: (levels: GroupLevel[]) => void;
+  /** Whether edges between open groups are bundled from 2,000 on (frame 5, D15). */
+  arcs: boolean;
+  onArcs: (on: boolean) => void;
+  onClose: () => void;
+}) {
+  const { t, language } = useI18n();
+  const titleId = useId();
+  const allKeys = [...new Set(Object.values(schema.propertyKeys).flat())].sort();
+  const keysOf = (label: string | undefined) =>
+    label === undefined ? allKeys : [...(schema.propertyKeys[label] ?? [])].sort();
+  const set = (at: number, level: GroupLevel) =>
+    onChange(levels.map((l, i) => (i === at ? level : l)));
+  return (
+    <Card
+      className="graph-held__levels"
+      aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !isComposingKey(event)) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <CardBody>
+        <h3 id={titleId} className="graph-held__levels-title">
+          {t("graphCanvas.held.levels.title")}
+        </h3>
+        <p className="graph-held__hint">{t("graphCanvas.held.levels.hint")}</p>
+        <ol className="graph-held__level-list">
+          {levels.map((level, at) => {
+            const scope = level.by === "property" ? level.label : undefined;
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a level is its place
+              <li key={at} className="graph-held__level">
+                <span className="graph-held__level-number">
+                  {t("graphCanvas.held.levels.level", { n: at + 1 })}
+                </span>
+                <Select
+                  aria-label={t("graphCanvas.held.levels.by", { n: at + 1 })}
+                  value={level.by === "label" ? "label" : `p:${level.key}`}
+                  onChange={(value) =>
+                    set(
+                      at,
+                      value === "label"
+                        ? { by: "label" }
+                        : {
+                            by: "property",
+                            key: value.slice(2),
+                            ...(scope === undefined ? {} : { label: scope }),
+                          },
+                    )
+                  }
+                >
+                  {at === 0 || levels.slice(0, at).every((l) => l.by !== "label") ? (
+                    <option value="label">{t("graphCanvas.held.level.label")}</option>
+                  ) : null}
+                  {keysOf(scope).map((key) => (
+                    <option key={key} value={`p:${key}`}>
+                      {key}
+                    </option>
+                  ))}
+                </Select>
+                {at === 0 || level.by !== "property" ? null : (
+                  <Select
+                    aria-label={t("graphCanvas.held.levels.only", { n: at + 1 })}
+                    value={scope ?? ""}
+                    onChange={(value) => {
+                      const { label: _label, ...rest } = level;
+                      set(at, value === "" ? rest : { ...rest, label: value });
+                    }}
+                  >
+                    <option value="">{t("graphCanvas.held.levels.allNodes")}</option>
+                    {schema.labels.map((label) => (
+                      <option key={label} value={label}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                {level.by !== "property" ? null : (
+                  <Select
+                    aria-label={t("graphCanvas.held.levels.unit", { n: at + 1 })}
+                    value={level.unit ?? ""}
+                    onChange={(value) => {
+                      const { unit: _unit, ...rest } = level;
+                      set(
+                        at,
+                        value === "year" || value === "quarter" || value === "month"
+                          ? { ...rest, unit: value }
+                          : rest,
+                      );
+                    }}
+                  >
+                    <option value="">{t("graphCanvas.held.levels.asValue")}</option>
+                    <option value="year">{t("graphCanvas.held.levels.year")}</option>
+                    <option value="quarter">{t("graphCanvas.held.levels.quarter")}</option>
+                    <option value="month">{t("graphCanvas.held.levels.month")}</option>
+                  </Select>
+                )}
+                {at === 0 ? null : (
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    onClick={() => onChange(levels.filter((_, i) => i !== at))}
+                  >
+                    {t("graphCanvas.held.levels.remove", { n: at + 1 })}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <div className="graph-held__actions">
+          <Button
+            size="small"
+            disabled={levels.length >= MAX_LEVELS || allKeys.length === 0}
+            onClick={() => {
+              const key = allKeys[0];
+              if (key !== undefined) onChange([...levels, { by: "property", key }]);
+            }}
+          >
+            {t("graphCanvas.held.levels.add")}
+          </Button>
+          <Button size="small" variant="ghost" onClick={onClose}>
+            {t("graphCanvas.held.levels.done")}
+          </Button>
+        </div>
+        {levels.length >= MAX_LEVELS ? (
+          <p className="graph-held__hint">{t("graphCanvas.held.levels.max")}</p>
+        ) : null}
+        <Checkbox
+          label={t("graphCanvas.held.levels.arcs", {
+            count: new Intl.NumberFormat(language).format(ARC_FROM),
+          })}
+          checked={arcs}
+          onChange={(event) => onArcs(event.currentTarget.checked)}
+        />
+      </CardBody>
+    </Card>
+  );
+}

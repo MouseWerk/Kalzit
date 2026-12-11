@@ -11,7 +11,7 @@ import { GRAPH_GROUPS, type GraphGroup } from "./algoSteps";
 import type { StepType } from "./steps";
 import "../features/dashboards/ui/shared.css";
 import "../components/iconButton.css";
-import "../components/kbd.css";
+import { Kbd } from "../components/Kbd";
 import "../shell/shellUx.css";
 import "./analysis.css";
 
@@ -206,7 +206,7 @@ function EnterAdds() {
   return (
     <span className="step-catalog__keys" aria-hidden="true">
       {before}
-      <kbd className="kbd">{t("analysis.catalog.enterKey")}</kbd>
+      <Kbd>{t("analysis.catalog.enterKey")}</Kbd>
       {after}
     </span>
   );

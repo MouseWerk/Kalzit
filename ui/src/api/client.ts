@@ -38,6 +38,7 @@ const SERVER_ERROR_CODE_SET: Record<ServerErrorCode, true> = {
   query_rejected: true,
   ai_unavailable: true,
   ai_provider_error: true,
+  network_profile_unavailable: true,
   busy: true,
   internal: true,
 };
@@ -191,6 +192,11 @@ export interface RequestOptions {
    * refused while a session ends.
    */
   sessionless?: boolean | undefined;
+  /**
+   * Sent even while the page goes away (`fetch` keepalive): a release the server should still
+   * get when the tab closes. Only small bodies.
+   */
+  keepalive?: boolean | undefined;
 }
 
 /**
@@ -344,7 +350,7 @@ export async function request(
 ): Promise<unknown> {
   const { signal, release } = requestSignal(options);
   try {
-    return await sendRequest(method, path, body, signal);
+    return await sendRequest(method, path, body, signal, options?.keepalive === true);
   } finally {
     release();
   }
@@ -355,9 +361,13 @@ async function sendRequest(
   path: string,
   body: unknown,
   signal: AbortSignal | undefined,
+  keepalive = false,
 ): Promise<unknown> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const init: RequestInit = { method, credentials: "same-origin", headers };
+  if (keepalive) {
+    init.keepalive = true;
+  }
   if (signal !== undefined) {
     init.signal = signal;
   }

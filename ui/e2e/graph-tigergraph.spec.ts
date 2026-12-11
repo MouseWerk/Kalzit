@@ -1,6 +1,7 @@
 import type { Locator, Page, Request } from "@playwright/test";
 import type { GraphSet, QueryRequest, QueryResponse } from "../src/api/generated/shapes";
 import { Api, unique } from "./support/api";
+import { fulfillStream } from "./support/graphStream";
 import { t } from "./support/i18n";
 import { expect, signInOwner, test } from "./support/test";
 
@@ -59,8 +60,10 @@ function graphAnswer(refId: string, graph: GraphSet): QueryResponse {
 /** Answers the panel's stored query and the explorer's free queries; keeps the latter. */
 async function recordTigerGraph(page: Page): Promise<QueryRequest[]> {
   const sent: QueryRequest[] = [];
-  await page.route(/\/api\/orgs\/[^/]+\/dashboards\/[^/]+\/panels\/[^/]+\/query$/, (route) =>
-    route.fulfill({ json: graphAnswer("A", BASE) }),
+  // The panel reads its stored query as a stream (board Graph087).
+  await page.route(
+    /\/api\/orgs\/[^/]+\/dashboards\/[^/]+\/panels\/[^/]+\/query\/stream$/,
+    (route) => fulfillStream(route, graphAnswer("A", BASE)),
   );
   await page.route(/\/api\/orgs\/[^/]+\/query$/, (route, request: Request) => {
     const body = request.postDataJSON() as QueryRequest;
