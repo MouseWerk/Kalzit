@@ -13,7 +13,7 @@ und Server führen dieselben Schritte mit denselben Regeln aus, daher stimmt ein
 
 Im Panel-Editor (Reiter **Schritte**) und in Explore (**Schritte und Aktionen**):
 
-1. Drücke **Schritt hinzufügen**: Der Katalog zeigt die Schritte für die Datenform des Ergebnisses
+1. Drücke **Schritt hinzufügen**: Der Katalog zeigt die Schritte für die Form des Ergebnisses
    in sechs Gruppen (Felder, Zeilen, Zusammenführen, Umformen, Rechnen, Darstellung), die zuletzt
    genutzten Schritte und rechts eine Vorschau des Schritts unter dem Zeiger auf den ersten Zeilen
    deines Ergebnisses. Suche nach Name, Beschreibung oder einem gängigen Fachwort (rename, merge,
@@ -37,7 +37,7 @@ Tabelle hinzu.
 
 Felder werden per Name geschrieben oder in eckigen Klammern, wenn der Name Leer- oder Sonderzeichen
 enthält: `[Revenue (€)] * 1.19`. Die Ausdruckssprache wird geparst und auf Typen geprüft und nie
-als Code ausgeführt; ein Ausdruck hat höchstens 2000 Zeichen.
+als Code ausgeführt; ein Ausdruck hat höchstens 2.000 Zeichen.
 
 | Ausdruck | Ergebnis |
 |---|---|

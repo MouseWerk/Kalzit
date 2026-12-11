@@ -3,7 +3,7 @@
 # Datenquellen
 
 Eine Datenquelle ist eine Verbindung zu einer Datenbank oder einem Dienst, den Kalzit abfragt.
-Datenquellen gehören zu einer Organisation. API: [data sources and queries](../../api/datasources.md).
+Datenquellen gehören zu einer Organisation. API: [Datenquellen und Abfragen](../../api/datasources.md).
 
 ## Die Liste
 
@@ -21,7 +21,7 @@ oder mehr), **Nicht erreichbar**, **Test fehlgeschlagen**, **Nicht getestet**, *
 
 **Details** öffnet ein Seitenpanel mit vier Tabs:
 
-- **Übersicht**: Art, Datenformen (**Tabelle**, **Dokumente**, **Graph**), wann sie getestet
+- **Übersicht**: Art, Formen (**Tabelle**, **Dokumente**, **Graph**), wann sie getestet
   wurde, und die Aktionen **In Explore öffnen**, **Testen** und **Bearbeiten**.
 - **Zugriff**: dein eigener Zugriff (**Abfragen**, **Abfragen und bearbeiten**, **Abfragen,
   bearbeiten und Zugriff verwalten** oder **Gespeicherte Abfragen in Dashboards**) und wer über
@@ -30,7 +30,7 @@ oder mehr), **Nicht erreichbar**, **Test fehlgeschlagen**, **Nicht getestet**, *
   letzten Tages.
 - **Verlauf**: was mit der Quelle geschehen ist und wer es getan hat.
 
-![Das Seitenpanel einer SQLite-Quelle neben der Liste: In Explore öffnen, Testen und Bearbeiten, die Tabs Übersicht, Zugriff, Nutzung und Verlauf und die Übersicht mit Art, Adresse, Datenform, Datum des Hinzufügens, deinem Zugriff und dem letzten Verbindungstest](../../screenshots/data-source-details-light.png)
+![Das Seitenpanel einer SQLite-Quelle neben der Liste: In Explore öffnen, Testen und Bearbeiten, die Tabs Übersicht, Zugriff, Nutzung und Verlauf und die Übersicht mit Art, Adresse, Form, Datum des Hinzufügens, deinem Zugriff und dem letzten Verbindungstest](../../screenshots/data-source-details-light.png)
 
 Bearbeiter und höher sehen und fragen jede Datenquelle ab; Betrachter sehen nur die Quellen, die
 ihnen gegeben sind. Der Server prüft den Zugriff bei jeder Anfrage.
@@ -56,7 +56,7 @@ hinzufügen** in der Liste oder im Menü **Neu**.
 
 PostgreSQL, MySQL und MariaDB sowie MongoDB lassen sich **Als Verbindungs-String** eingeben
 (`postgres://user@host:5432/database?sslmode=require`, `mysql://...`, `mongodb://...` oder
-`mongodb+srv://...`) statt in Feldern. Felder und String bleiben im Gleichschritt. Ein Passwort, das
+`mongodb+srv://...`) statt in Feldern. Felder und String gleichen sich laufend ab. Ein Passwort, das
 du einfügst, wandert ins Passwortfeld und erscheint nur als Punkte. Alles, was der String angibt und
 wofür es hier keine Einstellung gibt, wird abgelehnt statt verworfen.
 
@@ -107,7 +107,7 @@ es anbietet.
 
 ### Grenzen für jede Quelle
 
-**Zeitlimit für Abfragen in Sekunden** (1 bis 3600) und **Zeilenlimit** für diese Quelle; die
+**Zeitlimit für Abfragen in Sekunden** (1 bis 3.600) und **Zeilenlimit** für diese Quelle; die
 serverweiten Grenzen (standardmäßig 30 s und 100.000 Zeilen) sind das Maximum. Ein Ergebnis, das am
 Zeilenlimit abgeschnitten wurde, sagt das.
 
@@ -156,8 +156,7 @@ und Databricks für eine API- oder Workspace-Adresse hinter einem Intranet-Gatew
 | [Jira](jira.md) Cloud, Data Center 10.3+ (JQL) | Bereitstellung, Adresse, E-Mail und API-Token (Cloud) oder persönliches Zugriffstoken (Data Center), CA-Zertifikat (Data Center), Vorgänge je Abfrage, Personen in Arbeitsprotokollen ausblenden | frame, graph |
 | [Zabbix](zabbix.md) 6.4+ (Item-Verlauf) | Zabbix-URL, API-Token, CA-Zertifikat | frame |
 
-Jede Art endet mit dem Zeitlimit für Abfragen und dem Zeilenlimit. Dezimalkomma und Trennzeichen
-einer Datei lassen sich setzen oder auf automatisch lassen; eine `.csv`-, `.tsv`- oder `.txt`-Datei
+Jede Art endet mit dem Zeitlimit für Abfragen und dem Zeilenlimit. Dezimalzeichen und Trennzeichen einer Datei lassen sich setzen oder auf automatisch lassen; eine `.csv`-, `.tsv`- oder `.txt`-Datei
 wird als CSV gelesen, `.json` als JSON und `.ndjson` oder `.jsonl` als NDJSON.
 
 MongoDB kann mehr, als Dokumente zu liefern. Das Panel **Feldverteilung** zählt die Datenbank über
@@ -179,7 +178,7 @@ schickt jede Abfrage mit `readonly=1`, fügt das Ergebnisformat selbst hinzu und
 `SETTINGS`- und `FORMAT`-Klauseln sowie Tabellenfunktionen ab, die Dateien lesen oder andere Server
 erreichen (`file`, `url`, `s3`, `remote`, `mysql`, ...). Nutze `--` für Kommentare. Kalzit schickt
 das Zeitlimit für Abfragen als `max_execution_time` und bittet den Server, eine Abfrage zu stoppen,
-wenn Kalzit auflegt. Ein Benutzer, dessen Profil schon `readonly = 1` ist, muss erlauben, dass sich
+wenn Kalzit die Verbindung trennt. Ein Benutzer, dessen Profil schon `readonly = 1` ist, muss erlauben, dass sich
 diese beiden Einstellungen ändern (`changeable_in_readonly`), oder `readonly = 2` verwenden.
 
 Das native Protokoll arbeitet genauso: dieselbe Prüfung, `readonly=1` und Parameter bei jeder
@@ -225,7 +224,7 @@ der Anmeldeablauf auf eine ältere, schwächere Form herabstufen. Mit TLS vertra
 eingegebenen **CA-Zertifikat** oder sonst den in Kalzit eingebauten öffentlichen
 Zertifizierungsstellen (nicht dem Zertifikatsspeicher des Systems). Die schreibgeschützte
 Transaktion hält keine Funktion auf, die in einer autonomen Transaktion schreibt, deshalb sind die
-Rechte der Anmeldung die echte Grenze: gib ihr `CREATE SESSION`, `SELECT` auf das, was sie lesen
+Rechte der Anmeldung die echte Grenze: Gib ihr `CREATE SESSION`, `SELECT` auf das, was sie lesen
 soll, und kein `EXECUTE` über das hinaus, was die Abfragen brauchen. Sequenzen (`NEXTVAL`,
 `CURRVAL`) werden abgelehnt.
 
@@ -455,7 +454,7 @@ aber nur die, die lesen, aus einer geprüften Liste; der Server prüft jede Abfr
   `betweenness_centrality.get`, `degree_centrality.get` und `weakly_connected_components.get`.
   Abgelehnt: die Online-Module (`set`, `update`, `reset`), Loader, Exporter und `periodic` sowie
   `cycles.get` und `node_similarity.*`, deren Aufwand mit dem Graphen zu schnell wächst. Memgraph
-  erzwingt keine lesenden Transaktionen und stoppt keinen laufenden Algorithmus, starte Memgraph
+  erzwingt keine lesenden Transaktionen und stoppt keinen laufenden Algorithmus; starte Memgraph
   also mit einem Abfrage-Timeout (`--query-execution-timeout-sec`, standardmäßig 600; senke ihn für
   geteilte Server): Dort ist die Liste die einzige Grenze.
 - APOC-Prozeduren bleiben abgelehnt, ebenso jede Prozedur, die nicht auf der Liste steht.
@@ -500,7 +499,7 @@ auszuführen.
 
 Quellen dürfen auf private Netze und localhost zeigen. Immer abgelehnt werden Kalzits eigener
 Datenordner und seine Datenbank, Link-Local- und Cloud-Metadaten-Adressen sowie SQLite- oder andere
-Dateien außerhalb der Ordner, die ein Administrator erlaubt hat (die Server-Einstellungen
+Dateien außerhalb der Ordner, die ein Server-Admin erlaubt hat (die Server-Einstellungen
 **datasources.sqlite_dirs** und **datasources.file_dirs**). Administratoren können Quellen weiter auf
 eine Liste von Hosts und Netzen beschränken (**datasources.allowed_targets**). Eine abgelehnte
 Adresse zeigt „Der Server erlaubt keine Verbindungen zu dieser Adresse“. Nur ein Admin der

@@ -37,8 +37,7 @@ Wo das Binary liegt, entscheidet, wer es aktualisiert:
   sudo install -o root -g root -m 0755 kalzit-<version>-linux-x64 /usr/local/bin/kalzit
   ```
 
-- **Updates durch Kalzit** (Verwaltung > Updates installiert selbstständig, mit automatischer
-  Rückkehr, wenn die neue Version nicht gesund startet): Das Binary und sein Ordner gehören dem
+- **Updates durch Kalzit** (Verwaltung > Updates installiert selbstständig, mit automatischer Rückkehr, wenn die neue Version nicht fehlerfrei startet): Das Binary und sein Ordner gehören dem
   Systemkonto des Dienstes.
 
   ```sh
@@ -149,7 +148,7 @@ WantedBy=multi-user.target
 - `ImportCredential=` braucht systemd 254 oder neuer. Bei einem älteren systemd verwendest du
   stattdessen `LoadCredentialEncrypted=kalzit-secrets-key:/etc/credstore.encrypted/kalzit-secrets-key`
   (oder `LoadCredential=` für einen Schlüssel in `/etc/credstore`).
-- Die Härtung lässt übrig, was die Plugin-Sandbox braucht (User-, IPC- und Netzwerk-Namespaces,
+- Die Härtung lässt zu, was die Plugin-Sandbox braucht (User-, IPC- und Netzwerk-Namespaces,
   Landlock, seccomp). `sudo -u kalzit /usr/local/bin/kalzit sandbox-check` listet die Schutzmaßnahmen
   auf, die Plugins bekommen.
 - **Ubuntu 23.10 und neuer** verweigern User-Namespaces für Programme ohne ein AppArmor-Profil, das
@@ -185,7 +184,7 @@ stehen im Journal: `journalctl -u kalzit`.
   beim ersten Start; sichere vorher ([Sichern und wiederherstellen](backup.md)). Die Seite Updates
   kann auch ein Release für `kalzit update apply` herunterladen und prüfen
   ([Anleitung zu Updates](../../operations/de/updates.md#über-die-befehlszeile-installieren)); das
-  behält das vorige Binary und kehrt zu ihm zurück, wenn das neue nicht gesund startet.
+  behält das vorige Binary und kehrt zu ihm zurück, wenn das neue nicht fehlerfrei startet.
 - **Updates durch Kalzit:** Verwaltung > Updates, **Jetzt installieren** oder eine geplante Zeit im
   Wartungsfenster ([Aktualisieren](upgrading.md)).
 

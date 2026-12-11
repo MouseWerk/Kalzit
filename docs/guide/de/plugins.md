@@ -11,8 +11,8 @@ oder einem Herausgeber-Schlüssel, den ein Server-Admin hinzugefügt hat. Plugin
 vertrauen und sie freigeben ist Sache der Server-Admins; Organisationen können ein Plugin für sich
 sperren. API: [plugins](../../api/plugins.md).
 
-Die Seite ist **Einstellungen > Plugins**, in der Gruppe **Server**, mit drei Tabs: **Installiert**,
-**Katalog** und **Signatur und Vertrauen**. Jeder Tab hat eine eigene Adresse (`/settings/plugins`,
+Die Seite ist **Einstellungen > Plugins**, in der Gruppe **Server**, mit drei Reitern: **Installiert**,
+**Katalog** und **Signatur und Vertrauen**. Jeder Reiter hat eine eigene Adresse (`/settings/plugins`,
 `#catalog`, `#trust`), und jedes Plugin eine eigene Seite (`/settings/plugins/<plugin id>`).
 
 ## Installierte Plugins
@@ -27,7 +27,7 @@ Aktualisierungen, den Katalog und ob unsignierte Plugins erlaubt sind. **Alle**,
 - **Plugin**: seinen Namen und seine ID, die zugleich die ID seiner Datenquellen-Art oder seines
   Panel-Typs ist.
 - **Art**: **Datenquelle**, **Panel** oder **App**.
-- **Herausgeber, Signatur**: den Herausgeber, wie das Manifest ihn nennt (ein neutrales Abzeichen,
+- **Herausgeber, Signatur**: den Herausgeber, wie das Manifest ihn nennt (ein neutrales Badge,
   keine bestätigte Identität), und die Signatur: **Von Kalzit signiert**, **Signiert** mit der
   Schlüssel-ID in Vierergruppen, **Unsigniert** oder **Schlüssel nicht mehr vertraut**.
 - **Version**, mit einer Aktualisierung, die auf Freigabe wartet.
@@ -85,7 +85,7 @@ darin läuft, und der Dialog zeigt die Prüfungen aus seiner Antwort:
 4. **Plattform passt**: die Plattformen, die das Paket enthält, und die dieses Servers.
 5. **Kalzit-Version passt**.
 6. Bei einer Aktualisierung: **Ersetzt Version …** oder **wartet auf Freigabe**, wenn sie neue Ziele
-   erreicht (die installierte Version läuft solange weiter).
+   erreicht (die installierte Version läuft so lange weiter).
 
 Darunter listet **Berechtigungen, die du erteilst** die Netzwerkziele. Bei einer Aktualisierung sind
 Ziele, die sie hinzufügt, als **neu in** der Version markiert und fett gesetzt, die anderen als **wie
@@ -127,7 +127,7 @@ Die Seite zeigt ID, Herausgeber, Signatur, Lizenz und Installationsdatum des Plu
   Sandbox-Schichten, die auf diesem Server wirken und fehlen.
 - **Manifest-Datei**: `kalzit-plugin.toml` aus dem Paket, wie signiert.
 - **Berechtigungen**: alles, was dem Plugin erteilt wurde.
-- **Protokoll**: stdout und stderr des Prozesses (die letzten 2000 Zeilen), auf Wunsch auf stderr
+- **Protokoll**: stdout und stderr des Prozesses (die letzten 2.000 Zeilen), auf Wunsch auf stderr
   gefiltert, aktualisierbar und als Textdatei herunterladbar.
 - **Genutzt in**: die Datenquellen der Art des Plugins in jeder Organisation.
 
@@ -175,7 +175,7 @@ Der Katalog ist eine signierte Liste von Plugins zum Installieren. Er ist **stan
 solange er aus ist, baut Kalzit für ihn keine Verbindung auf. Installieren aus einer Datei
 funktioniert immer, mit oder ohne ihn.
 
-Um ihn zu nutzen, trägt ein Server-Administrator im Tab Katalog die **Adresse des Katalogs** ein,
+Um ihn zu nutzen, trägt ein Server-Admin im Reiter **Katalog** die **Adresse des Katalogs** ein,
 eine `https://`-Adresse der Liste, und schaltet **Katalog verwenden** ein. Standardmäßig gibt es
 keine Adresse; es kann der Katalog des Projekts sein oder dein eigener Spiegel im internen Netz. Die
 Liste muss mit Kalzits Plugin-Schlüssel signiert sein oder mit einem Herausgeber-Schlüssel, den du
@@ -188,7 +188,7 @@ alle** legt fest, wie oft Kalzit ihn lädt (standardmäßig alle 24 Stunden). **
 (standardmäßig an) schickt die Liste und die Plugin-Downloads über den Proxy aus **Netzwerk, HTTPS
 und Proxy**; ausgeschaltet gehen sie direkt hinaus. Ohne Proxy dort ändert es nichts. Die vier
 Einstellungen lassen sich auch in der Umgebung setzen (`KALZIT_SETTING_PLUGINS_CATALOG_ENABLED`,
-`..._URL`, `..._REFRESH_HOURS`, `..._USE_PROXY`); der Tab zeigt sie dann nur lesbar.
+`..._URL`, `..._REFRESH_HOURS`, `..._USE_PROXY`); der Reiter zeigt sie dann schreibgeschützt.
 
 Kalzit lädt die Liste selbst, mit denselben Zielregeln wie für Datenquellen (erlaubte Ziele,
 Metadaten-Adressen abgelehnt), nur über HTTPS, und schickt nichts außer seiner Version und
@@ -201,7 +201,7 @@ Plattform. Es übernimmt eine Liste nur, wenn
 - sie nicht abgelaufen ist: Jede Liste sagt, bis wann sie gilt (höchstens 31 Tage), und eine
   abgelaufene Liste bietet nichts zum Installieren an.
 
-Schlägt eine Prüfung fehl, sagt der Tab warum und behält die zuvor übernommene Liste; **Jetzt
+Schlägt eine Prüfung fehl, sagt der Reiter, warum, und behält die zuvor übernommene Liste; **Jetzt
 aktualisieren** versucht es sofort erneut.
 
 Die Liste zeigt jedes Plugin mit seiner Art, Version, seinem Herausgeber, dem Schlüssel, der es
@@ -212,8 +212,8 @@ zeigt die Schlüssel-ID, die Größe des Pakets, die Quelle und SHA-256. **Insta
 aktualisieren** (angeboten, wenn die Liste eine neuere Version hat als die installierte) lädt das
 Paket herunter und öffnet dieselbe Prüfung wie **Aus Datei installieren**: Das Paket muss genau das
 sein, das die Liste nennt (Größe, SHA-256, ID, Version, Art, Schlüssel und Netzwerkziele), signiert
-mit einem vertrauenswürdigen Schlüssel (nie unsigniert, egal was der Schalter für unsignierte
-Plugins sagt), und danach folgt jede Prüfung einer Datei, mit den Berechtigungen zum Erteilen, bevor
+mit einem vertrauenswürdigen Schlüssel (nie unsigniert, egal, was der Schalter für unsignierte
+Plugins sagt), und danach folgen alle Prüfungen wie bei einer Datei, mit den Berechtigungen zum Erteilen, bevor
 irgendetwas läuft. Bis eine Version hier installiert ist, sind ihre Art und Netzwerkziele das, was
 die Liste sagt, und als **laut Katalog** markiert; sobald ihr Paket hier ist, sind es die des Pakets
 selbst. Für ein unsigniert installiertes Plugin wird eine signierte Version in der Liste nicht als
@@ -225,10 +225,10 @@ eine Visualisierung im Panel-Editor wie nach einer Installation aus einer Datei.
 
 Die Liste kann Versionen zurückziehen (zum Beispiel nach einem Sicherheitsproblem): Sie sind als
 **Zurückgezogen** markiert und lassen sich nicht installieren, und eine installierte Version, die
-die Liste zurückzieht, wird oben im Tab genannt, mit dem Grund. Das Aktualisieren der Liste von Hand
+die Liste zurückzieht, wird oben im Reiter genannt, mit dem Grund. Das Aktualisieren der Liste von Hand
 und jede Installation daraus stehen im Audit-Log, ebenso Änderungen ihrer Einstellungen.
 
-<picture><source media="(prefers-color-scheme: light)" srcset="../../screenshots/gallery/plugins-catalog-light.webp"><img src="../../screenshots/gallery/plugins-catalog-dark.webp" alt="Der Tab Katalog: eine signierte Liste von Datenquellen- und Panel-Plugins zum Installieren oder Aktualisieren"></picture>
+<picture><source media="(prefers-color-scheme: light)" srcset="../../screenshots/gallery/plugins-catalog-light.webp"><img src="../../screenshots/gallery/plugins-catalog-dark.webp" alt="Der Reiter „Katalog“: eine signierte Liste von Datenquellen- und Panel-Plugins zum Installieren oder Aktualisieren"></picture>
 
 ## Plugins der Organisation
 
@@ -246,7 +246,7 @@ In **Datenquelle hinzufügen** haben die Plugin-Arten eine eigene Gruppe, **Aus 
 laufen in einer Sandbox), jede mit den Buchstaben des Plugins und „Plugin von *Herausgeber* ·
 *Version*“. Das Formular nutzt die Beschriftungen und Hilfetexte aus dem Manifest des Plugins in
 deiner Sprache. In der Liste der Datenquellen trägt eine Quelle mit Plugin-Art ein neutrales
-Abzeichen **Plugin · *Herausgeber***.
+Badge **Plugin · *Herausgeber***.
 
 In Explore und im Panel-Editor nimmt eine Quelle mit Plugin-Art ihre Abfrage als ein JSON-Objekt, in
 der Form, die das Plugin beschreibt (siehe seine Dokumentation); Kalzit schickt sie so, wie sie
@@ -256,7 +256,7 @@ geschrieben ist.
 
 Ein installiertes, freigegebenes und eingeschaltetes Panel-Plugin ist eine Visualisierung wie die
 eingebauten: im Panel-Editor unter **Visualisierung**, nach den eingebauten Typen, mit einem
-Abzeichen **Plugin** und dem Herausgeber, den sein Manifest nennt. Seine Optionen erscheinen unter
+Badge **Plugin** und dem Herausgeber, den sein Manifest nennt. Seine Optionen erscheinen unter
 **Optionen der Visualisierung**, gebildet aus dem Manifest des Plugins.
 
 Das Panel zeichnet die Ergebnisse der eigenen Abfragen des Panels, sonst nichts: Es läuft in einem
@@ -310,7 +310,7 @@ die Schichten, die wirken, und alle, die auf diesem Server fehlen:
   lokale Konten lesen dürfen, ist dort eine Warnung.
 - **Linux**: Landlock (das Dateisystem nur lesbar und nur dort sichtbar, wo nötig), ein
   seccomp-Filter, der Netzwerk-Sockets und andere riskante Systemaufrufe ablehnt, und, wo das System
-  es erlaubt, User und Network Namespaces. Ohne Landlock starten Plugins nicht, außer **Plugins ohne
+  es erlaubt, User- und Network-Namespaces. Ohne Landlock starten Plugins nicht, außer **Plugins ohne
   Landlock ausführen** ist an, und sie laufen nie, während Kalzit als `root` läuft.
 
 Ein Plugin hat **kein eigenes Netzwerk**. Es bittet Kalzit um jede Verbindung, und Kalzit verbindet

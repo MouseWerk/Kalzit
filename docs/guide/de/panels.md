@@ -26,8 +26,8 @@ Rücken umgewandelt. Wie Panels platziert, bearbeitet und gespeichert werden, st
 
 ## Optionen, die jedes Panel hat
 
-**Feldoptionen** (bei Frame-Panels) gelten für alle Felder und lassen sich je Feld oder Reihe
-überschreiben. Sie sind gruppiert als:
+**Feldoptionen** (bei Panels für Tabellen) gelten für alle Felder und lassen sich je Feld oder Reihe
+überschreiben. Sie sind so gruppiert:
 
 - **Einheit und Anzeige**: **Einheit**, **Nachkommastellen**, **Anzeigename**, **Text bei
   fehlendem Wert**.
@@ -41,13 +41,13 @@ Rücken umgewandelt. Wie Panels platziert, bearbeitet und gespeichert werden, st
 ### Einheiten
 
 Das Menü **Einheit** ist gruppiert: Allgemein (Zahl ohne Einheit, kurz, Prozent 0 bis 100,
-Prozent 0 bis 1, Teile pro Million), Daten (Bytes binär und dezimal, Bits), Raten (Bytes, Bits,
-Operationen, Anfragen pro Sekunde, Anfragen pro Minute), Dauern (Nanosekunden bis Tage), Währung,
-Energie und Elektrizität (Watt, Wattstunde, Volt, Ampere, Hertz), Temperatur (Celsius,
+Prozent 0 bis 1, Millionstel), Datenmengen (Bytes binär und dezimal, Bits), Raten (Bytes, Bits,
+Vorgänge, Anfragen pro Sekunde, Anfragen pro Minute), Dauer (Nanosekunden bis Tage), Währung,
+Energie und Strom (Watt, Wattstunde, Volt, Ampere, Hertz), Temperatur (Celsius,
 Fahrenheit, Kelvin) sowie Datum und Uhrzeit (Datum und Uhrzeit, ISO 8601, Zeit ab jetzt). **Von
 der Datenquelle** behält die Einheit, die die Quelle meldet; **Eigenes Suffix…** schreibt deinen
 eigenen Text hinter den Wert. Von Hand eingetippte Einheiten in älteren Panels bleiben ein
-einfaches Suffix. **Nachkommastellen** leer wählt je Wert eine sinnvolle Anzahl.
+einfaches Suffix. Bleibt **Nachkommastellen** leer, wählt Kalzit je Wert eine sinnvolle Anzahl.
 
 ### Schwellenwerte
 
@@ -67,7 +67,7 @@ mit einem ungültigen Muster wird nicht gespeichert, und die Meldung nennt das P
 
 ### Farben
 
-Unter **Farben** das **Farbschema**:
+Unter **Farben** wählst du das **Farbschema**:
 
 | Schema | Wirkung |
 |---|---|
@@ -77,7 +77,7 @@ Unter **Farben** das **Farbschema**:
 | Verlauf grün-gelb-rot, blau, grau | Ein Verlauf von der ersten Reihe bis zur letzten |
 
 Wähle für jede Reihe (die ersten paar; den Rest über **Abweichungen je Feld**) eine Farbe, eine
-Linienart und eine Deckkraft. Eine Farbe ist eine Palettenfarbe, ein Ton (OK, Warnung, Kritisch,
+Linienart und eine Deckkraft. Eine Farbe ist eine Palettenfarbe, ein Ton (In Ordnung, Warnung, Kritisch,
 Neutral) oder **Eigene Farbe** als `#rrggbb`; eine eigene Farbe bleibt in heller und dunkler
 Darstellung gleich, und der Editor zeigt ihren Kontrast zum Panel und warnt, wenn er für Linien zu
 gering ist (3:1).
@@ -120,8 +120,8 @@ Der **Diagrammstil**:
 - **Zeichnen als**: Linien, Balken oder Punkte.
 - **Linienverlauf**: linear, geglättet, Stufe davor, Stufe danach. **Linienstärke** (0 bis 10 px)
   und **Linienart** (durchgezogen, gestrichelt, gepunktet).
-- **Fläche**: keine, voll oder schraffiert, mit **Deckkraft der Fläche** und einem
-  **Farbverlauf** (ausblendend, Farbton oder ein Schema aus den Schwellenwerten).
+- **Fläche**: keine, gefüllt oder schraffiert, mit **Deckkraft der Fläche** und einem
+  **Farbverlauf** (auslaufend, Farbton oder ein Schema aus den Schwellenwerten).
 - **Punkte zeigen**: wenn Platz ist, immer, nie, mit einer **Punktgröße**.
 - **Lücken verbinden**: nie, immer oder bis zu einer Dauer; **Linie unterbrechen nach** einer
   Dauer.
@@ -132,8 +132,8 @@ Der **Diagrammstil**:
 
 Jede Diagrammoption lässt sich über eine Abweichung je Reihe setzen. Ein Panel mit einer Reihe
 zeichnet in einem ruhigen Stil: eine helle Linie auf Dunkel (dunkel auf Hell), 2 px, geglättet,
-mit einer ausblendenden Schraffur darunter. Für den älteren Stil (1 px, gerade, ohne Fläche) setze
-Linienstärke 1, linearen Linienverlauf und Fläche keine und wähle unter Farbe eine Farbe für die
+mit einer auslaufenden Schraffur darunter. Für den älteren Stil (1 px, gerade, ohne Fläche) setze
+die Linienstärke auf 1, den Linienverlauf auf linear und die Fläche auf keine und wähle unter Farbe eine Farbe für die
 Reihe. Die Pfeiltasten links und rechts lesen die Werte zu einem Zeitpunkt vor.
 
 ![Diagrammstile der Zeitreihe](../../screenshots/graph-styles-light.png)
@@ -320,15 +320,14 @@ kodiert. Um ein anderes Dashboard mit dem Wert als Variable zu öffnen, schreib
 Startwerte seiner Variablen (eine Variable mit festen Werten nur einen ihrer Werte, eine Variable
 mit einem Wert den ersten von mehreren; eine Konstante behält ihren eigenen) und nimmt sie dann
 aus der Adresse heraus. Der Host einer Webadresse wird ausgeschrieben: Platzhalter und Variablen
-gehören in Pfad, Abfrageteil oder Fragment, nie in den Host. Der Panel-Editor hält
-**Übernehmen** zurück, bis jeder Datenlink ein Feld, einen Titel und eine erlaubte Adresse hat.
+gehören in Pfad, Abfrageteil oder Fragment, nie in den Host. Der Panel-Editor sperrt **Übernehmen**, bis jeder Datenlink ein Feld, einen Titel und eine erlaubte Adresse hat.
 
 Wo Links erscheinen: Der Dokument-Explorer bietet die Links eines Felds an, solange sein Wert
 ausgewählt ist (bei einem ganzen ausgewählten Dokument die Links all seiner Felder), die
 Dokumentkarte unter ihrem Titel und das Panel Pfade mit jedem Knoten und
 jeder Kante eines Pfads. Ein Link erscheint nur, wo das Feld einen einfachen Wert hat. Der Server
 lehnt beim Speichern des Dashboards andere Adressen ab (`javascript:`, `data:`, `mailto:` oder
-eine andere Website ohne Schema), höchstens 20 Links pro Panel, und Links öffnen sich immer mit
+eine andere Website ohne Schema) und erlaubt höchstens 20 Links pro Panel; Links öffnen sich immer mit
 `rel="noopener noreferrer"`.
 
 ![Dokumente als Baum, Schema und Verteilung](../../screenshots/dashboard-documents-dark.png)
@@ -439,11 +438,11 @@ dann was.
   neutralen Ton. Ein Wert behält seine Farbe, wenn sich das Ergebnis ändert.
 - **Dann** für Knoten: Farbe, Größe, Form (Kreis, Quadrat, Raute, Dreieck, Sechseck), Icon, Rahmen
   (durchgezogen oder gestrichelt, immer neutral), Beschriftung (Text mit `{property}`) und
-  Abzeichen (höchstens sechs Zeichen). Für Kanten: Farbe, Breite, Strichart (durchgezogen,
+  Badge (höchstens sechs Zeichen). Für Kanten: Farbe, Breite, Strichart (durchgezogen,
   gestrichelt, gepunktet), Beschriftung und Pfeil.
 - **Farben** kommen aus der Datenpalette (acht), zwei neutralen Tönen und Gut, Warnung, Kritisch;
   nie die Akzentfarbe. Bei einer Zustandsfarbe bittet der Editor um ein zweites Zeichen
-  (Abzeichen, Form oder Icon).
+  (Badge, Form oder Icon).
 - **Reihenfolge**: Regeln gelten von oben nach unten; setzen zwei dasselbe Ziel, gewinnt die
   untere. Alt+Pfeil hoch und Alt+Pfeil runter verschieben eine Regel. Eine Regel lässt sich
   ausschalten, ruht (und sagt warum), solange ihre Property im Ergebnis fehlt, und nennt die
@@ -453,13 +452,13 @@ dann was.
 
 Die Legende unter der Zeichnung nennt jede Regel in Worten mit ihren Treffern; ein Klick wählt sie
 aus. Der Knopf **Stil** im Panel-Kopf öffnet dieselbe Liste an der Seite: beim Ansehen eines
-Dashboards gilt eine Änderung dort nur für deine Ansicht, gespeichert wird im Bearbeiten-Modus.
+Dashboards gilt eine Änderung dort nur für deine Ansicht, gespeichert wird im Bearbeitungsmodus.
 Tabellen aus einem Graphen (Knoten- oder Kanten-Tabellen) nehmen dieselben Regeln: die Farbe als
-Punkt vor dem Wert, der sie bestimmt, Icon und Abzeichen an der Beschriftung, eine
+Punkt vor dem Wert, der sie bestimmt, Icon und Badge an der Beschriftung, eine
 Beschriftungs-Regel ersetzt den Text; dort gewinnt eine Regel vor Farbschema, Schwellenwerten und
 Wertzuordnungen der Spalte, und das Panel sagt es. Die Icons sind eine Auswahl von rund 360
 [Lucide](https://lucide.dev)-Icons (ISC), aufgeführt in den Hinweisen zu Dritten. Bei erzwungenen
-Farben fallen die Farben der Regeln weg; Form, Rahmen, Icon, Abzeichen und Beschriftung bleiben.
+Farben fallen die Farben der Regeln weg; Form, Rahmen, Icon, Badge und Beschriftung bleiben.
 
 Einen Knoten auszuwählen öffnet seine Details neben der Zeichnung (in schmalen Panels darüber):
 Labels, typisierte Properties, Kanten und Komponente sowie seine Nachbarn, gruppiert nach
@@ -484,8 +483,7 @@ Details.
 Die Werkzeuge der Zeichenfläche in der Kopfzeile des Panels (nach dem Trenner, vor Export; in
 einem schmalen Panel stehen manche unter **Weitere Werkzeuge**) bestimmen, wie der Zeiger wählt (**Zeiger** V,
 **Rechteck** R, **Lasso** L; Umschalt nimmt dazu, Alt nimmt weg, ein Doppelklick hält das
-Werkzeug fest), öffnen die **Suche** (F), tragen **Rückgängig** und **Wiederholen** mit dem
-Verlauf dieser Ansicht und zoomen. Einen Knoten zu ziehen verschiebt ihn und heftet ihn dort an,
+Werkzeug fest), öffnen die **Suche** (F), bieten **Rückgängig** und **Wiederholen** für den Verlauf dieser Ansicht und zoomen. Einen Knoten zu ziehen verschiebt ihn und heftet ihn dort an,
 wo du ihn loslässt; **Lösen** (P) lässt das Layout ihn wieder platzieren. Beim Ansehen merkt sich
 der Server deine angehefteten Knoten, ihre Plätze und was du ausgeblendet hast, für dich; im
 Panel-Editor werden angeheftete Knoten mit dem Panel für alle gespeichert. Bleibt der Zeiger auf
@@ -501,7 +499,7 @@ nicht dazu. Alle Tasten stehen unter **Graph** in der Tastaturhilfe (?).
 
 ![Ein Netzwerk-Panel mit einem ausgewählten Kunden und den Details neben der Zeichnung](../../screenshots/graph-inspector-dark.png)
 
-Der **Explorer** (in der Werkzeugleiste einschaltbar, mit der Panel-Option von Anfang an an) lädt
+Der **Explorer** (in der Werkzeugleiste einschaltbar, mit der Panel-Option von Anfang an eingeschaltet) lädt
 die Nachbarn eines Knotens Schritt für Schritt: Jeder Schritt erscheint in der Zeile **Schritte**,
 ein Klick auf einen früheren Schritt nimmt alle späteren zurück (ab drei mit Rückfrage), ein
 Schritt, der noch lädt, lässt sich abbrechen, und **Rückgängig** (Strg+Z) und **Von vorn** nehmen

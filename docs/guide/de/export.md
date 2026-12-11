@@ -37,7 +37,7 @@ Export wird im [Audit-Log](administration.md#audit-log) festgehalten, mit Format
 |---|---|
 | CSV, für Excel und andere Tabellenkalkulationen | UTF-8 mit Byte Order Mark, damit Excel Umlaute richtig liest, CRLF-Zeilenenden. **Deutsch** verwendet Semikolon und Dezimalkomma, **Englisch** Komma und Dezimalpunkt. Zeiten sind ISO 8601 in UTC. Text, der mit `=`, `+`, `-` oder `@` beginnt, bekommt ein vorangestelltes `'`, damit eine Tabellenkalkulation ihn nie als Formel ausführt. |
 | Excel-Arbeitsmappe (.xlsx) | Ein Blatt mit fetter, fixierter Kopfzeile und typisierten Zellen: Zahlen, Wahr/Falsch und Zeiten sind Zellen ihres Typs. Sehr große ganze Zahlen und Zeiten vor 1900 sind Text; Text wird an der Zellgrenze von Excel bei 32.767 Zeichen abgeschnitten. |
-| JSON | Das Ergebnis als Frame, mit seinen Feldern und Typen. |
+| JSON | Das Ergebnis als Tabelle (`frame`), mit ihren Feldern und Typen. |
 
 ### Dokumente
 
@@ -123,7 +123,7 @@ CSV dieses Recht brauchen.
   „ausgelastet“, und du kannst es erneut versuchen.
 - Eine Datei hat höchstens 256 MiB; Excel-Dateien haben höchstens 1.048.575 Zeilen und 16.384
   Spalten. Dateien werden zuerst auf der Festplatte des Servers erstellt und dann gesendet, damit
-  große Exporte seinen Speicher nicht füllen. Du kannst einen Export gleichzeitig haben. Ein
+  große Exporte seinen Speicher nicht füllen. Du kannst immer nur einen Export gleichzeitig laufen lassen. Ein
   Download, der mittendrin abbricht (etwa wenn die Verbindung abreißt oder dein Browser eine Minute
   lang nicht mehr liest), wird nicht gespeichert: Exportiere erneut.
 - Jede Abfrage hat das Zeitlimit für Abfragen, wie in Explore. Hat die Datenquelle geantwortet,

@@ -11,7 +11,7 @@ Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der A
 
 | Einstellung | Bedeutung |
 |---|---|
-| URL des Query-Dienstes | Etwa `http://couchbase.intern:8093`, oder `https://...:18093` mit TLS |
+| URL des Query-Dienstes | Etwa `http://couchbase.intern:8093` oder `https://...:18093` mit TLS |
 | Benutzername, Passwort | Die Anmeldung; das Passwort wird verschlüsselt gespeichert |
 | CA-Zertifikat | Eine eigene CA in PEM, für HTTPS mit einem Zertifikat deiner CA |
 | Benutzer mit Schreibrechten erlauben | Standardmäßig aus; siehe unten |
@@ -70,9 +70,9 @@ Abfragesprachen-Leitfaden ([SQL++](query-languages.md#couchbase)).
 
 ## Wenn etwas nicht klappt
 
-- **Der Couchbase-Benutzer hat Rollen über das Lesen hinaus**: gib dem Benutzer nur
+- **Der Couchbase-Benutzer hat Rollen über das Lesen hinaus**: Gib dem Benutzer nur
   `query_select` und `data_reader`, oder lass es von einem Datenquellen-Admin erlauben.
-- **hat keinen Index, den diese Abfrage nutzen kann**: die Collection hat keinen Index; ein
+- **hat keinen Index, den diese Abfrage nutzen kann**: Die Collection hat keinen Index; ein
   Administrator kann einen primären Index anlegen.
 - **Couchbase hat die Anweisung in einer lesenden Anfrage abgelehnt**: die Anweisung hätte
   geschrieben.

@@ -71,7 +71,7 @@ Markierung **Bearbeiten**, und die Werkzeugzeile zeigt **Einstellungen**, **Bear
   Schritte, Optionen, ...) oder Zeile für Zeile unter **Als JSON** (hinzugefügte Zeilen mit `+`,
   entfernte mit `-`). Es fragt nach einer optionalen Nachricht (bis zu 500 Zeichen), die im
   Verlauf erscheint. Jedes Speichern ist eine neue Version, und du bleibst im Bearbeitungsmodus.
-  Zeitraum oder Variablenwert im Bearbeitungsmodus zu ändern ändert nur, was du siehst; weichen
+  Änderst du im Bearbeitungsmodus den Zeitraum oder den Wert einer Variablen, ändert das nur deine Ansicht; weichen
   sie von den gespeicherten ab, bietet der Dialog zum Speichern **Aktuellen Zeitraum als Standard
   des Dashboards speichern** und **Aktuelle Variablenwerte als Standard speichern** an. Ohne
   Haken bleiben die gespeicherten Standardwerte. **Als Kopie speichern…** lässt das gespeicherte
@@ -103,13 +103,13 @@ Im Bearbeitungsmodus bietet **Hinzufügen** (Suche mit „Was möchtest du hinzu
 
 Eine Zeile gruppiert Panels unter einem Titel und lässt sich einklappen. **Zeile hinzufügen** legt
 eine an; ein Panel kommt über seine Einstellung **Zeile** im Panel-Editor in eine Zeile
-(„Außerhalb aller Zeilen“ lässt es draußen). Eine Zeile zu entfernen behält ihre Panels. Eine
+(„Außerhalb aller Zeilen“ lässt es draußen). Entfernst du eine Zeile, bleiben ihre Panels erhalten. Eine
 Zeile kann sich für jeden Wert einer Variablen wiederholen, die mehrere Werte erlaubt: Die Zeile
 mit all ihren Panels erscheint einmal je ausgewähltem Wert.
 
 ## Der Panel-Editor
 
-Ein Panel hinzuzufügen und zu bearbeiten öffnet eine eigene Seite mit einer Adresse, die du neu
+Beim Hinzufügen und Bearbeiten eines Panels öffnet sich eine eigene Seite mit einer Adresse, die du neu
 laden oder teilen kannst (`.../panels/<id>/edit`, `.../panels/new`).
 
 ![Der ganzseitige Panel-Editor](../../screenshots/panel-editor-dark.png)
@@ -238,7 +238,7 @@ Filterleiste in der Werkzeugzeile. Eine Variable mit mehreren Werten ist ein Lis
 Strg oder Umschalt mit einem Klick, oder die Leertaste, weitere auswählen. Panels und Zeilen
 können sich je ausgewähltem Wert wiederholen.
 
-### Variablen über Datenformen hinweg
+### Variablen über Formen hinweg
 
 Einer Variablen ist es egal, welche Form sie gesetzt hat und welche Form sie liest. Ein Klick auf
 ein MongoDB-Dokument (Dokument-Explorer oder Karte), eine Tabellenzeile oder einen Graphknoten kann
@@ -251,7 +251,7 @@ die Beziehungen dieses Kunden in einem Graph-Panel zeigen:
 MATCH (c:Customer {customerId: $customerId})-[r]-(m) RETURN c, r, m
 ```
 
-Werte reisen immer als Parameter, nie als Text in einer Abfrage, deshalb bleibt Text mit
+Werte gehen immer als Parameter an die Datenbank, nie als Text in einer Abfrage, deshalb bleibt Text mit
 Anführungszeichen ein Wert. Ein per Klick gesetzter Wert ist Text; enthält eine Cypher-Property
 Zahlen, vergleiche mit `toInteger($customerId)`. GSQL nimmt Variablen nur als deklarierte
 Parameter: `$name` in GSQL-Code wird mit einem Hinweis abgelehnt. Ein dynamisches Label oder ein
@@ -363,7 +363,7 @@ Ein Bibliothekspanel wird einmal in einem Ordner abgelegt und von vielen Dashboa
 
 - Eines aus einem Panel machen: **Zum Bibliothekspanel machen…** im Panel-Editor.
 - Eines zu einem Dashboard hinzufügen: Menü Hinzufügen > **Bibliothekspanel**.
-- **Dashboards** > **Bibliothek** listet sie, mit wie vielen und welchen Dashboards jedes nutzen.
+- **Dashboards** > **Bibliothek** listet sie und zeigt, wie viele und welche Dashboards jedes nutzen.
   Ein Bibliothekspanel, das Dashboards noch zeigen, lässt sich nicht löschen.
 - Eine Änderung zu speichern verlangt eine Bestätigung („von N Dashboards gezeigt“). **Nur als
   Panel dieses Dashboards behalten** löst die Verbindung.

@@ -16,7 +16,7 @@ beantwortet:
 | Gruppe | Schritte |
 | --- | --- |
 | Zentralität | Grad, PageRank, Betweenness, Closeness, Eigenvektor, Harmonic |
-| Communities | Louvain, Leiden, Label Propagation, Verbundene Komponenten, Stark verbundene Komponenten, k-Core, Dreiecke und Clustering |
+| Communities | Louvain, Leiden, Label-Propagation, Zusammenhangskomponenten, Starke Zusammenhangskomponenten, k-Kern, Dreiecke und Clustering |
 | Ähnlichkeit | Jaccard, Overlap, Kosinus über Properties, k nächste Nachbarn |
 | Pfade | Kürzester Pfad, Alle kürzesten Pfade, Gewichteter Pfad, k kürzeste Pfade, Erreichbar in n Schritten |
 | Strukturen | Brücken, Gelenkpunkte, Zyklen |
@@ -36,7 +36,7 @@ Hinzufügen; nur ein Pfad braucht seine beiden Enden, die zuerst die ersten zwei
 Ergebnisses sind.
 
 Bei TigerGraph 4.x rechnen fünf Schritte in der Datenbank, sobald Kalzits eigene, nur lesende
-Algorithmus-Abfragen auf dem Graphen installiert sind: PageRank, Verbundene Komponenten, k-Core,
+Algorithmus-Abfragen auf dem Graphen installiert sind: PageRank, Zusammenhangskomponenten, k-Kern,
 Dreiecke und Clustering und Erreichbar in n Schritten. Der Katalog nennt für sie weiter den
 Kalzit-Server. Alle anderen Schritte, und diese fünf ohne die Abfragen, rechnen im Server, und der
 Schritt sagt, warum. Ein Admin installiert oder aktualisiert die Abfragen über die API mit dem
@@ -59,7 +59,7 @@ oder 0.8.4 installiert hat, rechnen im Server, bis ein Admin das Update bestäti
   Pfaden und Zyklen hören bei ihrer Höchstzahl auf und sagen „200 von mindestens 200 Zyklen“,
   statt eine Gesamtzahl zu behaupten. Eine Antwort der Datenbank, die Kalzit nicht lesen kann,
   bietet **Im Server rechnen** an.
-- **Ergebnisse können abweichen.** PageRank, Eigenvektor, Louvain, Leiden, Label Propagation und
+- **Ergebnisse können abweichen.** PageRank, Eigenvektor, Louvain, Leiden, Label-Propagation und
   nächste Nachbarn rechnen schrittweise; laufen sie in der Datenbank, sagt der Schritt, dass Werte
   zwischen Läufen leicht abweichen können.
 

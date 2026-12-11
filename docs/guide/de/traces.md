@@ -30,11 +30,11 @@ Span alle erfüllt:
 | `operation` | `"POST /checkout"` | Spans dieser Operation |
 | `tags` | `{"http.status_code": "500"}` | Spans mit diesen Attributwerten |
 | `minDuration`, `maxDuration` | `"250ms"`, `"2s"` | Spans, die mindestens oder höchstens so lange dauern |
-| `status` | `"error"` | Spans mit diesem Status (`ok`, `error`, `unset`; bei Jaeger prüft Kalzit ihn an den gefundenen Traces, nach dem Limit) |
+| `status` | `"error"` | Spans mit diesem Status (`ok`, `error`, `unset`; bei Jaeger prüft Kalzit ihn an den gefundenen Traces, nach der Grenze `limit`) |
 | `limit` | `20` | angefragte Traces: standardmäßig 100 bei Tempo, 20 bei Jaeger, höchstens 1.000 |
 
 Die Antwort ist eine **Tabelle** mit einer Zeile je Trace: `traceId`, `rootService`,
-`rootOperation`, `start`, `duration` (Millisekunden) und die Zählungen der Quelle (Tempo:
+`rootOperation`, `start`, `duration` (Millisekunden) und die Zähler der Quelle (Tempo:
 `matchedSpans`; Jaeger: `spans`, `errors`, `services`). Für Tempo schreibt Kalzit das TraceQL der
 Suche und zeigt es mit der Antwort (`executedQuery`), etwa
 `{ resource.service.name = "shop" && status = error }`; du kannst TraceQL auch selbst schreiben
@@ -63,8 +63,8 @@ Feldern von OpenTelemetry:
 | `attributes` | die Attribute des Spans (Jaeger: Tags), mit ihren Typen |
 | `events` | Ereignisse während des Spans (Jaeger: Logs): `time`, `name`, `attributes` |
 | `links` | Verweise auf andere Spans: `traceId`, `spanId`, `attributes` |
-| `resource` | die Attribute des Prozesses, der ihn geschrieben hat (`host.name`, ...) |
-| `scope` | die Instrumentierungs-Bibliothek, die ihn geschrieben hat: `name`, `version` |
+| `resource` | die Attribute des Prozesses, der ihn geschrieben hat (`host.name`, …) |
+| `scope` | die Instrumentierungsbibliothek, die ihn geschrieben hat: `name`, `version` |
 
 Mikrosekunden sind in den Zahlen eines Browsers genau, Nanosekunden nicht; darum bleiben Zeiten im
 Trace Mikrosekunden, und eine Tabelle der Spans zählt Zeit in Millisekunden wie jede andere

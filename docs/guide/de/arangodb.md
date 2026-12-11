@@ -73,7 +73,7 @@ FOR v, e, p IN 1..3 OUTBOUND 'persons/ada' knows
   RETURN p
 ```
 
-Ein Traversal, das Pfade (oder Kanten) zurückgibt, liefert einen Graphen: die Id eines Knotens ist
+Ein Traversal, das Pfade (oder Kanten) zurückgibt, liefert einen Graphen: Die ID eines Knotens ist
 die `_id` des Dokuments, sein Label die Collection, seine Eigenschaften das Dokument ohne `_id` und
 `_rev`; der Typ einer Kante ist ihre Kanten-Collection. Graph-Schritte, das Graph-Panel und der
 Explorer arbeiten damit wie mit jedem Graphen.
@@ -91,9 +91,9 @@ drei Schritte. Mehr Beispiele stehen im Abfragesprachen-Leitfaden
 
 ## Wenn etwas nicht klappt
 
-- **Der ArangoDB-Benutzer darf schreiben**: der Benutzer hat `rw` auf der Datenbank oder einer
+- **Der ArangoDB-Benutzer darf schreiben**: Der Benutzer hat `rw` auf der Datenbank oder einer
   Collection. Vergib stattdessen `ro`, oder lass es von einem Datenquellen-Admin erlauben.
-- **Kalzit kann die Zugriffsstufen nicht lesen**: der Benutzer darf seine Stufen nicht lesen, oder
+- **Kalzit kann die Zugriffsstufen nicht lesen**: Der Benutzer darf seine Stufen nicht lesen, oder
   es ist kein Benutzer gesetzt (ein Server ohne Anmeldung). Verwende einen Benutzer mit Passwort.
-- **ArangoDB hat mit einem Fehler geantwortet**: die Meldung stammt von ArangoDB, etwa ein
+- **ArangoDB hat mit einem Fehler geantwortet**: Die Meldung stammt von ArangoDB, etwa ein
   Syntaxfehler mit Zeile und Spalte.

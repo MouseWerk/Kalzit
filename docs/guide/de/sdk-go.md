@@ -5,9 +5,9 @@
 `github.com/MouseWerk/Kalzit/sdk/go` (`sdk/go` im Repository) ist ein Client für die öffentliche
 API von Kalzit in Go, ohne Abhängigkeiten außer der Standardbibliothek. Er meldet sich mit dem
 Token eines Dienstkontos an, liest Dashboards, Datenquellen und Alert-Regeln und führt Abfragen
-aus, deren Ergebnisse ihre eigene Datenform behalten (`QueryResult` mit `Frame`, `Documents`,
+aus, deren Ergebnisse ihre eigene Form behalten (`QueryResult` mit `Frame`, `Documents`,
 `Graph` oder `Trace`; `AsFrame`, `AsDocuments`, `AsGraph` und `AsTrace` lehnen ein Ergebnis
-anderer Datenform ab).
+anderer Form ab).
 
 ## Verwendung
 
@@ -51,9 +51,9 @@ for _, row := range frame.Rows() {
 | `Query`, `QueryOne` | `POST /api/orgs/{orgId}/query` | `datasources:query` |
 | `AlertRules`, `AlertRule` | `GET .../alerting/rules[/{id}]` | `alerts:read` |
 | `PauseAlertRule` | `POST .../alerting/rules/{id}/pause|resume` | `alerts:write` |
-| `Do` | jede Route unter `/api` | wie die Route es sagt |
+| `Do` | jede Route unter `/api` | was die Route verlangt |
 
-Werte in Frames behalten ihre JSON-Form: Zahlen als `float64`, `int64`-Werte als Dezimalstrings,
+Werte in einem `Frame` (Tabelle) behalten ihre JSON-Form: Zahlen als `float64`, `int64`-Werte als Dezimalstrings,
 Zeiten als Unix-Millisekunden, fehlende Werte als `nil`. Dokumente bleiben `json.RawMessage`,
 damit ihre typisierten Werte (`{"$type": "objectId", "value": ...}`) nicht verloren gehen. Fehler
 sind `*kalzit.Error` mit `Status`, `Code`, `Reason`, `Params`, `Field` und `RetryAfterSecs`; ein
@@ -63,4 +63,4 @@ Proxy oder eine private Zertifizierungsstelle (der Standard-Client wartet 60 Sek
 ## Entwickeln
 
 `gofmt -l .`, `go vet ./...` und `go test ./...` in `sdk/go`; CI führt sie unter Windows und Linux
-aus. Die Wire-Typen sind von Hand nach `server/src/shapes.rs` geschrieben; halte sie im Gleichschritt.
+aus. Die Wire-Typen sind von Hand nach `server/src/shapes.rs` geschrieben; halte sie mit dieser Datei synchron.
