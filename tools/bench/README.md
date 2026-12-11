@@ -20,7 +20,7 @@ generator without the other fails.
 |---|---|
 | `server/result/build/{10k,100k}` | building a graph answer from a source's nodes and edges (`GraphBuilder`, shared by Neo4j, Memgraph, TigerGraph); 10k is the default node limit |
 | `server/result/json/100k` | writing the whole answer as the JSON the client receives (what streaming will replace) |
-| `server/algorithms/*` | the graph algorithm steps on the Kalzit server (`algo::apply`), on all 100k nodes, the costly ones on the part their limits allow (betweenness and closeness 5k, similarity and link prediction 20k) |
+| `server/algorithms/*` | the graph algorithm steps on the Kalzit server (`algo::apply_owned`, on the graph the query route hands over; `pagerank-borrowed` with `algo::apply` on a borrowed graph), on all 100k nodes, the costly ones on the part their limits allow (betweenness and closeness 5k, similarity and link prediction 20k) |
 | `server/summary/merge-by-label/100k` | the summarizing step that exists today (`mergeNodes` by label) |
 | `ui/graph/first-draw/{5k,20k}` | the network panel, 5,000 (default) or 20,000 (most) of the 100,000 nodes: render call to the first frame that shows them (Sigma, WebGL) |
 | `ui/graph/settled/{5k,20k}` | render call to the frame that shows the force layout's result (layout in its worker) |
@@ -81,3 +81,10 @@ node tools/bench/compare.mjs --platform windows --criterion <target>/criterion -
 Noise: the medians of ten (server) and five (UI) samples, nothing else running (the benchmark
 phase waits for both legs and runs one platform after the other), and the threshold and floor
 above. A failed benchmark job reruns once to diagnose, like every job; it stays failed.
+
+Changes of meaning: since #590 `server/algorithms/*` measure a step on the graph the query route
+hands over (`algo::apply_owned`) instead of on a borrowed graph with its copy; the borrowed way is
+`server/algorithms/pagerank-borrowed/100k`. The Windows numbers of #590 come from a loaded
+machine (betweenness and closeness kept their earlier values); the Linux numbers of
+`server/algorithms/*` still describe the old meaning and need a rebaseline from the local CI's
+benchmark phase.

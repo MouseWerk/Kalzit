@@ -4,8 +4,11 @@
 //! - `result/*`: building a graph answer from a source's nodes and edges (`GraphBuilder`, what
 //!   Neo4j, Memgraph and TigerGraph share) and writing it as the JSON the client receives, the
 //!   answer streaming will replace;
-//! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server (`algo::apply`),
-//!   the costly ones (betweenness, closeness, similarity) on the part their limits allow;
+//! - `algorithms/*`: the graph algorithm steps as they run on the Kalzit server
+//!   (`algo::apply_owned`, on the graph the query route hands over; until #590 they measured
+//!   `algo::apply` on a borrowed graph, copy included), the costly ones (betweenness, closeness,
+//!   similarity) on the part their limits allow; `algorithms/pagerank-borrowed/100k` measures
+//!   `algo::apply` on a borrowed graph, as the canvas's quick actions and a library's answer run;
 //! - `summary/*`: the summarizing step that exists today (`mergeNodes` by label).
 //!
 //! `cargo bench -p kalzit --bench graph` runs them (criterion, ten samples each, the median
@@ -119,10 +122,22 @@ fn benches(c: &mut Criterion) {
         algo::apply(&kind, graph, &control()).unwrap_or_else(|e| panic!("{name}: {}", e.message));
         let label = format!("{name}/{}k", size / 1_000);
         group.bench_function(label, |b| {
-            // The answer is returned, so criterion drops it outside the measured time.
-            b.iter_batched(control, |ctl| algo::apply(&kind, graph, &ctl), BatchSize::PerIteration)
+            // As the query route runs a step: it hands the step the graph it answers
+            // (`algo::apply_owned`), so the step writes into it. The graph for each sample is
+            // copied, and the answer dropped, outside the measured time.
+            b.iter_batched(
+                || (control(), graph.clone()),
+                |(ctl, graph)| algo::apply_owned(&kind, graph, &ctl),
+                BatchSize::PerIteration,
+            )
         });
     }
+    // The way the canvas's quick actions and a source library's answer run a step: on a borrowed
+    // graph (`algo::apply`), so the answer copies the graph once. PageRank answers all of it.
+    let pagerank = step(json!({ "type": "centrality", "measure": "pageRank" }));
+    group.bench_function("pagerank-borrowed/100k", |b| {
+        b.iter_batched(control, |ctl| algo::apply(&pagerank, &full, &ctl), BatchSize::PerIteration)
+    });
     group.finish();
 
     let mut group = c.benchmark_group("summary");
