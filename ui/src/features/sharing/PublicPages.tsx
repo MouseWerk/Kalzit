@@ -19,6 +19,7 @@ import { MapEndpointsContext, NO_MAP_IMAGES, publicLinkMap } from "../../panels/
 import type { PanelModel } from "../dashboards/model";
 import { panelRange } from "../dashboards/panelTime";
 import { resolveRange, toLocalInput } from "../dashboards/timeRange";
+import { GRAPH_STREAM_PANELS } from "../datasources/reading";
 import { errorReason } from "../datasources/reasons";
 import {
   fetchPublicLink,
@@ -27,6 +28,7 @@ import {
   queryPublicPanel,
   SHARING_KEY,
 } from "./api";
+import { type PublicHeldEvents, queryPublicPanelStreamed, withFrozenViews } from "./heldShares";
 import {
   clampToWindow,
   dateText,
@@ -410,6 +412,16 @@ function LivePanel({
   onGone: () => void;
 }) {
   const standalone = model.targets.length === 0;
+  const queryClient = useQueryClient();
+  const panelKey = [SHARING_KEY, "public", token, "panel", panel.id] as const;
+  // A large graph is held on the server for all visitors (board Graph087, D18): an expired one is
+  // read again, a link that stopped working closes the page.
+  const held = useRef<PublicHeldEvents>({ onResultGone: () => {}, onLinkGone: () => {} });
+  held.current = {
+    onResultGone: () => void queryClient.invalidateQueries({ queryKey: panelKey }),
+    onLinkGone: onGone,
+  };
+  const streamed = GRAPH_STREAM_PANELS.has(panel.type);
   const timed: PanelModel = {
     ...model,
     ...(panel.timeFrom === undefined ? {} : { timeFrom: panel.timeFrom }),
@@ -426,12 +438,20 @@ function LivePanel({
     return clampToWindow(panelRange(timed, visitor, at), maxWindowMs, at, margin).range;
   }
   const result = useQuery({
-    queryKey: [SHARING_KEY, "public", token, "panel", panel.id, choiceKey(choice), tick],
+    queryKey: [...panelKey, choiceKey(choice), tick],
     queryFn: async ({ signal }) => {
+      const events: PublicHeldEvents = {
+        onResultGone: () => held.current.onResultGone(),
+        onLinkGone: () => held.current.onLinkGone(),
+      };
+      const read = (range: TimeRange) =>
+        streamed
+          ? queryPublicPanelStreamed(token, panel.id, range, events, signal)
+          : queryPublicPanel(token, panel.id, range, signal);
       const ask = async (range: TimeRange, cut: boolean) => ({
         range,
         shortened: cut,
-        response: await whenFree(() => queryPublicPanel(token, panel.id, range, signal), signal),
+        response: await whenFree(() => read(range), signal),
       });
       try {
         return await ask(rangeNow(clockSkewMs), false);
@@ -716,13 +736,18 @@ export function FrozenBoard({
   dashboard,
   results,
   range,
+  dashboardHref,
 }: {
   dashboard: PublicDashboard;
   results: Record<string, QueryResponse>;
   range: TimeRange;
+  /** The live dashboard, for readers who may open it (a closed group points there). */
+  dashboardHref?: string;
 }) {
   const { t } = useI18n();
   const texts = useMemo(() => variableTextsOf(dashboard), [dashboard]);
+  // Large graphs keep the view their canvas drew (board Graph087, D19).
+  const shown = useMemo(() => withFrozenViews(results, dashboardHref), [results, dashboardHref]);
   return (
     <SharedBoard
       dashboard={dashboard}
@@ -730,7 +755,7 @@ export function FrozenBoard({
         <SharedPanelBody
           model={model}
           range={range}
-          response={results[panel.id]}
+          response={shown[panel.id]}
           pending={false}
           failed={false}
           variables={texts}
