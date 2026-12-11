@@ -25,6 +25,10 @@ export interface ViewNode {
   shape: NodeShape;
   /** Nodes a cluster stands for (1 for a node). */
   members: number;
+  /** The group id of a held result's group this node stands for (board Graph087). */
+  held?: string;
+  /** Whether that group is open: its nodes are drawn next to it. */
+  heldOpen?: boolean;
 }
 
 export interface ViewEdge {
@@ -73,6 +77,20 @@ export interface ViewInput {
   labelGroup?: (label: number) => number;
   /** The shape of a label, by its label index (default: a circle for every label). */
   labelShape?: (label: number) => NodeShape;
+  /** The groups and bundles of a held result, drawn as clusters and merged edges. */
+  held?: HeldViewInput | null;
+}
+
+/**
+ * A held result's overview in the graph the panel draws (board Graph087): its groups are nodes
+ * of the graph that stand for many, its bundles edges that stand for many. Drawn as clusters, so
+ * layout, renderer, keyboard and table treat them as the label groups.
+ */
+export interface HeldViewInput {
+  /** By node id: the group, the nodes it stands for, its caption and whether it is open. */
+  groups: ReadonlyMap<string, { group: string; members: number; caption: string; open: boolean }>;
+  /** By edge id: the edges a bundle stands for. */
+  bundles: ReadonlyMap<string, number>;
 }
 
 /** The group of a ramp step (0 to 4): below -1, so it is neither a palette index nor neutral. */
@@ -91,7 +109,26 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
   const clusterIndex = new Map<number, number>();
   const clusterMembers: number[] = [];
 
+  const heldMembers: number[] = [];
   model.nodes.forEach((node, i) => {
+    const held = input.held?.groups.get(node.id);
+    if (held !== undefined) {
+      nodeOf[i] = nodes.length;
+      heldMembers.push(nodes.length);
+      nodes.push({
+        key: `h:${held.group}`,
+        node: -1,
+        cluster: node.label,
+        caption: held.caption,
+        group: node.label < 0 ? -1 : (input.labelGroup?.(node.label) ?? node.label),
+        size: MIN_NODE_SIZE,
+        shape: input.labelShape?.(node.label) ?? "circle",
+        members: held.members,
+        held: held.group,
+        heldOpen: held.open,
+      });
+      return;
+    }
     const grouped = input.cluster && !input.open.has(node.label);
     if (!grouped) {
       nodeOf[i] = nodes.length;
@@ -127,15 +164,17 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
     (nodes[at] as ViewNode).members++;
   });
 
-  if (clusterMembers.length > 0) {
+  if (clusterMembers.length > 0 || heldMembers.length > 0) {
+    const all = [...clusterMembers, ...heldMembers];
     const sizes = scaleValues(
-      clusterMembers.map((at) => (nodes[at] as ViewNode).members),
+      all.map((at) => (nodes[at] as ViewNode).members),
       MIN_NODE_SIZE * 2,
       MAX_NODE_SIZE * 1.5,
     );
-    clusterMembers.forEach((at, i) => {
+    all.forEach((at, i) => {
       const view = nodes[at] as ViewNode;
       view.size = sizes[i] ?? MAX_NODE_SIZE;
+      if (view.held !== undefined) return;
       view.caption = input.clusterCaption(
         model.labels[view.cluster] ?? input.unlabelled,
         view.members,
@@ -176,7 +215,7 @@ export function buildView(model: GraphModel, input: ViewInput): GraphView {
       edges.push({ key, source, target, width: 1, edge: -1, count: 0, type: "" });
     }
     edgeOf[i] = at;
-    (edges[at] as ViewEdge).count++;
+    (edges[at] as ViewEdge).count += input.held?.bundles.get(edge.id) ?? 1;
   });
   if (merged.size > 0) {
     const ats = [...merged.values()];

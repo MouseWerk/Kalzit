@@ -1,4 +1,5 @@
-import { ApiError, errorFromResponse, isRecord, requestLines } from "../../api/client";
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { ApiError, errorFromResponse, isRecord, request, requestLines } from "../../api/client";
 import type {
   Edge,
   ErrorBody,
@@ -11,16 +12,23 @@ import type {
   QueryRequest,
   QueryResponse,
 } from "../../api/generated/shapes";
-import { orgPath } from "./api";
+import { BUSY_RETRY } from "../../api/retry";
+import { READ_STOPPED } from "../dashboards/ui/errors";
+import { orgPath, send } from "./api";
+import type { HeldGraphSet, HeldRef, HeldSummary } from "./heldResults";
+import { startReading } from "./reading";
+import { errorReason } from "./reasons";
 
 /**
- * Graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"): the server
- * writes one JSON line after another while it reads. A small graph comes whole; a large one stays
- * held on the server, and the canvas draws as many of its best connected nodes as it draws today
- * (`DRAW_NODES`), with a notice that the rest is not drawn.
+ * Graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"; board Graph087,
+ * frames 3, 4 and 18): the server writes one JSON line after another while it reads. A small
+ * graph comes whole and is put together as `POST /query` answers it; a large one stays held on
+ * the server and comes as a graph without nodes that names the held result (`HeldRef`), which the
+ * canvas draws as groups.
  *
- * Not used by Explore and the panels yet: they keep `POST /query` until the canvas works with
- * held results (the next 0.8.7 slice).
+ * Explore and the network and hierarchy panels read graph queries this way. `stop` ends the read
+ * without failing it: what the server kept of it (free queries without steps, D6) comes back
+ * marked incomplete, the rest as stopped (`READ_STOPPED`).
  */
 
 /** An answer that broke off before its last line: never taken for a whole one. */
@@ -28,16 +36,29 @@ function cutShort(): ApiError {
   return new ApiError("network", 200, "the answer ended before its last line");
 }
 
-/** As many nodes and edges of a held result as the canvas drew before results were held. */
-export const DRAW_NODES = 10_000;
-export const DRAW_EDGES = 50_000;
-
-/** A result the server holds for a query of the request. */
-export interface HeldGraph {
-  refId: string;
-  resultId: string;
+/** What the canvas shows while a stream reads (board Graph087, frame 3). */
+export interface ReadProgress {
   nodes: number;
   edges: number;
+  /** Milliseconds the server has read for. */
+  ms: number;
+  /** The label groups read so far, largest first (`summary` lines while reading). */
+  groups: { caption: string; nodes: number }[];
+}
+
+export interface StreamOptions {
+  signal?: AbortSignal | undefined;
+  /**
+   * Stops the read and keeps what the server kept of it: the answer then resolves instead of
+   * failing, with the graphs read so far marked incomplete (D6).
+   */
+  stop?: AbortSignal | undefined;
+  /** Told about every line that changes the counts, at most four times a second. */
+  onProgress?: ((progress: ReadProgress) => void) | undefined;
+  /** An earlier held result of the same view, released before the new read starts. */
+  replaces?: string | undefined;
+  /** Whether the server keeps what a stopped read read (a free query without steps). */
+  keeps?: boolean | undefined;
 }
 
 interface Building {
@@ -47,6 +68,12 @@ interface Building {
   graph: Partial<GraphSet>;
   outcome?: QueryOutcome;
   extra: Omit<Extract<QueryOutcome, { result: unknown }>, "result">;
+  /** The id a large answer is held under, from `start`. */
+  resultId?: string;
+  held?: { nodes: number; edges: number; complete: boolean };
+  /** The stream's last, complete overview of a held answer (by label). */
+  summary?: HeldSummary;
+  ended: boolean;
 }
 
 const STATUS: Record<string, number> = {
@@ -63,26 +90,47 @@ function failure(error: unknown) {
   return errorFromResponse(STATUS[code] ?? 500, { error });
 }
 
+const EMPTY_SCHEMA: GraphSchema = { labels: [], edgeTypes: [], propertyKeys: {} };
+
 /** Puts the lines of one streamed request together into the answer `POST /query` gives. */
 export class GraphStream {
   private readonly parts = new Map<string, Building>();
-  readonly held: HeldGraph[] = [];
   /** Whether the `done` line came: without it the answer broke off. */
   done = false;
+  private readonly counts = new Map<string, { nodes: number; edges: number; ms: number }>();
+  private groups: ReadProgress["groups"] = [];
+
+  constructor(private readonly orgId = "") {}
 
   private part(refId: string): Building {
     let part = this.parts.get(refId);
     if (part === undefined) {
-      part = { nodes: [], edges: [], notices: [], graph: {}, extra: {} };
+      part = { nodes: [], edges: [], notices: [], graph: {}, extra: {}, ended: false };
       this.parts.set(refId, part);
     }
     return part;
   }
 
-  /** Takes one line; a refusal of the whole request throws it as an ApiError. */
-  add(line: unknown): void {
+  /** The counts of all queries read so far. */
+  progress(): ReadProgress {
+    let nodes = 0;
+    let edges = 0;
+    let ms = 0;
+    for (const count of this.counts.values()) {
+      nodes += count.nodes;
+      edges += count.edges;
+      ms = Math.max(ms, count.ms);
+    }
+    return { nodes, edges, ms, groups: this.groups };
+  }
+
+  /**
+   * Takes one line; a refusal of the whole request throws it as an ApiError. Returns whether
+   * the line changed what `progress` says.
+   */
+  add(line: unknown): boolean {
     if (!isRecord(line) || typeof line.type !== "string") {
-      return;
+      return false;
     }
     const refId = typeof line.refId === "string" ? line.refId : undefined;
     if (refId === undefined) {
@@ -92,34 +140,62 @@ export class GraphStream {
       if (line.type === "done") {
         this.done = true;
       }
-      return;
+      return false;
     }
     const part = this.part(refId);
     switch (line.type) {
+      case "start":
+        if (typeof line.resultId === "string") part.resultId = line.resultId;
+        return false;
+      case "progress": {
+        if (typeof line.nodes !== "number") return false;
+        this.counts.set(refId, {
+          nodes: line.nodes,
+          edges: Number(line.edges) || 0,
+          ms: Number(line.ms) || 0,
+        });
+        return true;
+      }
+      case "summary":
+        // The last one of a held answer is its overview by label, as `/summary` would answer.
+        if (line.partial === false && Array.isArray(line.groups) && Array.isArray(line.levels)) {
+          const { type: _type, refId: _ref, partial: _partial, ...summary } = line;
+          part.summary = summary as unknown as HeldSummary;
+        }
+        if (Array.isArray(line.groups)) {
+          this.groups = line.groups
+            .filter(isRecord)
+            .map((g) => ({ caption: String(g.caption ?? ""), nodes: Number(g.nodes) || 0 }));
+          return true;
+        }
+        return false;
       case "nodes":
         part.nodes.push(...(line.items as Node[]));
-        break;
+        return false;
       case "edges":
         part.edges.push(...(line.items as Edge[]));
-        break;
+        return false;
       case "paths":
         part.graph.paths = line.items as NonNullable<GraphSet["paths"]>;
-        break;
+        return false;
       case "suggested":
         part.graph.suggested = line.items as Edge[];
-        break;
+        return false;
       case "notice": {
         const { type: _type, refId: _ref, ...notice } = line;
         part.notices.push(notice as unknown as Notice);
-        break;
+        return false;
       }
       case "error":
         part.outcome = { error: line.error as ErrorBody };
-        break;
+        part.ended = true;
+        return false;
       case "result":
         part.outcome = line.outcome as QueryOutcome;
-        break;
+        part.ended = true;
+        return false;
       case "end": {
+        part.ended = true;
         part.graph.schema = line.schema as GraphSchema;
         if (isRecord(line.truncated)) {
           part.graph.truncated = line.truncated as NonNullable<GraphSet["truncated"]>;
@@ -130,35 +206,85 @@ export class GraphStream {
           part.extra.cache = line.cache as NonNullable<typeof part.extra.cache>;
         if (typeof line.elapsedMs === "number") part.extra.elapsedMs = line.elapsedMs;
         if (line.held === true && typeof line.resultId === "string") {
-          this.held.push({
-            refId,
-            resultId: line.resultId,
+          part.resultId = line.resultId;
+          part.held = {
             nodes: Number(line.nodes),
             edges: Number(line.edges),
-          });
+            complete: line.complete !== false,
+          };
         }
-        break;
+        if (typeof line.nodes === "number") {
+          this.counts.set(refId, {
+            nodes: line.nodes,
+            edges: Number(line.edges) || 0,
+            ms: Number(line.ms) || 0,
+          });
+          return true;
+        }
+        return false;
       }
       default:
-        break;
+        return false;
     }
   }
 
-  /** The nodes and edges a held result's opening sent for `refId`. */
-  fill(refId: string, nodes: Node[], edges: Edge[]): void {
-    const part = this.part(refId);
-    part.nodes = nodes;
-    part.edges = edges;
+  /** Whether no query of the answer has begun yet. */
+  get empty(): boolean {
+    return this.parts.size === 0;
   }
 
-  /** Adds a notice to the graph of `refId`. */
-  notice(refId: string, notice: Notice): void {
-    this.part(refId).notices.push(notice);
+  /** The held results of the answer, by refId. */
+  heldIds(): string[] {
+    return [...this.parts.values()].flatMap((part) =>
+      part.held !== undefined && part.resultId !== undefined ? [part.resultId] : [],
+    );
   }
 
-  /** Marks the graph of `refId` cut at `limit` nodes. */
-  cut(refId: string, limit: number): void {
-    this.part(refId).graph.truncated = { limit, reason: "graph.node_limit" };
+  /**
+   * The ids the server may hold for an answer nobody takes: every query that had not ended
+   * (`start` announced it) and every held one.
+   */
+  openIds(): string[] {
+    return [...this.parts.values()].flatMap((part) =>
+      (!part.ended || part.held !== undefined) && part.resultId !== undefined
+        ? [part.resultId]
+        : [],
+    );
+  }
+
+  /**
+   * After a stop: what the server kept of each query that had not ended (D6). A free query
+   * without steps keeps what it read under the id its `start` named, marked incomplete; any
+   * other query keeps nothing and answers as stopped (`READ_STOPPED`).
+   */
+  async salvage(signal: AbortSignal | undefined, keeps: boolean): Promise<void> {
+    for (const part of this.parts.values()) {
+      if (part.ended) continue;
+      // Where the server keeps nothing (a panel's queries, queries with steps) there is nothing
+      // to ask for. The part counts as open until the answer is known, so a failed question
+      // still releases it.
+      const kept =
+        !keeps || part.resultId === undefined
+          ? null
+          : await keptResult(this.orgId, part.resultId, signal);
+      part.ended = true;
+      if (kept === null) {
+        part.outcome = { error: cancelled() };
+        continue;
+      }
+      part.graph.schema = kept.schema;
+      part.held = { nodes: kept.nodes, edges: kept.edges, complete: false };
+      part.nodes = [];
+      part.edges = [];
+      if (!part.notices.some((n) => n.code === "graph.incomplete")) {
+        part.notices.push({
+          severity: "warning",
+          code: "graph.incomplete",
+          text: "the read ended early",
+        });
+      }
+    }
+    this.done = true;
   }
 
   response(): QueryResponse {
@@ -171,56 +297,96 @@ export class GraphStream {
       const graph: GraphSet = {
         nodes: part.nodes,
         edges: part.edges,
-        schema: part.graph.schema ?? { labels: [], edgeTypes: [], propertyKeys: {} },
+        schema: part.graph.schema ?? EMPTY_SCHEMA,
         ...(part.graph.paths === undefined ? {} : { paths: part.graph.paths }),
         ...(part.graph.suggested === undefined ? {} : { suggested: part.graph.suggested }),
         ...(part.graph.truncated === undefined ? {} : { truncated: part.graph.truncated }),
         ...(part.notices.length === 0 ? {} : { notices: part.notices }),
       };
+      if (part.held !== undefined && part.resultId !== undefined) {
+        const held: HeldRef = {
+          resultId: part.resultId,
+          orgId: this.orgId,
+          ...part.held,
+          ...(part.summary === undefined ? {} : { summary: part.summary }),
+        };
+        (graph as HeldGraphSet).held = held;
+      }
       results[refId] = { result: { shape: "graph", graph }, ...part.extra };
     }
     return { results };
   }
 }
 
-/** Opens the best connected part of each held result, as much as the canvas draws. */
-async function openHeld(
+/** The error a stopped query answers when nothing of it was kept. */
+function cancelled(): ErrorBody {
+  return { code: "query_rejected", message: READ_STOPPED };
+}
+
+/** Tries of the state of a stopped read: the server holds it only once it saw the close. */
+const KEPT_TRIES = 5;
+const KEPT_WAIT_MS = 200;
+
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/**
+ * What the server kept of a stopped read, or null when it kept nothing. The server holds what
+ * was read only after it saw the request close, so a `404` right after the stop is asked again a
+ * few times within about a second before it counts.
+ */
+async function keptResult(
   orgId: string,
-  stream: GraphStream,
+  resultId: string,
   signal: AbortSignal | undefined,
-): Promise<void> {
-  for (const held of stream.held) {
-    const nodes: Node[] = [];
-    const edges: Edge[] = [];
-    let of = held.nodes;
-    let ended = false;
-    await requestLines(
-      orgPath(orgId, "graph", "results", held.resultId, "open"),
-      { maxNodes: DRAW_NODES, maxEdges: DRAW_EDGES, partial: true },
-      (line) => {
-        if (!isRecord(line)) return;
-        if (line.type === "nodes") nodes.push(...(line.items as Node[]));
-        if (line.type === "edges") edges.push(...(line.items as Edge[]));
-        if (line.type === "end") {
-          ended = true;
-          if (typeof line.nodesOf === "number") of = line.nodesOf;
-        }
-      },
-      { signal },
-    );
-    if (!ended) {
-      throw cutShort();
+): Promise<{ nodes: number; edges: number; schema: GraphSchema } | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const state = await send(
+        "GET",
+        orgPath(orgId, "graph", "results", resultId),
+        undefined,
+        signal,
+      );
+      if (!isRecord(state) || typeof state.nodes !== "number") return null;
+      return {
+        nodes: state.nodes,
+        edges: Number(state.edges) || 0,
+        schema: isRecord(state.schema) ? (state.schema as GraphSchema) : EMPTY_SCHEMA,
+      };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === "not_found")) throw error;
+      if (attempt >= KEPT_TRIES) return null;
+      await wait(KEPT_WAIT_MS);
     }
-    stream.fill(held.refId, nodes, edges);
-    if (nodes.length < of) {
-      stream.cut(held.refId, nodes.length);
-      stream.notice(held.refId, {
-        severity: "warning",
-        code: "graph.node_limit",
-        text: `only the first ${nodes.length} nodes are shown (node limit)`,
-        params: { limit: String(nodes.length) },
+  }
+}
+
+/** Releasing an id the server may still be about to hold: a few more tries within about 1 s. */
+const RELEASE_TRIES = 4;
+const RELEASE_WAIT_MS = 300;
+
+/**
+ * Releases held results (`DELETE`), also while the page goes away (`keepalive`). An id the server
+ * does not hold yet (a read whose close it has not seen) is tried again a few times.
+ */
+export function releaseHeld(orgId: string, ids: readonly string[], tries = RELEASE_TRIES): void {
+  for (const id of ids) {
+    void releaseOne(orgId, id, tries);
+  }
+}
+
+async function releaseOne(orgId: string, id: string, tries: number): Promise<void> {
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      await request("DELETE", orgPath(orgId, "graph", "results", id), undefined, {
+        keepalive: true,
       });
+      return;
+    } catch (error) {
+      // Only an id the server does not hold (yet) is tried again; anything else is let go.
+      if (!(error instanceof ApiError && error.code === "not_found")) return;
     }
+    if (attempt < tries) await wait(RELEASE_WAIT_MS);
   }
 }
 
@@ -228,14 +394,59 @@ async function streamed(
   orgId: string,
   path: string,
   body: unknown,
-  signal: AbortSignal | undefined,
+  options: StreamOptions,
 ): Promise<QueryResponse> {
-  const stream = new GraphStream();
-  await requestLines(path, body, (line) => stream.add(line), { signal });
+  const stream = new GraphStream(orgId);
+  const { signal, stop, onProgress, replaces, keeps = false } = options;
+  // Stopping closes the request like cancelling does, but the answer resolves with what was kept.
+  const reading = new AbortController();
+  const forward = () => reading.abort(signal?.reason);
+  const halt = () => reading.abort();
+  signal?.addEventListener("abort", forward, { once: true });
+  stop?.addEventListener("abort", halt, { once: true });
+  if (signal?.aborted) forward();
+  const query = replaces === undefined ? "" : `?replaces=${encodeURIComponent(replaces)}`;
+  // What the server may hold of an answer nobody takes: a free query without steps keeps what
+  // it read; any query keeps what already ended held.
+  const unclaimed = () => (keeps ? stream.openIds() : stream.heldIds());
+  try {
+    await requestLines(
+      `${path}${query}`,
+      body,
+      (line) => {
+        if (stream.add(line)) onProgress?.(stream.progress());
+      },
+      { signal: reading.signal },
+    );
+  } catch (error) {
+    if (stop?.aborted !== true || signal?.aborted === true) {
+      // Cancelled or failed while reading: what the server holds of an answer nobody will look
+      // at is released at once (board frame 17).
+      releaseHeld(orgId, unclaimed());
+      throw error;
+    }
+  } finally {
+    signal?.removeEventListener("abort", forward);
+    stop?.removeEventListener("abort", halt);
+  }
+  if (stop?.aborted === true && !stream.done) {
+    // Stopped before any query began: the whole read answers as stopped.
+    if (stream.empty) {
+      throw new ApiError("query_rejected", 422, READ_STOPPED, undefined, {
+        error: cancelled(),
+      });
+    }
+    try {
+      await stream.salvage(signal, keeps);
+    } catch (error) {
+      releaseHeld(orgId, unclaimed());
+      throw error;
+    }
+  }
   if (!stream.done) {
+    releaseHeld(orgId, unclaimed());
     throw cutShort();
   }
-  await openHeld(orgId, stream, signal);
   return stream.response();
 }
 
@@ -243,19 +454,247 @@ async function streamed(
 export function runQueryStreamed(
   orgId: string,
   body: QueryRequest,
-  signal?: AbortSignal,
+  options: StreamOptions = {},
 ): Promise<QueryResponse> {
-  return streamed(orgId, orgPath(orgId, "query", "stream"), body, signal);
+  // A free query without steps keeps what it read when it ends early; one with steps keeps
+  // nothing (docs/api/datasources.md, "Streamed graph queries").
+  const keeps = body.queries.every((q) => q.steps === undefined || q.steps.length === 0);
+  return streamed(orgId, orgPath(orgId, "query", "stream"), body, { ...options, keeps });
 }
 
-/** A panel's stored graph queries, read as a stream to its end. */
+/** A panel's stored graph queries, read as a stream to its end; a stopped one keeps nothing. */
 export function runPanelQueryStreamed(
   orgId: string,
   dashboardId: string,
   panelId: string,
   body: PanelQueryRequest,
-  signal?: AbortSignal,
+  options: StreamOptions = {},
 ): Promise<QueryResponse> {
   const path = orgPath(orgId, "dashboards", dashboardId, "panels", panelId, "query", "stream");
-  return streamed(orgId, path, body, signal);
+  return streamed(orgId, path, body, { ...options, keeps: false });
+}
+
+/**
+ * Retries of a streamed read: a busy server once more as for other queries, but never a full
+ * memory for held results (`graph.hold_busy`, board frame 9): that waits for the person.
+ */
+export const STREAM_RETRY = {
+  retry: (failureCount: number, error: Error) =>
+    errorReason(error)?.reason !== "graph.hold_busy" && BUSY_RETRY.retry(failureCount, error),
+  retryDelay: BUSY_RETRY.retryDelay,
+};
+
+/**
+ * The held results each cached answer stands for, by the hash of its query cache entry (one
+ * panel instance's key with its variables, one Explore run). They live as long as the entry: a
+ * refetch of the entry replaces them (`replaces`: the server releases the old one once the new
+ * read holds a result or ends well, and keeps it when the read fails; a stopped read's answer
+ * takes its place and it is released here), the entry's
+ * removal from the cache releases them, and so does leaving the page. Every view that shows the
+ * entry (the grid panel and its View panel, a page left and come back to within the cache time)
+ * works on the same result.
+ */
+const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
+
+/** Entries gone from the cache whose results a view still shows (as a placeholder). */
+const waiting = new Set<string>();
+
+/** The query client of each entry that holds results, while the entry is in its cache. */
+const clientOf = new Map<string, QueryClient>();
+
+/** Releases what an entry holds (the entry left the cache). */
+export function releaseOwner(owner: string): void {
+  const held = lastHeld.get(owner);
+  if (held === undefined) return;
+  lastHeld.delete(owner);
+  releaseHeld(held.orgId, held.ids, 1);
+}
+
+/** Whether some view of `client` shows one of `ids` (its own answer or a placeholder). */
+function shown(client: QueryClient, ids: readonly string[]): boolean {
+  return client
+    .getQueryCache()
+    .getAll()
+    .some((query) =>
+      query.observers.some((observer) => {
+        const data = observer.getCurrentResult().data;
+        return Array.isArray(data) && data.some((outcome) => outcomeHolds(outcome, ids));
+      }),
+    );
+}
+
+function outcomeHolds(outcome: unknown, ids: readonly string[]): boolean {
+  if (!isRecord(outcome) || !isRecord(outcome.result) || outcome.result.shape !== "graph") {
+    return false;
+  }
+  const held = (outcome.result.graph as Partial<HeldGraphSet>).held;
+  return held !== undefined && ids.includes(held.resultId);
+}
+
+/**
+ * Releases an entry's results once no view shows them any more: a panel whose variables
+ * changed shows the old answer as a placeholder until the new one comes.
+ */
+function releaseWhenUnseen(client: QueryClient, owner: string): void {
+  const held = lastHeld.get(owner);
+  if (held === undefined) {
+    waiting.delete(owner);
+    return;
+  }
+  if (shown(client, held.ids)) {
+    waiting.add(owner);
+    return;
+  }
+  waiting.delete(owner);
+  releaseOwner(owner);
+}
+
+/**
+ * A client's binding, kept on the client itself under a global symbol: a module loaded again
+ * (hot reload) replaces the binding of the one before instead of adding a second.
+ */
+const BINDING = Symbol.for("kalzit.heldResults.binding");
+type Binding = { module: object; unsubscribe: () => void };
+type Bindable = QueryClient & { [BINDING]?: Binding };
+
+/** This module's instance, to tell its bindings from those of an earlier load. */
+const thisModule = {};
+
+/**
+ * Ties held results to the cache entries that hold them: an entry the cache drops releases its
+ * results. Leaving the page releases them all and marks the entries, so a page restored from
+ * the browser's back-forward cache reads them again instead of opening released results.
+ */
+export function bindHeldResults(client: QueryClient): void {
+  const bindable = client as Bindable;
+  const before = bindable[BINDING];
+  if (before?.module === thisModule) return;
+  before?.unsubscribe();
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type === "removed") {
+      const owner = event.query.queryHash;
+      clientOf.delete(owner);
+      releaseWhenUnseen(client, owner);
+    }
+    // A view that showed a waiting result has its own answer or an error now, or went.
+    else if (waiting.size > 0 && (event.type === "observerRemoved" || event.type === "updated")) {
+      for (const owner of [...waiting]) releaseWhenUnseen(client, owner);
+    }
+  });
+  bindable[BINDING] = { module: thisModule, unsubscribe };
+  listenToPage();
+}
+
+/** The entries each client released when the page was left, to read again if it comes back. */
+const releasedOnLeave = new Map<QueryClient, Set<string>>();
+
+function leavePage(): void {
+  for (const owner of [...lastHeld.keys()]) {
+    const client = clientOf.get(owner);
+    if (client !== undefined) {
+      const released = releasedOnLeave.get(client) ?? new Set<string>();
+      released.add(owner);
+      releasedOnLeave.set(client, released);
+    }
+    releaseOwner(owner);
+  }
+  waiting.clear();
+}
+
+function showPage(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  for (const [client, released] of [...releasedOnLeave]) {
+    releasedOnLeave.delete(client);
+    void client.invalidateQueries({ predicate: (query) => released.has(query.queryHash) });
+  }
+}
+
+/** The page listeners, once for all clients; a module loaded again replaces the earlier ones. */
+const PAGE = Symbol.for("kalzit.heldResults.page");
+type PageHolder = { [PAGE]?: { module: object; remove: () => void } };
+
+function listenToPage(): void {
+  if (typeof window === "undefined") return;
+  const holder = globalThis as PageHolder;
+  const before = holder[PAGE];
+  if (before?.module === thisModule) return;
+  before?.remove();
+  window.addEventListener("pagehide", leavePage);
+  window.addEventListener("pageshow", showPage);
+  holder[PAGE] = {
+    module: thisModule,
+    remove: () => {
+      window.removeEventListener("pagehide", leavePage);
+      window.removeEventListener("pageshow", showPage);
+    },
+  };
+}
+
+/** The owner of a read's held results: the hash of its cache entry, in a bound cache. */
+export function heldOwnerOf(client: QueryClient, queryKey: QueryKey): string {
+  bindHeldResults(client);
+  const owner = hashKey(queryKey);
+  clientOf.set(owner, client);
+  return owner;
+}
+
+/**
+ * Reads a view's graph queries as a stream with its reading card: the counts go to the card
+ * (`key`), the card's Abbrechen stops the read, and the results its cache entry (`owner`, the
+ * entry's hash) held before go with the new read: the first as `replaces` (the server releases
+ * it once the new read holds a result or ends well), any other released once the new answer is
+ * there. A read that fails keeps them: the entry still shows them. A stopped read answers with
+ * what it kept (or nothing held), which the entry shows from then on: the first is released here
+ * too, since the server keeps it after a stop. An answer that comes after its read was cancelled
+ * or its entry left the cache belongs to nobody: released.
+ */
+export async function readGraphs(
+  key: string,
+  owner: string,
+  orgId: string,
+  run: (options: StreamOptions) => Promise<QueryResponse>,
+  signal: AbortSignal | undefined,
+): Promise<QueryResponse> {
+  const reading = startReading(key);
+  const before = lastHeld.get(owner);
+  const client = clientOf.get(owner);
+  const [replaces, ...others] = before?.ids ?? [];
+  try {
+    const response = await run({
+      signal,
+      stop: reading.stop,
+      onProgress: reading.update,
+      replaces,
+    });
+    const held = heldIdsOf(response);
+    // A read that ended released the first on the server. A stopped one did not: the server keeps
+    // it beside what the stop kept (a free query) or answers without anything held (a panel), so
+    // it goes here, since the new answer is what the view shows now. The others go in any case.
+    const stopped = reading.stop.aborted && replaces !== undefined && !held.includes(replaces);
+    const gone = stopped ? [replaces, ...others] : others;
+    if (before !== undefined && gone.length > 0) releaseHeld(before.orgId, gone, 1);
+    const unowned =
+      signal?.aborted === true ||
+      (client !== undefined && client.getQueryCache().get(owner) === undefined);
+    if (unowned) {
+      releaseHeld(orgId, held, 1);
+      if (lastHeld.get(owner) === before) lastHeld.delete(owner);
+    } else if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
+    else lastHeld.delete(owner);
+    return response;
+  } finally {
+    reading.finish();
+  }
+}
+
+/** The held result ids a response's graphs stand for, one per query, in refId order. */
+export function heldIdsOf(response: QueryResponse): string[] {
+  return Object.values(response.results).flatMap((outcome) =>
+    outcome !== undefined &&
+    "result" in outcome &&
+    outcome.result.shape === "graph" &&
+    (outcome.result.graph as Partial<HeldGraphSet>).held !== undefined
+      ? [(outcome.result.graph as HeldGraphSet).held.resultId]
+      : [],
+  );
 }

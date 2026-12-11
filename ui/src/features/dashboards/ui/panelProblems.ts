@@ -232,6 +232,9 @@ const PLAIN: Record<ProblemKind, MessageKey> = {
  * sentence of the kind.
  */
 function plainText(t: Translate, kind: ProblemKind, facts: ErrorFacts, known: string): string {
+  // A full memory for large graph results says so, not only that the server is busy (Graph087,
+  // frame 9): waiting a little does not help, fewer open results do.
+  if (kind === "busy" && facts.reason === "graph.hold_busy" && known !== "") return known;
   if (kind !== "other" && kind !== "rejected") return t(PLAIN[kind]);
   const reason = facts.reason;
   if (

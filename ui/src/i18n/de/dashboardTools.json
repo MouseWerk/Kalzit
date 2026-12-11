@@ -108,6 +108,7 @@
   "dashboardTools.view.panel": "Ansehen",
   "dashboardTools.view.panelNamed": "„{title}“ allein ansehen",
   "dashboardTools.view.back": "Zurück zum Dashboard",
+  "dashboardTools.view.backTo": "Zurück zum Dashboard „{title}“",
   "dashboardTools.copy.panel": "Kopieren nach…",
   "dashboardTools.copy.panelNamed": "Kopieren nach anderem Dashboard: „{title}“",
   "dashboardTools.copy.title": "Panel in anderes Dashboard kopieren",

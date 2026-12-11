@@ -32,6 +32,9 @@ kalzit-plugin-api = { path = "../plugin-api" }
 ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-ring"] }
 kalzit-release = { path = "../release" }
 ipnet = { version = "2.12.2", features = ["serde"] }
+# The level type sqlx's statement log takes (`log_statements`, `log_slow_statements`); already
+# in the tree through sqlx.
+log = "0.4.34"
 mime_guess = "2.0.5"
 mongodb = { version = "3.9.1", default-features = false, features = ["compat-3-3-0", "bson-3", "rustls-tls", "dns-resolver", "socks5-proxy"] }
 # ClickHouse over its native TCP protocol (`clickhouse_native`): server-side query parameters and
@@ -176,4 +179,12 @@ ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }
 icu_locale_core = "2.4.0"
 # Reads the reports' PDF files back in the tests: pages and the text on them.
 lopdf = { version = "0.47.0", default-features = false }
+# The graph benchmarks (benches/graph, tools/bench): samples and their median, without plots or
+# threads of its own.
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+# Speed of the graph work on the dataset of docs/PLAN.md, section 11 (tools/bench/README.md).
+[[bench]]
+name = "graph"
+harness = false
 
