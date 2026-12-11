@@ -426,7 +426,7 @@
   "help.starter.jira.open": "Vorgänge, die nicht erledigt sind",
   "help.starter.jira.recent": "Im Zeitraum erstellte Vorgänge",
   "help.starter.jira.curve": "Erstellt gegen erledigt, je Tag",
-  "help.hint.jiraJql": "Felder heißen wie in eurem Jira; meist ist es ein Tippfehler. Das Jira-Konto der Quelle sieht nur die Vorgänge seiner Projekte.",
+  "help.hint.jiraJql": "Feldnamen schreibst du so, wie Jira sie nennt; oft ist ein Tippfehler die Ursache. Das Jira-Konto der Quelle sieht nur die Vorgänge seiner Projekte.",
   "help.cheat.jira.project.title": "Vorgänge eines Projekts",
   "help.cheat.jira.project.text": "project nimmt den Schlüssel des Projekts.",
   "help.cheat.jira.values.title": "Mehrere Werte",

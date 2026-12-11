@@ -302,7 +302,7 @@
   "analysis.keywords.reduceSeries": "zusammenfassen, letzter Wert, Summe",
   "analysis.catalog.searchHint": "Schritt suchen: Name, Stichwort oder was du erreichen willst",
   "analysis.catalog.for": "Für",
-  "analysis.catalog.shapes": "Datenform",
+  "analysis.catalog.shapes": "Form",
   "analysis.catalog.shapeCount": "{shape} · {count}",
   "analysis.catalog.before.frame": "Das Ergebnis vor diesem Schritt ist eine Tabelle: {rows} Zeilen, {fields} Felder",
   "analysis.catalog.before.graph": "Das Ergebnis vor diesem Schritt ist ein Graph: {nodes} Knoten, {edges} Kanten",

@@ -394,7 +394,7 @@
   "ai.chat.leavesEstimateYes": "Nach der Adresse ja, an {host}",
   "ai.chat.leavesEstimateNo": "Nach der Adresse im eigenen Netz; ein Gateway dort kann weiterleiten",
   "ai.admin.dialog.leavesNetwork": "Daten verlassen das eigene Netz",
-  "ai.admin.dialog.leavesNetworkHint": "Läuft das Modell außerhalb eures Netzes, verlassen die Daten es, auch über ein Gateway im eigenen Netz. Automatisch schätzt Kalzit es nach der Adresse.",
+  "ai.admin.dialog.leavesNetworkHint": "Läuft das Modell außerhalb deines Netzes, verlassen die Daten es, auch über ein Gateway im eigenen Netz. Automatisch schätzt Kalzit es nach der Adresse.",
   "ai.admin.dialog.leavesNetworkAuto": "Automatisch nach Adresse",
   "ai.admin.dialog.leavesNetworkYes": "Ja",
   "ai.admin.dialog.leavesNetworkNo": "Nein",
