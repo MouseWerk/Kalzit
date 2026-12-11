@@ -184,10 +184,13 @@ async fn visitor_work<T: Send + 'static>(
     + 'static,
 ) -> ApiResult<T> {
     use super::graph_results::{Lane, blocking_within, work_for};
-    let (held, org_id, filters) = link_result(state, info, token, id).await?;
-    // The link's organization's filter limits and the query timeout; the work stops when the
-    // visitor goes away (`_cancel`).
-    let (limits, _cancel) = work_for(state, &org_id).await?;
+    let (held, org_id, stored) = link_result(state, info, token, id).await?;
+    let filters = stored.map(held_filters).transpose()?;
+    // The query timeout; the work stops when the visitor goes away (`_cancel`). The filters are
+    // the panel's own, checked when it was saved: within the ceilings, not the organization's
+    // limits of today, which may have been lowered since (as for a stored panel's members).
+    let (mut limits, _cancel) = work_for(state, &org_id).await?;
+    limits.limits = crate::dashboards::graph_filters::Limits::CEILING;
     let slot = state.sharing.public_run(&org_id).await?;
     // The organization's slot goes with the work, as the lane's turn does: a visitor who leaves
     // frees neither while the work runs.
@@ -196,6 +199,22 @@ async fn visitor_work<T: Send + 'static>(
         work(&held, filters, &limits)
     })
     .await
+}
+
+/// The part of a panel's stored filters a visitor's held result works out (`groups::held_part`).
+/// A hiding set with a filter that runs in the browser only is refused for this panel
+/// (`422 graph.filter_unsupported`): leaving it out would show what the panel hides (D2).
+fn held_filters(
+    set: crate::dashboards::graph_filters::GraphFilters,
+) -> ApiResult<crate::dashboards::graph_filters::GraphFilters> {
+    crate::graph_hold::groups::held_part(set).map_err(|id| {
+        ApiError::validation(
+            "the panel hides nodes by a lifetime or a time read from other values, which a large result does not take",
+        )
+        .with_field("filters")
+        .because("graph.filter_unsupported")
+        .param("filter", id)
+    })
 }
 
 /// The result `id` when the link of `token` works now and holds it for one of its panels, with
@@ -1343,7 +1362,8 @@ mod held_snapshot {
 
     /// The partitions of `view`'s community and component levels: the ones kept on the held
     /// result the creator's canvas draws (`FrozenView::result`, the creator's own result of this
-    /// panel), when the creator may have them worked out (`graph_results::may_work_out`).
+    /// panel, read for the snapshot's range and values, `request`), when the creator may have
+    /// them worked out (`graph_results::may_work_out`).
     /// Nothing is worked out here: a level without a kept partition leaves the view by label.
     pub async fn kept_parts(
         state: &AppState,
@@ -1351,6 +1371,7 @@ mod held_snapshot {
         dashboard_id: &str,
         panel_id: &str,
         view: &FrozenView,
+        request: &str,
     ) -> ApiResult<frozen::Parts> {
         use crate::graph_hold::Origin;
         if !view.levels.iter().any(crate::graph_hold::groups::Level::is_partition) {
@@ -1363,6 +1384,10 @@ mod held_snapshot {
         };
         if !matches!(&held.origin, Origin::Panel { dashboard_id: d, panel_id: p } if d == dashboard_id && p == panel_id)
         {
+            return Ok(frozen::Parts::None);
+        }
+        // Read for another range or other values, its groups are not the snapshot's.
+        if held.request.as_deref() != Some(request) {
             return Ok(frozen::Parts::None);
         }
         match crate::routes::graph_results::may_work_out(state, ctx, &held).await {
@@ -1397,9 +1422,9 @@ mod held_snapshot {
         let mut drawn_as: Option<(String, frozen::Freezer, OpenGroups)> = None;
         // The panel's filters and partitions go with its first large graph; the filters with
         // every other one too.
-        let filters = drawn.filters.clone();
+        let (filters, filters_refused) = (drawn.filters.clone(), drawn.filters_refused);
         let mut drawn = Some(drawn);
-        let mut by_label = None;
+        let mut notice = None;
         for (ref_id, outcome) in response.results {
             if !large(&outcome) {
                 results.insert(ref_id, serde_json::to_value(&outcome).map_err(internal)?);
@@ -1413,14 +1438,14 @@ mod held_snapshot {
             let with = if mine {
                 drawn.take().unwrap_or_default()
             } else {
-                frozen::Drawn { filters: filters.clone(), parts: frozen::Parts::None }
+                frozen::Drawn { filters: filters.clone(), filters_refused, ..frozen::Drawn::default() }
             };
             let freezer = frozen::Freezer::new(graph, complete, shown, with)?;
             let frozen = freezer.freeze(stop)?;
             results
                 .insert(ref_id.clone(), serde_json::json!({ "result": { "shape": "graph", "graph": frozen.graph } }));
             if mine {
-                by_label = freezer.by_label().cloned();
+                notice = freezer.notice().cloned();
                 drawn_as = Some((ref_id, freezer, frozen.groups));
             }
         }
@@ -1441,7 +1466,7 @@ mod held_snapshot {
             }
             _ => None,
         };
-        Ok((serde_json::to_string(&out).map_err(internal)?, fit, by_label))
+        Ok((serde_json::to_string(&out).map_err(internal)?, fit, notice))
     }
 
     /// The length of `value` as JSON text, without making the text.
@@ -1681,6 +1706,8 @@ async fn create_snapshot(
     // The answers by panel id, written out as they come so the size is known before the next runs.
     let mut results = String::from("{");
     let mut notices = Vec::new();
+    // What the panels are read for, to match the creator's held results (`kept_parts`).
+    let request = crate::graph_hold::request_key(&body.time_range, &sharing::current_variables(&model, &variables));
     for p in panels.iter().filter(|p| !p.panel.targets.is_empty()) {
         // Each value takes at least two bytes of JSON, so a query never needs more rows than half
         // of what is left: one panel cannot hold more than the cap in memory.
@@ -1715,12 +1742,22 @@ async fn create_snapshot(
             let view = views.get(&p.panel.id);
             // The panel's stored filters (D2: it holds only what the panel shows) and the
             // partitions the creator's canvas draws its community and component levels with.
-            let filters = crate::dashboards::graph_filters::of_options(&p.panel.options);
+            // A hiding set a held result cannot work out keeps nothing of the graph (D2), and
+            // the snapshot says so for this panel; the others are kept as they are.
+            let (filters, filters_refused) = match crate::dashboards::graph_filters::of_options(&p.panel.options)
+                .map(crate::graph_hold::groups::held_part)
+            {
+                Some(Ok(set)) => (Some(set), false),
+                Some(Err(_)) => (None, true),
+                None => (None, false),
+            };
             let parts = match view {
-                Some(view) => held_snapshot::kept_parts(&state, &ctx, &dashboard_id, &p.panel.id, view).await?,
+                Some(view) => {
+                    held_snapshot::kept_parts(&state, &ctx, &dashboard_id, &p.panel.id, view, &request).await?
+                }
                 None => crate::graph_hold::frozen::Parts::None,
             };
-            let drawn = crate::graph_hold::frozen::Drawn { filters, parts };
+            let drawn = crate::graph_hold::frozen::Drawn { filters, parts, filters_refused };
             let (text, fit, by_label) =
                 held_snapshot::frozen_text(&state, response, &p.panel, view, drawn, room).await?;
             if let Some(notice) = by_label {

@@ -205,6 +205,9 @@ pub struct Held {
     /// The data source its query read, where community levels may run in its library (D10);
     /// `None` for a public link's result, whose levels run here.
     pub source: Option<String>,
+    /// What a panel's result was read for (`request_key`): a snapshot keeps the levels worked
+    /// out on it only for the same range and values.
+    pub request: Option<String>,
     /// The community and component levels worked out on it, by `Level::partition_key`, at most
     /// `MAX_PARTITIONS`; 4 bytes per node each, counted in `bytes` from the start.
     partitions: Mutex<Vec<(String, Arc<groups::Partition>)>>,
@@ -244,6 +247,7 @@ impl Held {
             read_at_ms: 0,
             read_ms,
             source: None,
+            request: None,
             partitions: Mutex::default(),
             computing: tokio::sync::Mutex::new(()),
             idle_ms: 0,
@@ -256,6 +260,12 @@ impl Held {
     /// The data source its query read (`source`).
     pub fn with_source(mut self, source: Option<String>) -> Self {
         self.source = source;
+        self
+    }
+
+    /// What it was read for (`request`).
+    pub fn with_request(mut self, request: Option<String>) -> Self {
+        self.request = request;
         self
     }
 
@@ -282,6 +292,17 @@ impl Held {
     fn expired(&self, now: i64) -> bool {
         now - self.last_access.load(Ordering::Relaxed) >= self.idle_ms
     }
+}
+
+/// What a panel's query is read for: its range and the values of the dashboard's variables
+/// (`sharing::current_variables`), as one key.
+pub fn request_key(
+    range: &crate::shapes::TimeRange,
+    variables: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> String {
+    use sha2::Digest;
+    let content = serde_json::to_vec(&(range.from, range.to, variables)).unwrap_or_default();
+    hex::encode(sha2::Sha256::digest(&content))
 }
 
 /// The memory a graph takes, as `GraphBuilder` counts it while reading.

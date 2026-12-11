@@ -509,15 +509,34 @@ const LABEL_PROPERTY: &str = "@label";
 const DEGREE_PROPERTY: &str = "@degree";
 const TYPE_PROPERTY: &str = "@type";
 
+/// Whether a filter runs in the browser only, for results it holds: a lifetime (`until`) or a time
+/// read from other values (`format`), which a held result does not take.
+pub fn browser_only(filter: &GraphFilter) -> bool {
+    matches!(&filter.condition, FilterCondition::Time { until, format, .. } if until.is_some() || format.is_some())
+}
+
+/// The part of a panel's stored filters a held result works out, as the canvas sends it
+/// (`heldFilters` in `ui/src/panels/graph/held/heldSteps.ts`): dimming ones without those that run
+/// in the browser only (they would only fade). A hiding set that holds one is refused with that
+/// filter's id: leaving it out would show what the panel hides (D2).
+pub fn held_part(set: GraphFilters) -> Result<GraphFilters, String> {
+    if set.mode == FilterMode::Hide {
+        return match set.filters.iter().find(|f| browser_only(f)) {
+            Some(f) => Err(f.id.clone()),
+            None => Ok(set),
+        };
+    }
+    Ok(GraphFilters { filters: set.filters.into_iter().filter(|f| !browser_only(f)).collect(), ..set })
+}
+
 /// Filters on nodes and edges by number, text or time; lifetimes (`until`) and times read from
-/// other values (`format`) run in the browser only, for results it holds.
-/// `limits` are the organization's (`graph_filters::Limits::load`), tighter for public visitors.
+/// other values (`format`) run in the browser only, for results it holds (`browser_only`).
+/// `limits` are the organization's (`graph_filters::Limits::load`), or the ceilings for a
+/// panel's stored filters, which were checked when the panel was saved.
 fn check_filters(filters: &GraphFilters, limits: Limits) -> ApiResult<()> {
     filters.check("filters", limits).map_err(|m| invalid("filters", "graph.filter_invalid", m))?;
     for f in &filters.filters {
-        let unsupported =
-            matches!(&f.condition, FilterCondition::Time { until, format, .. } if until.is_some() || format.is_some());
-        if unsupported {
+        if browser_only(f) {
             return Err(invalid(
                 "filters",
                 "graph.filter_unsupported",

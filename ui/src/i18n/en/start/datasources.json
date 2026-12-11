@@ -1111,6 +1111,7 @@
   "datasources.reason.graph.snapshot_levels_gone": "The snapshot shows the groups by label: the communities or components were no longer at hand. Group the result again on the dashboard and take the snapshot once more.",
   "datasources.reason.graph.snapshot_levels_forbidden": "The snapshot shows the groups by label: communities and components need query rights on the data source.",
   "datasources.reason.graph.snapshot_levels_unsuitable": "The snapshot shows the groups by label: the result does not divide by the view’s levels.",
+  "datasources.reason.graph.snapshot_filters_unsupported": "The snapshot keeps nothing of this graph: the panel hides nodes by a lifetime or by a value read as a time, which large results do not take yet.",
   "datasources.reason.graph.result_gone": "This result is no longer on the server. Run the query again.",
   "datasources.reason.graph.hold_busy": "The memory for large graph results is full. Try again later.",
   "datasources.reason.graph.draw_budget": "{nodes} nodes do not fit on the canvas, {max} places are free. Divide the group further.",

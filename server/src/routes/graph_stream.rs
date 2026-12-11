@@ -105,6 +105,8 @@ pub(crate) enum Origins {
         panel_id: String,
         /// Each `refId`'s data source, as the run resolved it (variables included).
         sources: Arc<std::sync::Mutex<BTreeMap<String, String>>>,
+        /// What it is read for (`graph_hold::request_key`).
+        request: String,
     },
     Link {
         key: String,
@@ -120,6 +122,14 @@ impl Origins {
             Origins::Free(sources) => sources.get(ref_id).cloned(),
             Origins::Panel { sources, .. } => sources.lock_or_recover().get(ref_id).cloned(),
             Origins::Link { .. } => None,
+        }
+    }
+
+    /// What a panel's run is read for.
+    fn request(&self) -> Option<String> {
+        match self {
+            Origins::Panel { request, .. } => Some(request.clone()),
+            _ => None,
         }
     }
 
@@ -218,8 +228,14 @@ async fn panel(
     let replaces = replaced(&state, &owner, params.replaces.as_deref());
     check_room(&state, &limits, replaces.as_deref())?;
     let sources: Arc<std::sync::Mutex<BTreeMap<String, String>>> = Arc::default();
-    let origins =
-        Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone(), sources: sources.clone() };
+    let request =
+        crate::graph_hold::request_key(&req.time_range, &crate::sharing::current_variables(&model, &req.variables));
+    let origins = Origins::Panel {
+        dashboard_id: dashboard_id.clone(),
+        panel_id: panel_id.clone(),
+        sources: sources.clone(),
+        request,
+    };
     let job: Job = {
         let state = state.clone();
         Box::pin(async move {
@@ -380,7 +396,8 @@ impl Driver {
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
         let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms())
-            .with_source(self.hold.origins.source(ref_id));
+            .with_source(self.hold.origins.source(ref_id))
+            .with_request(self.hold.origins.request());
         let (now, read_at) = (self.state.clock.monotonic_ms(), self.state.clock.now_ms());
         let replaces = self.hold.replaces.as_deref();
         let results = &self.state.graph_results;

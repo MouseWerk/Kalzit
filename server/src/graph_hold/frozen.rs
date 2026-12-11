@@ -237,6 +237,10 @@ pub enum Parts {
 pub struct Drawn {
     pub filters: Option<GraphFilters>,
     pub parts: Parts,
+    /// The panel hides nodes by a filter a held result does not take (`groups::held_part`): the
+    /// view keeps nothing of the result, as leaving the filter out would show what the panel
+    /// hides (D2), and says why (`FILTERS_UNSUPPORTED`).
+    pub filters_refused: bool,
 }
 
 /// Why a view was frozen by label instead of its own levels: the code of the notice the frozen
@@ -244,12 +248,19 @@ pub struct Drawn {
 pub const BY_LABEL_GONE: &str = "graph.snapshot_levels_gone";
 pub const BY_LABEL_FORBIDDEN: &str = "graph.snapshot_levels_forbidden";
 pub const BY_LABEL_UNSUITABLE: &str = "graph.snapshot_levels_unsuitable";
+/// Why a view keeps nothing of its result: the panel hides nodes by a lifetime or a time read
+/// from other values, which a held result does not take.
+pub const FILTERS_UNSUPPORTED: &str = "graph.snapshot_filters_unsupported";
 
 fn by_label_notice(code: &str) -> Notice {
     let text = match code {
         BY_LABEL_GONE => "the snapshot shows the groups by label: their communities or components were not at hand",
         BY_LABEL_FORBIDDEN => {
             "the snapshot shows the groups by label: communities and components need query rights on the data source"
+        }
+        FILTERS_UNSUPPORTED => {
+            "the snapshot keeps nothing of this graph: the panel hides nodes by a lifetime or a time read from \
+             other values, which a large result does not take"
         }
         _ => "the snapshot shows the groups by label: the result does not divide by the view's levels",
     };
@@ -269,20 +280,30 @@ pub struct Freezer {
     view: FrozenView,
     summary: GraphSummary,
     filters: Option<GraphFilters>,
-    /// Why the view was frozen by label, if it was.
-    by_label: Option<Notice>,
+    /// Why the view was frozen by label or keeps nothing, if it was.
+    notice: Option<Notice>,
 }
 
 impl Freezer {
     /// Divides `graph` by `view`'s levels with the panel's filters and the kept partitions of
     /// `drawn`. A view whose community or component levels have no partition, or whose levels the
     /// result cannot divide by, falls back to the overview by label with its label groups open
-    /// and its pulled-out nodes, and says why (`Freezer::by_label`).
+    /// and its pulled-out nodes, and says why (`Freezer::notice`).
     pub fn new(graph: GraphSet, complete: bool, view: &FrozenView, drawn: Drawn) -> ApiResult<Self> {
         let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
         let origin = Origin::Free { sources: Vec::new() };
+        let Drawn { filters, parts, filters_refused } = drawn;
+        if filters_refused {
+            // Nothing of the result: not its nodes, groups or counts.
+            let held = Held::new(String::new(), String::new(), owner, origin, GraphSet::default(), complete, 0);
+            let empty = FrozenView::default();
+            let g =
+                Grouped::of(&held, View { levels: &[], filters: None, partitions: None }, &groups::Work::unbounded())?;
+            let summary = groups::summary_in(&held, &g, &[], groups::no_partitions())?;
+            let notice = Some(by_label_notice(FILTERS_UNSUPPORTED));
+            return Ok(Self { held, g, view: empty, summary, filters: None, notice });
+        }
         let held = Held::new(String::new(), String::new(), owner, origin, graph, complete, 0);
-        let Drawn { filters, parts } = drawn;
         // The partitions of the view's levels, read again for this result by node id, before
         // anything is divided: a level without one is known here, not from an error.
         let mut missing = None;
@@ -302,7 +323,7 @@ impl Freezer {
             let summary = groups::summary_in(&held, &g, &v.expand, &partitions)?;
             Ok((g, summary))
         };
-        let (view, (g, summary), by_label) = match missing {
+        let (view, (g, summary), notice) = match missing {
             Some(code) => (by_label(view), ask(&by_label(view))?, Some(by_label_notice(code))),
             None => match ask(view) {
                 Ok(done) => (view.clone(), done, None),
@@ -310,12 +331,12 @@ impl Freezer {
                 Err(_) => (by_label(view), ask(&by_label(view))?, Some(by_label_notice(BY_LABEL_UNSUITABLE))),
             },
         };
-        Ok(Self { held, g, view, summary, filters, by_label })
+        Ok(Self { held, g, view, summary, filters, notice })
     }
 
-    /// Why the view was frozen by label instead of its own levels, if it was.
-    pub fn by_label(&self) -> Option<&Notice> {
-        self.by_label.as_ref()
+    /// Why the view was frozen by label instead of its own levels, or keeps nothing, if it was.
+    pub fn notice(&self) -> Option<&Notice> {
+        self.notice.as_ref()
     }
 
     /// The view frozen.
@@ -325,7 +346,7 @@ impl Freezer {
     }
 
     fn freeze_view(&self, view: FrozenView, stop: &Stop) -> ApiResult<Frozen> {
-        let with = With { filters: self.filters.as_ref(), notice: self.by_label.as_ref() };
+        let with = With { filters: self.filters.as_ref(), notice: self.notice.as_ref() };
         freeze_held(&self.held, &self.g, view, self.summary.clone(), with, stop)
     }
 
@@ -729,7 +750,7 @@ mod tests {
             ..FrozenView::default()
         };
         let parts = Partitions::from([(0, Arc::new(part))]);
-        (view, Drawn { filters: None, parts: Parts::Kept { held: Arc::new(held), parts } })
+        (view, Drawn { parts: Parts::Kept { held: Arc::new(held), parts }, ..Drawn::default() })
     }
 
     fn reversed() -> GraphSet {
@@ -760,10 +781,10 @@ mod tests {
     #[test]
     fn a_community_view_without_its_partition_falls_back_to_labels_and_says_why() {
         let (view, _) = kept();
-        let forbidden = Drawn { filters: None, parts: Parts::Forbidden };
+        let forbidden = Drawn { parts: Parts::Forbidden, ..Drawn::default() };
         for (drawn, code) in [(Drawn::default(), BY_LABEL_GONE), (forbidden, BY_LABEL_FORBIDDEN)] {
             let freezer = Freezer::new(graph(), true, &view, drawn).unwrap();
-            assert_eq!(freezer.by_label().map(|n| n.code.as_str()), Some(code));
+            assert_eq!(freezer.notice().map(|n| n.code.as_str()), Some(code));
             let frozen = freezer.freeze(&Stop::never()).unwrap();
             assert_eq!(frozen.graph["frozen"]["levels"], json!([]));
             assert_eq!(frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap().len(), 2);
@@ -790,7 +811,7 @@ mod tests {
             ..FrozenView::default()
         };
         // Hidden: only Kunde 0 of the open group; the pulled-out Kunde 2 is hidden too.
-        let hide = Drawn { filters: Some(only_kunde_0("hide")), parts: Parts::None };
+        let hide = Drawn { filters: Some(only_kunde_0("hide")), ..Drawn::default() };
         let frozen = freeze(graph(), true, &view, hide, &Stop::never()).unwrap();
         let ids: Vec<&str> =
             frozen.graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
@@ -799,7 +820,7 @@ mod tests {
             frozen.graph["frozen"]["summary"]["groups"].as_array().unwrap().iter().find(|g| g["id"] == "g:Kunde");
         assert_eq!(kunde.unwrap()["nodes"], 1);
         // Dimmed: all of them, the others pale.
-        let dim = Drawn { filters: Some(only_kunde_0("dim")), parts: Parts::None };
+        let dim = Drawn { filters: Some(only_kunde_0("dim")), ..Drawn::default() };
         let frozen = freeze(graph(), true, &view, dim, &Stop::never()).unwrap();
         assert_eq!(frozen.graph["nodes"].as_array().unwrap().len(), 60);
         let answer = &frozen.graph["frozen"]["answers"][0];

@@ -218,8 +218,10 @@ and properties are trimmed as described here. The panel's other graphs are cut a
 cuts them, to `nodeLimit` less the places the held graph's overview takes (one per label group;
 none of their nodes when the overview takes every place).
 Visitors work in such a graph with the panel's stored filters (`options.filters`), applied on the
-server within the organization's filter limits: filters a visitor sends are ignored, so a filter
-that hides nodes leaves them out of every group, opening and search.
+server within the limits they were saved under: filters a visitor sends are ignored, so a filter
+that hides nodes leaves them out of every group, opening and search. A held result does not take
+lifetimes or values read as times: dimming ones are left aside, as the canvas does, and a hiding
+set with one answers `422 graph.filter_unsupported` for that panel.
 A graph that is large only by edges whose ends the panel does not draw is not held and is cut
 like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
@@ -301,14 +303,17 @@ alone, as visitors do: other levels would show the values of a property the pane
 sent: the server works it out from the result and leaves out a node the result does not hold.
 The panel's stored filters (`options.filters`) apply to the frozen view as on the canvas: a filter
 that hides nodes leaves them out of the snapshot, internal or public, and a dimming one marks
-them in the answers. `result` names the creator's held result the canvas draws: community and
+them in the answers. Dimming filters on a lifetime or a value read as a time are left aside; with
+a hiding one the snapshot keeps nothing of that graph (no nodes, groups or counts) and says why
+(`graph.snapshot_filters_unsupported`), and the rest of the snapshot is made. `result` names the creator's held result the canvas draws: community and
 component levels keep the groups worked out on it (by node id, for the result read again for the
 snapshot), when the creator may have them worked out (`datasources:query` on its source). Nothing
 is worked out for the snapshot: when such a level's groups are not at hand (no or another
 `result`, released, never worked out, or no query rights), the view is frozen by label with its
 label groups open and its pulled-out nodes, and says why (`graph.snapshot_levels_gone`,
 `graph.snapshot_levels_forbidden`; `graph.snapshot_levels_unsuitable` for levels the result does
-not divide by).
+not divide by). A result read for another range or other variable values than the snapshot's
+counts as not at hand.
 An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
 with the open groups' nodes beside them, as the canvas asks for them. The edges between two open
 groups a bundle joins (the bundled arcs) are frozen as the canvas asks for them too: per pair, the

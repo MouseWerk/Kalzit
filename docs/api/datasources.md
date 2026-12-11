@@ -2573,8 +2573,11 @@ panel; a large answer is held once per link and panel for every visitor until th
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
 `/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
 panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`) and the panel's stored filters (`options.filters`, within the
-organization's limits): filters a visitor sends are ignored (D2). While a public stream reads it sends no `start`, `progress` or
+(other `levels` answer `403`) and the panel's stored filters (`options.filters`, checked when the
+panel was saved): filters a visitor sends are ignored (D2). Dimming filters on a lifetime or a
+value read as a time are left aside, as the canvas does; a hiding set with one answers `422
+graph.filter_unsupported` for that panel, since leaving it out would show what the panel hides.
+While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
 
@@ -3890,6 +3893,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
 | `graph.snapshot_levels_gone` | | notice on a snapshot's frozen graph: its view is kept by label, because the community or component groups of the creator's held result were not at hand (released, or never worked out) |
 | `graph.snapshot_levels_forbidden` | | notice on a snapshot's frozen graph: its view is kept by label, because community and component levels need `datasources:query` on the source |
+| `graph.snapshot_filters_unsupported` | | notice on a snapshot's frozen graph: it keeps nothing of the graph, because the panel hides nodes by a lifetime or a value read as a time, which a held result does not take (leaving the filter out would show what the panel hides) |
 | `graph.snapshot_levels_unsuitable` | | notice on a snapshot's frozen graph: its view is kept by label, because the result read for the snapshot does not divide by the view's levels |
 | `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
 | `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
@@ -3899,7 +3903,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.level_forbidden` | | community and component levels on a panel's result need `datasources:query` on its source |
 | `graph.property_unsuitable` | `key` | the property has mostly distinct text values and divides into no useful groups |
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
-| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet |
+| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet; visitors of a public link get it for a panel whose hiding filters hold one |
 | `graph.search_invalid` | | the search text is empty or too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
