@@ -125,6 +125,8 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         let m = req.query["edges"].as_u64().unwrap_or(0) as usize;
         let pause = req.query["pauseMs"].as_u64().unwrap_or(0);
         let every = req.query["every"].as_u64().unwrap_or(1_000).max(1) as usize;
+        // `"edgeProps": true`: each edge has a property `menge` (a panel shows none of an edge's).
+        let edge_props = req.query["edgeProps"].as_bool() == Some(true);
         // Node and edge ids start with `prefix`, so two queries of a panel can read other nodes.
         let prefix = req.query["prefix"].as_str().unwrap_or_default().to_string();
         let mut g =
@@ -158,7 +160,11 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
                 edge_type: "KAUFT".into(),
                 from: format!("{prefix}n{from}"),
                 to: format!("{prefix}n{to}"),
-                properties: BTreeMap::new(),
+                properties: if edge_props {
+                    BTreeMap::from([("menge".to_string(), json!(format!("Menge {j}")))])
+                } else {
+                    BTreeMap::new()
+                },
             };
             if !g.add_edge(edge, &[], &[]) {
                 break;

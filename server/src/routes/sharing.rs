@@ -1260,19 +1260,24 @@ mod held_snapshot {
         Ok(tap::run(tap::StreamTap::new(limits.caps()), run).await)
     }
 
-    /// The open groups of a frozen view: id, caption and the bytes they add, largest first.
-    pub type OpenGroups = Vec<(String, String, usize)>;
+    /// An open group whose closing makes a snapshot fit: id, caption and the bytes closing it
+    /// saves, confirmed by freezing the view without it.
+    pub type FitBy = (String, String, usize);
+
+    /// Open groups confirmed by freezing again without them, the smallest first (frame 16).
+    const MAX_FIT_TRIES: usize = 3;
 
     /// The text a panel's answer is stored as: a graph too large to go to the browser whole is
     /// frozen as `view` draws it (the first such graph of the panel, as its canvas draws it;
-    /// others by label with nothing open), every other answer as it is. With the open groups of
-    /// the frozen view.
+    /// others by label with nothing open), every other answer as it is. When the text is longer
+    /// than `room`, with the open group whose closing makes it fit, if one does.
     pub async fn frozen_text(
         state: &AppState,
         response: QueryResponse,
         panel: &model::Panel,
         view: Option<&FrozenView>,
-    ) -> ApiResult<(String, OpenGroups)> {
+        room: usize,
+    ) -> ApiResult<(String, Option<FitBy>)> {
         use crate::routes::graph_results::{Lane, blocking_in};
         let order: Vec<String> = panel.targets.iter().map(|t| t.ref_id.clone()).collect();
         let view = view.cloned();
@@ -1282,7 +1287,7 @@ mod held_snapshot {
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let _cancel = crate::sharing::CancelOnDrop(cancelled.clone());
         let stop = frozen::Stop::new(secs, cancelled);
-        let work = blocking_in(Lane::Members, move || freeze_response(response, &order, view, &stop));
+        let work = blocking_in(Lane::Members, move || freeze_response(response, &order, view, room, &stop));
         match tokio::time::timeout(std::time::Duration::from_secs(secs), work).await {
             Ok(done) => done,
             Err(_) => Err(frozen::timed_out(secs)),
@@ -1293,15 +1298,17 @@ mod held_snapshot {
         response: QueryResponse,
         order: &[String],
         view: Option<FrozenView>,
+        room: usize,
         stop: &frozen::Stop,
-    ) -> ApiResult<(String, OpenGroups)> {
+    ) -> ApiResult<(String, Option<FitBy>)> {
         let large = |o: &QueryOutcome| {
             matches!(o, QueryOutcome::Ok { result: QueryResult::Graph { graph }, .. }
                 if graph.nodes.len() > HOLD_FROM_NODES || graph.edges.len() > HOLD_FROM_EDGES)
         };
         let first = order.iter().find(|r| response.results.get(*r).is_some_and(large)).cloned();
         let mut results = serde_json::Map::new();
-        let mut groups = Vec::new();
+        // The view's graph, to freeze it again without one of its open groups.
+        let mut drawn: Option<(String, frozen::Freezer, Vec<(String, String, usize)>)> = None;
         for (ref_id, outcome) in response.results {
             if !large(&outcome) {
                 results.insert(ref_id, serde_json::to_value(&outcome).map_err(internal)?);
@@ -1312,25 +1319,58 @@ mod held_snapshot {
             let mine = first.as_deref() == Some(ref_id.as_str());
             let fallback = FrozenView::default();
             let shown = if mine { view.as_ref().unwrap_or(&fallback) } else { &fallback };
-            let frozen = frozen::freeze(graph, complete, shown, stop)?;
+            let freezer = frozen::Freezer::new(graph, complete, shown)?;
+            let frozen = freezer.freeze(stop)?;
+            results
+                .insert(ref_id.clone(), serde_json::json!({ "result": { "shape": "graph", "graph": frozen.graph } }));
             if mine {
-                groups = frozen.groups;
+                drawn = Some((ref_id, freezer, frozen.groups));
             }
-            results.insert(ref_id, serde_json::json!({ "result": { "shape": "graph", "graph": frozen.graph } }));
         }
         let mut out = serde_json::Map::new();
         out.insert("results".into(), serde_json::Value::Object(results));
         if let Some(options) = response.panel_options {
             out.insert("panelOptions".into(), serde_json::to_value(options).map_err(internal)?);
         }
-        Ok((serde_json::to_string(&out).map_err(internal)?, groups))
+        let text = serde_json::to_string(&out).map_err(internal)?;
+        let fit = match drawn {
+            Some((ref_id, freezer, groups)) if text.len() > room => {
+                let graph = &out["results"][&ref_id]["result"]["graph"];
+                let now = serde_json::to_string(graph).map_err(internal)?.len();
+                fit_by(&freezer, now, &groups, text.len() - room, stop)?
+            }
+            _ => None,
+        };
+        Ok((text, fit))
     }
 
-    /// `sharing.snapshot_too_large`, naming the smallest open group of `panel_id` whose closing
-    /// makes the snapshot fit, if one does (frame 16, "Snapshot zu groß").
-    pub fn too_large_by(max: usize, size: usize, panel_id: &str, groups: &[(String, String, usize)]) -> ApiError {
-        let fits = groups.iter().filter(|g| size.saturating_sub(g.2) <= max).min_by_key(|g| g.2);
-        match fits {
+    /// The smallest open group whose closing saves at least `over` bytes of the frozen graph that
+    /// takes `now` bytes: the groups that seem to, smallest first, each frozen again without it
+    /// (closing a group gives the edges between the others more room, so its own bytes are not
+    /// all it saves), at most `MAX_FIT_TRIES`.
+    fn fit_by(
+        freezer: &frozen::Freezer,
+        now: usize,
+        groups: &[(String, String, usize)],
+        over: usize,
+        stop: &frozen::Stop,
+    ) -> ApiResult<Option<FitBy>> {
+        let mut seem: Vec<&(String, String, usize)> = groups.iter().filter(|g| g.2 >= over).collect();
+        seem.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
+        for (group, caption, _) in seem.into_iter().take(MAX_FIT_TRIES) {
+            let without = freezer.without(group, stop)?;
+            let saved = now.saturating_sub(serde_json::to_string(&without.graph).map_err(internal)?.len());
+            if saved >= over {
+                return Ok(Some((group.clone(), caption.clone(), saved)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// `sharing.snapshot_too_large`, naming the open group of `panel_id` whose closing makes the
+    /// snapshot fit (`frozen_text`), if one does (frame 16, "Snapshot zu groß").
+    pub fn too_large_by(max: usize, size: usize, panel_id: &str, fit: Option<&FitBy>) -> ApiError {
+        match fit.filter(|g| size.saturating_sub(g.2) <= max) {
             Some((group, caption, bytes)) => too_large(max)
                 .param("size", size)
                 .param("panelId", panel_id)
@@ -1338,6 +1378,69 @@ mod held_snapshot {
                 .param("groupCaption", caption)
                 .param("groupBytes", bytes),
             None => too_large(max).param("size", size),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::collections::BTreeMap;
+
+        use serde_json::json;
+
+        use super::*;
+        use crate::shapes::{Edge, GraphSet, Node};
+
+        /// Ten nodes each of A, B and C; 20 edges join A to C and 20 join B to C.
+        fn three() -> GraphSet {
+            let node = |i: usize, label: &str| Node {
+                id: format!("n{i:02}"),
+                labels: vec![label.to_string()],
+                properties: BTreeMap::from([("name".to_string(), json!(format!("{label} {i:02}")))]),
+            };
+            let edge = |i: usize, from: usize, to: usize| Edge {
+                id: format!("e{i:02}"),
+                edge_type: "KAUFT".into(),
+                from: format!("n{from:02}"),
+                to: format!("n{to:02}"),
+                properties: BTreeMap::new(),
+            };
+            let nodes = (0..30).map(|i| node(i, ["A", "B", "C"][i / 10])).collect();
+            let edges = (0..40).map(|i| edge(i, i % 20, 20 + i % 10)).collect();
+            GraphSet { nodes, edges, ..GraphSet::default() }
+        }
+
+        #[test]
+        fn the_group_named_to_close_is_confirmed_by_freezing_without_it() {
+            // A and B come first; C, opened with 10 free edges, gives each pair 5 of its 20.
+            let open = |group: &str, edges: Option<usize>| frozen::OpenView {
+                group: group.into(),
+                max: 10,
+                partial: false,
+                edges,
+            };
+            let view = FrozenView {
+                open: vec![open("g:A", None), open("g:B", None), open("g:C", Some(10))],
+                ..FrozenView::default()
+            };
+            let stop = frozen::Stop::new(60, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+            let freezer = frozen::Freezer::new(three(), true, &view).unwrap();
+            let frozen = freezer.freeze(&stop).unwrap();
+            let now = serde_json::to_string(&frozen.graph).unwrap().len();
+            let size = |group: &str| frozen.groups.iter().find(|g| g.0 == group).unwrap().2;
+            // Closing A gives its 5 edges to B and C: it saves less than its own bytes.
+            let without_a = serde_json::to_string(&freezer.without("g:A", &stop).unwrap().graph).unwrap().len();
+            let saved_a = now - without_a;
+            assert!(saved_a < size("g:A"), "saved {saved_a}, counted {}", size("g:A"));
+            // So a cap A only seems to meet names C, the group whose closing really saves enough.
+            let over = saved_a + 1;
+            assert!(size("g:A") >= over && size("g:B") >= over);
+            let fit = fit_by(&freezer, now, &frozen.groups, over, &stop).unwrap().unwrap();
+            assert_eq!(fit.0, "g:C");
+            let without_c = serde_json::to_string(&freezer.without("g:C", &stop).unwrap().graph).unwrap().len();
+            assert_eq!(fit.2, now - without_c);
+            // When no group's closing saves enough, none is named.
+            assert!(fit_by(&freezer, now, &frozen.groups, now, &stop).unwrap().is_none());
+            assert!(!too_large_by(10, 20, "g1", None).reason.unwrap().params.contains_key("group"));
         }
     }
 }
@@ -1445,14 +1548,16 @@ async fn create_snapshot(
         let drawn = if grouped { sharing::Drawn::Groups } else { sharing::Drawn::Nodes };
         let response = public_response(sharing::shown_response_as(&state, &p.panel, response, drawn).await?.0);
         let key = serde_json::to_string(&p.panel.id).map_err(internal)?;
-        let (text, open_groups) = if grouped {
-            held_snapshot::frozen_text(&state, response, &p.panel, views.get(&p.panel.id)).await?
+        let (text, fit) = if grouped {
+            // The bytes the panel's text may take for the snapshot to fit.
+            let room = max.saturating_sub(size + key.len() + 2);
+            held_snapshot::frozen_text(&state, response, &p.panel, views.get(&p.panel.id), room).await?
         } else {
-            (serde_json::to_string(&response).map_err(internal)?, Vec::new())
+            (serde_json::to_string(&response).map_err(internal)?, None)
         };
         size += key.len() + text.len() + 2;
         if size > max {
-            return Err(held_snapshot::too_large_by(max, size, &p.panel.id, &open_groups));
+            return Err(held_snapshot::too_large_by(max, size, &p.panel.id, fit.as_ref()));
         }
         if results.len() > 1 {
             results.push(',');

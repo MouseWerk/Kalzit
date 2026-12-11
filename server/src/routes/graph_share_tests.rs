@@ -94,7 +94,8 @@ async fn visitors_get_the_edges_between_two_groups_by_label_only_and_wait_only_s
     let t = T::new().await;
     let source = t.source().await;
     t.setting("server", "sharing.public_enabled", json!(true)).await;
-    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 50 })).await;
+    // Every edge has a property `menge`, which the panel does not show.
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 50, "edgeProps": true })).await;
     let token = public_link(&t, &dashboard, &t.owner).await;
     let base = format!("/api/public/dashboards/{token}");
     let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
@@ -104,7 +105,7 @@ async fn visitors_get_the_edges_between_two_groups_by_label_only_and_wait_only_s
 
     // By label, as the panel shows them: only the edges between the two groups (every edge of this
     // graph joins a Kunde and a Produkt), within the edges asked for, no nodes and no properties
-    // the panel does not show.
+    // the panel does not show (the source's edges carry `menge`).
     let r = t.send(Method::POST, &open, Some(between(json!([{ "by": "label" }]))), None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text());
     let lines = r.lines();
@@ -116,7 +117,12 @@ async fn visitors_get_the_edges_between_two_groups_by_label_only_and_wait_only_s
         assert_eq!(edge["properties"], json!({}), "{edge}");
     }
     assert_eq!(of_type(&lines, "end")[0]["edgesOf"], 50, "{}", r.text());
-    assert!(!r.text().contains("Geheimlabel") && !r.text().contains("land"), "{}", r.text());
+    for hidden in ["Geheimlabel", "land", "menge", "Menge"] {
+        assert!(!r.text().contains(hidden), "{hidden}: {}", r.text());
+    }
+    // The source's own answer has it: a member's free read shows it.
+    let own = t.stream(&source, json!({ "nodes": 10, "edges": 5, "edgeProps": true }), &t.owner).await;
+    assert!(own.text().contains("\"menge\":\"Menge 0\""), "{}", own.text());
 
     // By a property the panel does not show: refused, as for opening a group.
     let by_land = json!([{ "by": "label" }, { "by": "property", "key": "land" }]);

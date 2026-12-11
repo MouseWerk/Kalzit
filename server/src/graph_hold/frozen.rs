@@ -184,25 +184,55 @@ pub struct Frozen {
 /// divide by falls back to the overview by label with nothing open; open groups the overview does
 /// not draw are left out, and a group that grew beyond its places keeps its best connected nodes.
 pub fn freeze(graph: GraphSet, complete: bool, view: &FrozenView, stop: &Stop) -> ApiResult<Frozen> {
-    let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
-    let origin = Origin::Free { sources: Vec::new() };
-    let held = Held::new(String::new(), String::new(), owner, origin, graph, complete, 0);
-    // The result divided once for the overview and all openings.
-    let ask = |v: &FrozenView| -> ApiResult<(Grouped, GraphSummary)> {
-        let g = Grouped::of(&held, View { levels: &v.levels, filters: None })?;
-        let summary = groups::summary_in(&held, &g, &v.expand)?;
-        Ok((g, summary))
-    };
-    let (view, (g, summary)) = match ask(view) {
-        Ok(done) => (view.clone(), done),
-        Err(_) => {
-            let plain = FrozenView::default();
-            let done = ask(&plain)?;
-            (plain, done)
-        }
-    };
-    stop.check()?;
-    freeze_held(&held, &g, view, summary, stop)
+    Freezer::new(graph, complete, view)?.freeze(stop)
+}
+
+/// A held result divided once by a view's levels, to freeze the view and the same view with one
+/// open group closed (to confirm which group makes a snapshot fit, frame 16).
+pub struct Freezer {
+    held: Held,
+    g: Grouped,
+    view: FrozenView,
+    summary: GraphSummary,
+}
+
+impl Freezer {
+    /// Divides `graph` by `view`'s levels; levels the result cannot divide by fall back to the
+    /// overview by label with nothing open.
+    pub fn new(graph: GraphSet, complete: bool, view: &FrozenView) -> ApiResult<Self> {
+        let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
+        let origin = Origin::Free { sources: Vec::new() };
+        let held = Held::new(String::new(), String::new(), owner, origin, graph, complete, 0);
+        let ask = |v: &FrozenView| -> ApiResult<(Grouped, GraphSummary)> {
+            let g = Grouped::of(&held, View { levels: &v.levels, filters: None })?;
+            let summary = groups::summary_in(&held, &g, &v.expand)?;
+            Ok((g, summary))
+        };
+        let (view, (g, summary)) = match ask(view) {
+            Ok(done) => (view.clone(), done),
+            Err(_) => {
+                let plain = FrozenView::default();
+                let done = ask(&plain)?;
+                (plain, done)
+            }
+        };
+        Ok(Self { held, g, view, summary })
+    }
+
+    /// The view frozen.
+    pub fn freeze(&self, stop: &Stop) -> ApiResult<Frozen> {
+        stop.check()?;
+        freeze_held(&self.held, &self.g, self.view.clone(), self.summary.clone(), stop)
+    }
+
+    /// The view frozen with the open group `group` closed: the other groups' shares of the edges
+    /// between them grow, so this is what closing it really saves.
+    pub fn without(&self, group: &str, stop: &Stop) -> ApiResult<Frozen> {
+        stop.check()?;
+        let mut view = self.view.clone();
+        view.open.retain(|o| o.group != group);
+        freeze_held(&self.held, &self.g, view, self.summary.clone(), stop)
+    }
 }
 
 fn freeze_held(
@@ -270,7 +300,11 @@ fn freeze_held(
             partial: false,
             between: vec![first.clone(), second.clone()],
         };
-        let opened = groups::open_in(held, g, &req)?;
+        let mut opened = groups::open_in(held, g, &req)?;
+        // Within the pair's edges, as the canvas draws them: only edges whose ends are drawn, so a
+        // group opened in part brings no edge to a node the snapshot does not hold.
+        opened.edges.truncate(max_edges);
+        opened.edges.retain(|e| out.node_at.contains_key(&e.from) && out.node_at.contains_key(&e.to));
         let before = out.bytes;
         let mut answer = out.add(None, &opened);
         let bytes = out.bytes - before;
@@ -584,6 +618,44 @@ mod tests {
         assert_eq!(pair["edgesOf"], 60);
         // One open group asks for no pair; groups no bundle joins neither.
         assert_eq!(without.graph["frozen"]["answers"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_group_opened_in_part_brings_no_edge_to_a_node_the_snapshot_does_not_hold() {
+        let view = FrozenView {
+            open: vec![
+                OpenView { group: "g:Kunde".into(), max: 10, partial: true, edges: None },
+                OpenView { group: "g:Produkt".into(), max: 40, partial: false, edges: None },
+            ],
+            ..FrozenView::default()
+        };
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let nodes = frozen.graph["nodes"].as_array().unwrap();
+        let edges = frozen.graph["edges"].as_array().unwrap();
+        let ids: HashSet<&str> = nodes.iter().map(|n| n["id"].as_str().unwrap()).collect();
+        for edge in edges {
+            assert!(
+                ids.contains(edge["from"].as_str().unwrap()) && ids.contains(edge["to"].as_str().unwrap()),
+                "{edge}"
+            );
+        }
+        // The 10 Kunde nodes drawn each bring their one purchase; the other 50 stay out.
+        let answers = frozen.graph["frozen"]["answers"].as_array().unwrap();
+        let pair = &answers[2];
+        assert_eq!(pair["between"], json!(["g:Kunde", "g:Produkt"]));
+        assert_eq!(pair["edges"].as_array().unwrap().len(), 10);
+        assert_eq!(nodes.len(), 50);
+        assert_eq!(edges.len(), 39 + 10);
+        // Kunde's bytes: its nodes and the edges kept between it and Produkt, nothing dropped.
+        let bytes = |list: &Value, of: &[Value]| -> usize {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|at| serde_json::to_vec(&of[at.as_u64().unwrap() as usize]).unwrap().len() + 1)
+                .sum()
+        };
+        let kunde = bytes(&answers[0]["nodes"], nodes) + bytes(&pair["edges"], edges);
+        assert_eq!(frozen.groups.iter().find(|g| g.0 == "g:Kunde").unwrap().2, kunde);
     }
 
     #[test]
