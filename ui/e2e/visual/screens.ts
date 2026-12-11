@@ -38,6 +38,12 @@ const fromSweep = (page: SweepPage): Screen => ({
  */
 const OVERRIDES: Readonly<Record<string, Partial<Screen>>> = {
   "public dashboard": { path: (seed) => `/public/dashboards/${seed.publicToken}` },
+  // Explore as it opens from the navigation, without a source in the address. The sweep names
+  // the world's source there, as other workers of the e2e run may have just made a newer one;
+  // this server is seeded once and nothing else makes sources, so its newest source (the seed's
+  // graph source, made last) is the same in every run.
+  explore: { path: () => "/explore" },
+  "explore result": { path: () => "/explore" },
   // "Send again in 59 s" counts down once a second from the moment the link was sent.
   "register: inbox": {
     masks: (page) => [page.getByRole("button", { name: /^Send again in \d+ s$/ })],
