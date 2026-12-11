@@ -1256,7 +1256,7 @@ mod held_snapshot {
     /// server refuses (`graph.hold_busy`) instead of waiting.
     pub async fn read<T>(state: &AppState, org_id: &str, run: impl Future<Output = T>) -> ApiResult<T> {
         let limits = HoldLimits::load(state, org_id).await?;
-        crate::routes::graph_stream::check_room(state, &limits)?;
+        crate::routes::graph_stream::check_room(state, &limits, None)?;
         Ok(tap::run(tap::StreamTap::new(limits.caps()), run).await)
     }
 
