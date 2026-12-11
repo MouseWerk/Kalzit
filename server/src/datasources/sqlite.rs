@@ -66,6 +66,7 @@ async fn pool(conn: &Connection) -> Result<Arc<SqlitePool>, SourceError> {
             // a writer that inserted one row at a time failed; with it, none of 530 did. (This is
             // sqlx's default too; it is set here so the source does not depend on it.)
             .busy_timeout(BUSY_WAIT);
+        let options = super::connect::quiet_statements(options);
         SqlitePoolOptions::new()
             .max_connections(POOL_SIZE)
             .min_connections(0)

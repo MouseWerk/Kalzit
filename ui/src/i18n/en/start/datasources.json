@@ -198,7 +198,6 @@
   "datasources.reason.steps.too_much_text": "The steps would make more than {max} characters of text.",
   "datasources.reason.steps.timeout": "The steps took longer than {seconds} s and were stopped.",
   "datasources.reason.steps.cancelled": "The export was cancelled.",
-  "datasources.reason.graph.cancelled": "Cancelled.",
   "datasources.reason.expression.text_too_long": "The text would be longer than {max} characters.",
   "datasources.reason.export.too_large": "The file would be larger than {max} bytes. Filter or group in the query to export fewer rows.",
   "datasources.reason.export.scope_too_large": "Too many nodes for one file: at most {max}. Export everything loaded instead.",

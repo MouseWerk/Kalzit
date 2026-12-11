@@ -26,6 +26,23 @@ use crate::locks::MutexExt;
 /// healthy server on the same network answers well within it, so the check rarely runs.
 pub const GRACE: Duration = Duration::from_millis(300);
 
+/// The statement log of a data source's sqlx connection. sqlx writes every statement at DEBUG and
+/// one that ran a second or longer at WARN, each with its text. A data source runs people's
+/// queries: slowness is expected there (a streamed result fetches page after page), and the
+/// text may hold what they would not want in the server log. So the statements go to TRACE and
+/// slow ones to DEBUG, never to INFO or above. Kalzit's own database keeps its warning
+/// (`db::SLOW_STATEMENT`).
+pub fn quiet_statements<O: sqlx::ConnectOptions>(options: O) -> O {
+    quiet_statements_after(options, SLOW_STATEMENT)
+}
+
+/// When a data source's statement counts as slow (for its DEBUG line).
+const SLOW_STATEMENT: Duration = Duration::from_secs(1);
+
+fn quiet_statements_after<O: sqlx::ConnectOptions>(options: O, slow: Duration) -> O {
+    options.log_statements(log::LevelFilter::Trace).log_slow_statements(log::LevelFilter::Debug, slow)
+}
+
 /// The TLS mode new PostgreSQL and MySQL sources get (`sslMode`): TLS required towards a public
 /// address, preferred towards a private or loopback one (`tls_required`).
 pub const AUTO_TLS: &str = "auto";
@@ -470,6 +487,67 @@ pub mod tests {
         let addr = socket.local_addr().unwrap();
         std::mem::forget(socket);
         addr
+    }
+
+    /// Every sqlx driver of a data source logs its statements at TRACE and slow ones at DEBUG.
+    #[test]
+    fn data_source_statements_stay_below_info() {
+        let shown = [
+            format!("{:?}", quiet_statements(sqlx::postgres::PgConnectOptions::new_without_pgpass())),
+            format!("{:?}", quiet_statements(sqlx::mysql::MySqlConnectOptions::new())),
+            format!("{:?}", quiet_statements(sqlx::sqlite::SqliteConnectOptions::new())),
+        ];
+        for options in shown {
+            assert!(options.contains("statements_level: Trace"), "{options}");
+            assert!(options.contains("slow_statements_level: Debug"), "{options}");
+        }
+    }
+
+    /// A slow statement of a data source (every one, with a limit of zero) writes nothing at INFO
+    /// or above, and its DEBUG line is there for who asks for it. Needs PostgreSQL
+    /// (`KALZIT_TEST_POSTGRES_URL`); SQLite runs its statements on a thread of its own, where a
+    /// test's log capture does not reach.
+    #[tokio::test]
+    async fn a_slow_data_source_statement_is_not_a_warning() {
+        use sqlx::Connection;
+        let Some(url) = std::env::var("KALZIT_TEST_POSTGRES_URL").ok().filter(|u| !u.is_empty()) else { return };
+        let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
+        let options = quiet_statements_after(options, Duration::ZERO);
+        for (level, expect_line) in [("info", false), ("debug", true)] {
+            let capture = Capture::default();
+            let writer = capture.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .with_env_filter(tracing_subscriber::EnvFilter::new(level))
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish();
+            let _guard = tracing::subscriber::set_default(subscriber);
+            let mut conn = sqlx::PgConnection::connect_with(&options).await.unwrap();
+            sqlx::query("SELECT 'kalzit-slow-marker', pg_sleep(0.01)").execute(&mut conn).await.unwrap();
+            conn.close().await.unwrap();
+            let text = capture.text();
+            assert_eq!(text.contains("kalzit-slow-marker"), expect_line, "{level}: {text}");
+            assert!(!text.contains(" WARN ") && !text.contains(" INFO sqlx"), "{level}: {text}");
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Capture(Arc<Mutex<Vec<u8>>>);
+
+    impl Capture {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock_or_recover().clone()).unwrap()
+        }
+    }
+
+    impl io::Write for Capture {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock_or_recover().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 
     #[test]

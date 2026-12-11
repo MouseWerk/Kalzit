@@ -198,7 +198,6 @@
   "datasources.reason.steps.too_much_text": "Die Schritte ergäben mehr als {max} Zeichen Text.",
   "datasources.reason.steps.timeout": "Die Schritte dauerten länger als {seconds} s und wurden abgebrochen.",
   "datasources.reason.steps.cancelled": "Der Export wurde abgebrochen.",
-  "datasources.reason.graph.cancelled": "Abgebrochen.",
   "datasources.reason.expression.text_too_long": "Der Text wäre länger als {max} Zeichen.",
   "datasources.reason.export.too_large": "Die Datei wäre größer als {max} Bytes. Filtere oder gruppiere in der Abfrage, um weniger Zeilen zu exportieren.",
   "datasources.reason.export.scope_too_large": "Zu viele Knoten für eine Datei: höchstens {max}. Exportiere stattdessen alles Geladene.",
