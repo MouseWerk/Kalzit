@@ -34,6 +34,8 @@ for (const variant of VARIANTS) {
 
     test("at rest: no serious accessibility violations", async ({ browser }) => {
       const { context, page } = await open(browser);
+      // The kit's texts from the areas' chunks are there, not their keys.
+      await expect(page.getByText("Page 1 of 9", { exact: true })).toBeVisible();
       expect(await seriousViolations(page)).toEqual([]);
       await context.close();
     });
