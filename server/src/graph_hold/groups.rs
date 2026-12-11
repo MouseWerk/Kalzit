@@ -856,8 +856,6 @@ pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
     })
 }
 
-/// `graph.draw_budget`: `nodes` do not fit into `max` free places; `next` whether the group divides
-/// further.
 /// The edges between the nodes of two groups, both ways, in result order within `max_edges`;
 /// `edges_of` counts them all. The groups are named alone: no nodes, no ids, no single group.
 fn between<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest, max_edges: usize) -> ApiResult<Opened<'a>> {
@@ -888,6 +886,8 @@ fn between<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest, max_edges: usize)
     Ok(Opened { nodes: Vec::new(), edges, nodes_of: 0, edges_of, missing: 0 })
 }
 
+/// `graph.draw_budget`: `nodes` do not fit into `max` free places; `next` whether the group divides
+/// further.
 fn too_many(nodes: usize, max: usize, next: bool) -> ApiError {
     ApiError::new(
         axum::http::StatusCode::CONFLICT,

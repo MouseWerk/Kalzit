@@ -852,22 +852,23 @@ export function createRenderer(
     }
   });
   // The detail level the zoom gives, once the camera rests (frame 10: said on a change, never
-  // in between); the rings follow the camera on every frame.
+  // in between). The rings do not wait for the rest: they are sized again on every camera
+  // update and resize.
   let detailTimer: ReturnType<typeof setTimeout> | undefined;
   const detailNow = () => {
     const p = live.current.props;
     if (p.onDetail === undefined) return;
     p.onDetail(measureDetail(renderer, p, live.current.placed?.nodeScale ?? 1));
   };
-  const onCameraRest = () => {
+  const onCameraChange = () => {
     if ((live.current.rings?.size ?? 0) > 0)
       refreshRings(renderer, renderer.getGraph(), live.current.props);
     if (live.current.props.onDetail === undefined) return;
     clearTimeout(detailTimer);
     detailTimer = setTimeout(detailNow, DETAIL_SETTLE_MS);
   };
-  renderer.getCamera().on("updated", onCameraRest);
-  renderer.on("resize", onCameraRest);
+  renderer.getCamera().on("updated", onCameraChange);
+  renderer.on("resize", onCameraChange);
   setTimeout(() => {
     if (!killed) detailNow();
   }, 0);
@@ -894,7 +895,7 @@ export function createRenderer(
     removeBadges();
     removeSuggestions();
     renderer.getCamera().off("updated", onCamera);
-    renderer.getCamera().off("updated", onCameraRest);
+    renderer.getCamera().off("updated", onCameraChange);
     clearTimeout(detailTimer);
     // Sigma's own pointer handling refreshes the renderer a moment after a drag ends
     // (setTimeout in its mouse captor, which kill() does not clear), and so may anything else
