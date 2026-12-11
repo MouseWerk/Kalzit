@@ -65,7 +65,7 @@ describe("collapsible sidebar", () => {
       throw new DOMException("blocked", "SecurityError");
     });
     try {
-      const { user, toggle, shell } = await openShell("/admin/teams");
+      const { user, toggle, shell } = await openShell("/admin/org/teams");
       expect(shell.dataset.sidebar).toBe("expanded");
       await user.click(toggle);
       expect(shell.dataset.sidebar).toBe("collapsed");
@@ -134,7 +134,7 @@ describe("collapsible sidebar", () => {
   });
 
   it("puts the toggle at the top left of the content, before the breadcrumbs", async () => {
-    const { toggle, user, shell } = await openShell("/admin/members");
+    const { toggle, user, shell } = await openShell("/admin/org/members");
     const header = toggle.closest(".shell__header");
     expect(header?.closest("main")).not.toBeNull();
     const crumbs = await within(header as HTMLElement).findByRole("navigation", {
@@ -182,31 +182,22 @@ describe("collapsible sidebar", () => {
 describe("sub-pages in the navigation", () => {
   it("expands and collapses an entry's sub-pages with its chevron and remembers it", async () => {
     const { user, nav } = await openShell("/");
-    const chevron = within(nav).getByRole("button", { name: "Administration sections" });
+    const chevron = within(nav).getByRole("button", { name: "Explore sections" });
     expect(chevron.getAttribute("aria-expanded")).toBe("false");
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
 
     await user.click(chevron);
     expect(chevron.getAttribute("aria-expanded")).toBe("true");
-    const list = within(nav).getByRole("list", { name: "Administration sections" });
+    const list = within(nav).getByRole("list", { name: "Explore sections" });
     expect(chevron.getAttribute("aria-controls")).toBe(list.id);
     expect(JSON.parse(window.localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? "{}")).toEqual({
-      "/admin": true,
+      "/explore": true,
     });
-
-    // Groups are headed and list their sections.
-    const org = within(list).getByRole("list", { name: "Organization" });
     expect(
-      within(org)
+      within(list)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Roles", "Organization settings", "Audit log"]);
-    // Members has its own entry in the organization group above.
-    const orgGroup = within(nav)
-      .getAllByRole("list", { name: "Organization" })
-      .find((group) => !list.contains(group)) as HTMLElement;
-    expect(within(orgGroup).getByRole("link", { name: "Members" })).toBeTruthy();
-    expect(within(list).getAllByRole("list", { name: "Server" })).toHaveLength(1);
+    ).toEqual(["Saved"]);
     // Sub-pages have no icon, so the rail and phones must not hide their labels as they do the
     // entries' (.nav-link__label).
     for (const link of within(list).getAllByRole("link")) {
@@ -216,21 +207,21 @@ describe("sub-pages in the navigation", () => {
 
     await user.click(chevron);
     expect(chevron.getAttribute("aria-expanded")).toBe("false");
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
     expect(JSON.parse(window.localStorage.getItem(NAV_GROUPS_STORAGE_KEY) ?? "{}")).toEqual({
-      "/admin": false,
+      "/explore": false,
     });
   });
 
   it("opens the group of the current page and marks the page and its entry", async () => {
-    const { user, nav, location } = await openShell("/admin/roles");
-    const list = await within(nav).findByRole("list", { name: "Administration sections" });
-    const roles = within(list).getByRole("link", { name: "Roles" });
-    await waitFor(() => expect(roles.getAttribute("aria-current")).toBe("page"));
+    const { user, nav, location } = await openShell("/explore/saved");
+    const list = await within(nav).findByRole("list", { name: "Explore sections" });
+    const saved = within(list).getByRole("link", { name: "Saved" });
+    await waitFor(() => expect(saved.getAttribute("aria-current")).toBe("page"));
     // With the current page in view, the entry is not marked a second time.
-    const entry = within(nav).getByRole("link", { name: "Administration" });
+    const entry = within(nav).getByRole("link", { name: "Explore" });
     expect(entry.getAttribute("aria-current")).toBeNull();
-    const chevron = within(nav).getByRole("button", { name: "Administration sections" });
+    const chevron = within(nav).getByRole("button", { name: "Explore sections" });
     expect(chevron.getAttribute("aria-controls")).toBe(list.id);
 
     // Collapsed, the group hides the page, so the entry stands for it.
@@ -241,61 +232,59 @@ describe("sub-pages in the navigation", () => {
     // Navigating into the group from outside opens it again.
     await user.click(within(nav).getByRole("link", { name: "Dashboards" }));
     await waitFor(() => expect(location().pathname).toBe("/dashboards"));
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
-    await user.click(within(nav).getByRole("link", { name: "Administration" }));
-    await waitFor(() => expect(location().pathname).toBe("/admin"));
-    expect(within(nav).getByRole("list", { name: "Administration sections" })).toBeTruthy();
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
+    await user.click(within(nav).getByRole("link", { name: "Explore" }));
+    await waitFor(() => expect(location().pathname).toBe("/explore"));
+    expect(within(nav).getByRole("list", { name: "Explore sections" })).toBeTruthy();
     expect(entry.getAttribute("aria-current")).toBe("page");
   });
 
-  it("lists only the sections the user may open", async () => {
-    const { nav } = await openShell("/admin", ORG_ADMIN);
-    const list = await within(nav).findByRole("list", { name: "Administration sections" });
-    await within(list).findByRole("link", { name: "Roles" });
-    expect(within(nav).getByRole("link", { name: "Members" })).toBeTruthy();
-    expect(within(list).queryByRole("list", { name: "Server" })).toBeNull();
-    expect(within(list).queryByRole("link", { name: "Server settings" })).toBeNull();
-  });
-
-  it("lists the server sections alone for a server admin without an organization", async () => {
-    const { nav } = await openShell("/admin", { ...TEST_USER, orgs: [] });
-    const list = await within(nav).findByRole("list", { name: "Administration sections" });
-    expect(within(list).queryByRole("list", { name: "Organization" })).toBeNull();
-    const server = within(list).getByRole("list", { name: "Server" });
-    // Users, organizations, settings, updates, instances, audit log and usage of every organization.
-    expect(within(server).getAllByRole("link")).toHaveLength(7);
+  it("shows the administration as one entry, without sub-pages, to who may open it", async () => {
+    const { nav } = await openShell("/admin/org/roles", ORG_ADMIN);
+    const entry = within(nav).getByRole("link", { name: "Administration" });
+    // Members and settings live in the administration's own section list now.
+    expect(within(nav).queryByRole("link", { name: "Members" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: "Administration sections" })).toBeNull();
+    await waitFor(() => expect(entry.getAttribute("aria-current")).toBe("page"));
+    cleanup();
+    const member = await openShell("/", {
+      ...TEST_USER,
+      isServerAdmin: false,
+      orgs: [{ id: "o1", name: "Analytical Engines", role: "viewer" }],
+    });
+    expect(within(member.nav).queryByRole("link", { name: "Administration" })).toBeNull();
   });
 
   it("keeps the group as it was left and its chevron when the layout narrows", async () => {
     const layout = stubMatchMedia(true);
-    const { user, nav } = await openShell("/admin/roles");
-    await within(nav).findByRole("list", { name: "Administration sections" });
-    await user.click(within(nav).getByRole("button", { name: "Administration sections" }));
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    const { user, nav } = await openShell("/explore/saved");
+    await within(nav).findByRole("list", { name: "Explore sections" });
+    await user.click(within(nav).getByRole("button", { name: "Explore sections" }));
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
     // The drawer is the same element as the column, so the group stays as it was left (closed),
     // with the chevron that opens and closes it.
     layout.set(false);
     const drawerNav = screen.getByRole("navigation", { name: "Main navigation" });
     expect(drawerNav).toBe(nav);
-    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(drawerNav).queryByRole("list", { name: "Explore sections" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open navigation" }));
-    const chevron = within(drawerNav).getByRole("button", { name: "Administration sections" });
+    const chevron = within(drawerNav).getByRole("button", { name: "Explore sections" });
     await user.click(chevron);
-    const list = within(drawerNav).getByRole("list", { name: "Administration sections" });
-    expect(within(list).getByRole("link", { name: "Roles" })).toBeTruthy();
+    const list = within(drawerNav).getByRole("list", { name: "Explore sections" });
+    expect(within(list).getByRole("link", { name: "Saved" })).toBeTruthy();
     await user.click(chevron);
-    expect(within(drawerNav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(drawerNav).queryByRole("list", { name: "Explore sections" })).toBeNull();
   });
 
   it("keeps entries without sub-pages plain links", async () => {
     const { nav } = await openShell("/");
-    // Only the entries with sub-pages (Explore, the administration) open a list; the button of
-    // the pinned area is no entry. The navigation is complete from its first frame.
+    // Only the entries with sub-pages (Explore) open a list; the button of the pinned area is no
+    // entry. The navigation is complete from its first frame.
     const buttons = within(nav).getAllByRole("button");
     const toggles = buttons.filter((button) => button.hasAttribute("aria-expanded"));
     expect(toggles.map((button) => button.getAttribute("aria-label"))).toEqual([
       "Explore sections",
-      "Administration sections",
     ]);
     // Every other button belongs to the pinned area, none to an entry.
     const others = buttons.filter((button) => !button.hasAttribute("aria-expanded"));
@@ -304,6 +293,7 @@ describe("sub-pages in the navigation", () => {
       expect(button.closest(".shell__pins"), button.textContent ?? "").not.toBeNull();
     }
     expect(within(nav).getByRole("link", { name: "Dashboards" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Administration" })).toBeTruthy();
   });
 });
 
@@ -319,7 +309,7 @@ describe("flyout in the rail", () => {
 
   it("peeks the full sidebar over the page on hover, and slides back on leaving or a click elsewhere", async () => {
     const { user, nav, shell } = await openRail();
-    const entry = within(nav).getByRole("link", { name: "Administration" });
+    const entry = within(nav).getByRole("link", { name: "Explore" });
     await user.hover(entry);
     // The whole sidebar, with its chevrons, while the page keeps the rail's column.
     await waitFor(() => expect(shell.dataset.peek).toBe("open"));
@@ -341,19 +331,19 @@ describe("flyout in the rail", () => {
 
   it("opens on keyboard focus, takes Tab into its links and closes on Escape", async () => {
     const { user, nav } = await openRail();
-    const entry = within(nav).getByRole("link", { name: "Administration" });
-    act(() => within(nav).getByRole("link", { name: "Settings" }).focus());
+    const entry = within(nav).getByRole("link", { name: "Explore" });
+    act(() => within(nav).getByRole("link", { name: "Dashboards" }).focus());
     await user.tab();
     expect(document.activeElement).toBe(entry);
     expect(entry.getAttribute("aria-expanded")).toBe("true");
     // Opened from the keyboard, it is a layer that takes Escape.
     expect(openLayerCount()).toBe(1);
-    const list = within(nav).getByRole("list", { name: "Administration sections" });
+    const list = within(nav).getByRole("list", { name: "Explore sections" });
     await user.tab();
-    expect(document.activeElement).toBe(within(list).getByRole("link", { name: "Roles" }));
+    expect(document.activeElement).toBe(within(list).getByRole("link", { name: "Saved" }));
 
     await user.keyboard("{Escape}");
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
     expect(document.activeElement).toBe(entry);
     expect(entry.getAttribute("aria-expanded")).toBe("false");
     expect(openLayerCount()).toBe(0);
@@ -361,7 +351,7 @@ describe("flyout in the rail", () => {
 
   it("closes the peek on Escape without making it a layer", async () => {
     const { user, nav, shell } = await openRail();
-    await user.hover(within(nav).getByRole("link", { name: "Administration" }));
+    await user.hover(within(nav).getByRole("link", { name: "Explore" }));
     await waitFor(() => expect(shell.dataset.peek).toBe("open"));
     expect(openLayerCount()).toBe(0);
     await user.keyboard("{Escape}");
@@ -372,15 +362,15 @@ describe("flyout in the rail", () => {
     "stays closed after leaving and returning to the rail (opened by %s)",
     async (how) => {
       const { user, nav, shell } = await openRail();
-      const entry = within(nav).getByRole("link", { name: "Administration" });
+      const entry = within(nav).getByRole("link", { name: "Explore" });
       if (how === "hover") {
         // A hover peeks the whole sidebar instead of a flyout.
         await user.hover(entry);
         await waitFor(() => expect(shell.dataset.peek).toBe("open"));
       } else {
-        act(() => within(nav).getByRole("link", { name: "Settings" }).focus());
+        act(() => within(nav).getByRole("link", { name: "Dashboards" }).focus());
         await user.tab();
-        expect(within(nav).getByRole("list", { name: "Administration sections" })).toBeTruthy();
+        expect(within(nav).getByRole("list", { name: "Explore sections" })).toBeTruthy();
       }
       await user.keyboard("{Control>}b{/Control}");
       expect(shell.dataset.sidebar).toBe("expanded");
@@ -402,7 +392,7 @@ describe("flyout in the rail", () => {
       return DOMRect.fromRect({ x: 0, y: 100, width: right, height: 30 });
     });
     try {
-      act(() => within(nav).getByRole("link", { name: "Settings" }).focus());
+      act(() => within(nav).getByRole("link", { name: "Dashboards" }).focus());
       await user.tab();
       const flyout = document.querySelector<HTMLElement>(".nav-flyout");
       expect(flyout?.style.left).toBe("60px");
@@ -422,12 +412,11 @@ describe("flyout in the rail", () => {
     await user.tab();
     expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Dashboards" }));
     expect(document.querySelector(".rail-tooltip")?.textContent).toBe("Dashboards");
-    // Explore has sub-pages (the saved analyses), so it shows its flyout instead (below); a
-    // plain entry further down has its tooltip as Dashboards does.
-    act(() => within(nav).getByRole("link", { name: "Settings" }).focus());
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Members" }));
-    expect(document.querySelector(".rail-tooltip")?.textContent).toBe("Members");
+    // A plain entry further down has its tooltip as Dashboards does.
+    act(() => within(nav).getByRole("link", { name: "Data sources" }).focus());
+    await user.tab();
+    expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Administration" }));
+    expect(document.querySelector(".rail-tooltip")?.textContent).toBe("Administration");
 
     // Escape hides it without taking the key from the page; the next focus shows one again.
     const seen: boolean[] = [];
@@ -454,44 +443,39 @@ describe("flyout in the rail", () => {
     // (The hover peeks the whole sidebar; back to the rail for the keyboard.)
     await user.unhover(within(nav).getByRole("link", { name: "Dashboards" }));
     await waitFor(() => expect(shell.dataset.sidebar).toBe("collapsed"));
+    // Entries with sub-pages show their flyout instead.
     act(() => within(nav).getByRole("link", { name: "Dashboards" }).focus());
     await user.tab();
-    // Entries with sub-pages show their flyout instead; Explore's flyout holds one link.
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Administration" }));
+    expect(document.activeElement).toBe(within(nav).getByRole("link", { name: "Explore" }));
     expect(document.querySelector(".rail-tooltip")).toBeNull();
     expect(screen.getByRole("button", { name: /Account/ }).title).toBe(TEST_USER.name);
   });
 
   it("navigates from the flyout and closes it", async () => {
     const { user, nav, location } = await openRail();
-    act(() => within(nav).getByRole("link", { name: "Settings" }).focus());
+    act(() => within(nav).getByRole("link", { name: "Dashboards" }).focus());
     await user.tab();
-    const list = within(nav).getByRole("list", { name: "Administration sections" });
-    await user.click(within(list).getByRole("link", { name: "Roles" }));
-    await waitFor(() => expect(location().pathname).toBe("/admin/roles"));
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    const list = within(nav).getByRole("list", { name: "Explore sections" });
+    await user.click(within(list).getByRole("link", { name: "Saved" }));
+    await waitFor(() => expect(location().pathname).toBe("/explore/saved"));
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
     // The entry the page lies in is marked, since its sub-pages are not in view.
-    expect(
-      within(nav).getByRole("link", { name: "Administration" }).getAttribute("aria-current"),
-    ).toBe("true");
+    expect(within(nav).getByRole("link", { name: "Explore" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
   });
 
   it("keeps F6 and Ctrl+B working while the flyout is open", async () => {
-    const { user, nav, shell } = await openRail("/admin/teams");
+    const { user, nav, shell } = await openRail("/explore/saved");
     screen.getByRole("main").focus();
     await user.keyboard("{F6}");
-    const entry = within(nav).getByRole("link", { name: "Administration" });
+    const entry = within(nav).getByRole("link", { name: "Explore" });
     expect(document.activeElement).toBe(entry);
-    expect(within(nav).getByRole("list", { name: "Administration sections" })).toBeTruthy();
+    expect(within(nav).getByRole("list", { name: "Explore sections" })).toBeTruthy();
 
     await user.keyboard("{F6}");
     expect(document.activeElement).toBe(screen.getByRole("main"));
-    expect(within(nav).queryByRole("list", { name: "Administration sections" })).toBeNull();
+    expect(within(nav).queryByRole("list", { name: "Explore sections" })).toBeNull();
 
     await user.keyboard("{F6}");
     expect(document.activeElement).toBe(entry);

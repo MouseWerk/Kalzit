@@ -9,7 +9,7 @@ import { SECTIONS } from "./sections";
 import { type FakeNetworkState, profileView } from "./test/fakeNetwork";
 
 const open = (setup?: (network: FakeNetworkState) => void) =>
-  openAdmin("/settings/outbound", {
+  openAdmin("/admin/server/outbound", {
     isServerAdmin: true,
     setupServer: (server) => setup?.(server.areas.network),
   });

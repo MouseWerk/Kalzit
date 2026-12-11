@@ -16,7 +16,7 @@ describe("permission catalog", () => {
 
 describe("roles", () => {
   it("lists built-in roles as fixed and custom roles with delete", async () => {
-    await openAdmin("/admin/roles");
+    await openAdmin("/admin/org/roles");
     const list = await screen.findByRole("list", { name: "Roles" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
@@ -34,7 +34,7 @@ describe("roles", () => {
   });
 
   it("deletes a held role by moving its holders to another role", async () => {
-    const { user, admin } = await openAdmin("/admin/roles", {
+    const { user, admin } = await openAdmin("/admin/org/roles", {
       setup: (state) => {
         const alan = state.members.find((member) => member.userId === "u3");
         if (alan !== undefined) alan.role = "r1";
@@ -63,7 +63,7 @@ describe("roles", () => {
 
   // Board Access084, frame 13 (RG-43): who has the role, and moving several at once.
   it("lists who has a role and moves the selected ones to another role", async () => {
-    const { user, admin } = await openAdmin("/admin/roles/r1", {
+    const { user, admin } = await openAdmin("/admin/org/roles/r1", {
       setup: (state) => {
         for (const id of ["u2", "u3"]) {
           const member = state.members.find((candidate) => candidate.userId === id);
@@ -89,7 +89,7 @@ describe("roles", () => {
   });
 
   it("shows a built-in role read-only, grouped by area with what each permission allows", async () => {
-    await openAdmin("/admin/roles/editor");
+    await openAdmin("/admin/org/roles/editor");
     expect(await screen.findByRole("heading", { level: 1, name: "Editor" })).toBeTruthy();
     expect(screen.getByText(/Built-in roles cannot be changed/)).toBeTruthy();
     const group = screen.getByRole("group", { name: "Dashboards and folders" });
@@ -106,7 +106,7 @@ describe("roles", () => {
   });
 
   it("creates a role and opens it", async () => {
-    const { user, admin, location } = await openAdmin("/admin/roles");
+    const { user, admin, location } = await openAdmin("/admin/org/roles");
     await screen.findByRole("list", { name: "Roles" });
     await user.click(screen.getByRole("link", { name: "New role" }));
     await screen.findByRole("heading", { level: 1, name: "New role" });
@@ -117,12 +117,12 @@ describe("roles", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Publisher" })).toBeTruthy();
     const created = admin.roles.find((role) => role.name === "Publisher");
     expect(created?.permissions).toEqual(["dashboards:share"]);
-    expect(location().pathname).toBe(`/admin/roles/${created?.id}`);
+    expect(location().pathname).toBe(`/admin/org/roles/${created?.id}`);
     expect(screen.getByText("Role “Publisher” was created.")).toBeTruthy();
   });
 
   it("shows a taken name at the field and the role limit as a readable text", async () => {
-    const { user, server } = await openAdmin("/admin/roles/new");
+    const { user, server } = await openAdmin("/admin/org/roles/new");
     const name = await screen.findByLabelText("Name");
     await user.type(name, "Auditor");
     await user.click(screen.getByRole("button", { name: "Create role" }));
@@ -144,7 +144,7 @@ describe("roles", () => {
   });
 
   it("refuses the name of a built-in role before sending, and explains the server's refusal", async () => {
-    const { user, server } = await openAdmin("/admin/roles/new");
+    const { user, server } = await openAdmin("/admin/org/roles/new");
     const name = await screen.findByLabelText("Name");
     await user.type(name, "  Admin ");
     await user.click(screen.getByRole("button", { name: "Create role" }));
@@ -167,7 +167,7 @@ describe("roles", () => {
   });
 
   it("does not rename a custom role to a built-in role's name", async () => {
-    const { user, server } = await openAdmin("/admin/roles/r1");
+    const { user, server } = await openAdmin("/admin/org/roles/r1");
     const name = await screen.findByLabelText("Name");
     await user.clear(name);
     await user.type(name, "VIEWER{Enter}");
@@ -180,7 +180,7 @@ describe("roles", () => {
   });
 
   it("keeps the description to 500 characters, over several lines", async () => {
-    const { user, server } = await openAdmin("/admin/roles/new");
+    const { user, server } = await openAdmin("/admin/org/roles/new");
     await user.type(await screen.findByLabelText("Name"), "Writer");
     const description = screen.getByLabelText("Description");
     expect(description.tagName).toBe("TEXTAREA");
@@ -195,7 +195,7 @@ describe("roles", () => {
   });
 
   it("never offers the owner-only permission for a custom role", async () => {
-    await openAdmin("/admin/roles/new");
+    await openAdmin("/admin/org/roles/new");
     const box = await screen.findByRole("checkbox", { name: "org:delete" });
     expect((box as HTMLInputElement).disabled).toBe(true);
     expect(
@@ -204,7 +204,7 @@ describe("roles", () => {
   });
 
   it("shows a role with permissions the user lacks read-only, without delete", async () => {
-    const { user } = await openAdmin("/admin/roles", {
+    const { user } = await openAdmin("/admin/org/roles", {
       permissions: ["roles:read", "roles:write", "dashboards:read"],
     });
     const list = await screen.findByRole("list", { name: "Roles" });
@@ -223,7 +223,7 @@ describe("roles", () => {
   });
 
   it("does not undo when someone changed the role in the meantime", async () => {
-    const { user, admin } = await openAdmin("/admin/roles/r1");
+    const { user, admin } = await openAdmin("/admin/org/roles/r1");
     await user.click(await screen.findByRole("checkbox", { name: "teams:read" }));
     await screen.findByText("Role “Auditor” was saved.");
     const role = admin.roles.find((candidate) => candidate.id === "r1");
@@ -240,7 +240,7 @@ describe("roles", () => {
   });
 
   it("saves the name once on Enter followed by leaving the field, and not on IME Enter", async () => {
-    const { user, server } = await openAdmin("/admin/roles/r1");
+    const { user, server } = await openAdmin("/admin/org/roles/r1");
     const name = await screen.findByLabelText("Name");
     await user.clear(name);
     await user.type(name, "Reviewer");
@@ -255,7 +255,7 @@ describe("roles", () => {
   });
 
   it("saves a name committed while the previous save is on its way, once that save ends", async () => {
-    const { user, admin, server } = await openAdmin("/admin/roles/r1");
+    const { user, admin, server } = await openAdmin("/admin/org/roles/r1");
     // Hold the first save until the second name has been committed.
     const answer = globalThis.fetch;
     let release: () => void = () => undefined;
@@ -288,7 +288,7 @@ describe("roles", () => {
   });
 
   it("does not let anyone add permissions they do not hold", async () => {
-    const { user } = await openAdmin("/admin/roles/r1", {
+    const { user } = await openAdmin("/admin/org/roles/r1", {
       permissions: ["roles:read", "roles:write", "audit:read", "dashboards:read"],
     });
     const box = await screen.findByRole("checkbox", { name: "dashboards:write" });
@@ -304,7 +304,7 @@ describe("roles", () => {
   });
 
   it("saves each change of a custom role at once and undoes it", async () => {
-    const { user, admin } = await openAdmin("/admin/roles/r1");
+    const { user, admin } = await openAdmin("/admin/org/roles/r1");
     const box = await screen.findByRole("checkbox", { name: "teams:read" });
     await user.click(box);
     expect(await screen.findByText("Role “Auditor” was saved.")).toBeTruthy();
@@ -326,7 +326,7 @@ describe("roles", () => {
   });
 
   it("maps a refused grant to a readable text", async () => {
-    const { user, server } = await openAdmin("/admin/roles/r1");
+    const { user, server } = await openAdmin("/admin/org/roles/r1");
     const box = await screen.findByRole("checkbox", { name: "teams:read" });
     server.failNext("/api/orgs/o1/roles/r1", 403, "forbidden", "PATCH");
     await user.click(box);
@@ -336,7 +336,7 @@ describe("roles", () => {
   });
 
   it("deletes a custom role after confirming", async () => {
-    const { user, admin } = await openAdmin("/admin/roles");
+    const { user, admin } = await openAdmin("/admin/org/roles");
     await screen.findByRole("list", { name: "Roles" });
     await user.click(screen.getByRole("button", { name: "More for Auditor" }));
     await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
@@ -346,7 +346,7 @@ describe("roles", () => {
   });
 
   it("hides creating and deleting without roles:write", async () => {
-    await openAdmin("/admin/roles", { permissions: ["roles:read", "audit:read"] });
+    await openAdmin("/admin/org/roles", { permissions: ["roles:read", "audit:read"] });
     const list = await screen.findByRole("list", { name: "Roles" });
     expect(screen.queryByRole("link", { name: "New role" })).toBeNull();
     expect(within(list).queryByRole("button")).toBeNull();

@@ -37,8 +37,8 @@ organization.
 - **Duplicate** creates a copy that runs with your rights, which is the way to take over a report
   whose creator lost a right or left.
 
-Without a mail server the pages say so, with the way to Settings > Email for server admins.
-The settings are under Settings > Reports (server) and Settings > Reports of the organization.
+Without a mail server the pages say so, with the way to Administration > Server > Email for server admins.
+The settings are under Administration > Server > Reports (server) and Administration > Organization > Reports.
 The API (`/api/orgs/{orgId}/reports`) is below.
 
 ## What a report holds
@@ -152,7 +152,7 @@ without addresses.
 | `reports.history_retention_days` | 90 | How long runs are kept |
 
 Organization settings: `reports.org_enabled` (on; an organization may only turn reports off),
-`reports.allow_external_recipients` (off) and `reports.external_domains` (empty: any domain). A mail server must be set up (Settings > Email).
+`reports.allow_external_recipients` (off) and `reports.external_domains` (empty: any domain). A mail server must be set up (Administration > Server > Email).
 
 ## API
 

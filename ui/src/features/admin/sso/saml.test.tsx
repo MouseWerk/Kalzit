@@ -6,8 +6,11 @@ import { openAdmin } from "../test/openAdmin";
 import { SAMPLE_CERT, sampleProvider, sampleSamlProvider } from "./test/fakeSso";
 
 async function openSignIn(arrange: (server: FakeServer) => void = () => {}) {
-  const opened = await openAdmin("/settings/signin", { isServerAdmin: true, setupServer: arrange });
-  await screen.findByRole("heading", { level: 2, name: "Sign-in" });
+  const opened = await openAdmin("/admin/server/signin", {
+    isServerAdmin: true,
+    setupServer: arrange,
+  });
+  await screen.findByRole("heading", { level: 1, name: "Sign-in" });
   return opened;
 }
 

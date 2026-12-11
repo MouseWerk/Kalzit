@@ -12,7 +12,7 @@ function calls(server: { calls: { method: string; path: string; body: unknown }[
 
 describe("AI, server section", () => {
   it("lists the server's providers with kind, address, model, destination and status", async () => {
-    await openAdmin("/settings/ai", {
+    await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: addAiSettings,
       setupServer: (server) => {
@@ -31,7 +31,7 @@ describe("AI, server section", () => {
         );
       },
     });
-    expect(await screen.findByRole("heading", { level: 2, name: "AI" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "AI" })).toBeTruthy();
     const card = await screen.findByRole("region", { name: "Providers" });
     const table = await within(card).findByRole("table");
     const rows = within(table).getAllByRole("row");
@@ -64,7 +64,7 @@ describe("AI, server section", () => {
   });
 
   it("puts the switch into the status strip while AI is on, with who switched it and each organization", async () => {
-    const { user, server } = await openAdmin("/settings/ai", {
+    const { user, server } = await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: (admin) => {
         addAiSettings(admin);
@@ -129,7 +129,7 @@ describe("AI, server section", () => {
   });
 
   it("says why switching AI on is refused without a tested provider", async () => {
-    const { user, server } = await openAdmin("/settings/ai", {
+    const { user, server } = await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: addAiSettings,
     });
@@ -151,7 +151,7 @@ describe("AI, server section", () => {
   });
 
   it("adds a provider: a refused value lands at its field, the test, then one Save", async () => {
-    const { user, server } = await openAdmin("/settings/ai", {
+    const { user, server } = await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: addAiSettings,
     });
@@ -237,7 +237,7 @@ describe("AI, server section", () => {
   });
 
   it("stores nothing when a test fails, and Cancel leaves nothing behind", async () => {
-    const { user, server } = await openAdmin("/settings/ai", {
+    const { user, server } = await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: addAiSettings,
     });
@@ -268,7 +268,7 @@ describe("AI, server section", () => {
   });
 
   it("asks for the key again when the address of a provider with a key changes", async () => {
-    const { user, server } = await openAdmin("/settings/ai", {
+    const { user, server } = await openAdmin("/admin/server/ai", {
       isServerAdmin: true,
       setup: addAiSettings,
       setupServer: (s) => {
@@ -307,15 +307,13 @@ describe("AI, server section", () => {
 
 describe("AI, organization section", () => {
   it("offers no Add while the server does not allow own providers, as the status says", async () => {
-    await openAdmin("/settings/org-ai", {
+    await openAdmin("/admin/org/ai", {
       setup: addAiSettings,
       setupServer: (s) => {
         s.areas.aiAdmin.status = { enabled: false, usable: false, orgProvidersAllowed: false };
       },
     });
-    expect(
-      await screen.findByRole("heading", { level: 2, name: "AI of the organization" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "AI" })).toBeTruthy();
     expect(
       await screen.findByText(
         "The server does not allow organizations a provider of their own; existing ones are not used.",
@@ -325,7 +323,7 @@ describe("AI, organization section", () => {
   });
 
   it("hides Add once the server refuses an own provider", async () => {
-    const { user, server } = await openAdmin("/settings/org-ai", {
+    const { user, server } = await openAdmin("/admin/org/ai", {
       setup: addAiSettings,
       setupServer: (s) => {
         s.areas.aiAdmin.allowOrgProviders = false;
@@ -349,7 +347,7 @@ describe("AI, organization section", () => {
   });
 
   it("sets a lower limit of its own and lists what AI may read", async () => {
-    const { user, server } = await openAdmin("/settings/org-ai", {
+    const { user, server } = await openAdmin("/admin/org/ai", {
       setup: addAiSettings,
       setupServer: (s) => {
         s.areas.aiAdmin.access["ds-pg"] = { readable: true, excludedFields: [] };

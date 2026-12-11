@@ -51,7 +51,7 @@ const DETAIL_PAGES: readonly MainPage[] = [
   },
   {
     name: "team",
-    path: () => `/admin/teams/${teamId}`,
+    path: () => `/admin/org/teams/${teamId}`,
     ready: async (page, _world, language) => {
       await expect(
         page.getByRole("heading", { name: t("admin.teams.members", {}, language) }),

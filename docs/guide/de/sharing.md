@@ -18,16 +18,15 @@ angezeigten Eigenschaften lesen, aber keine weiteren Nachbarn laden und nichts s
 
 ## Einschalten
 
-Öffentliches Teilen ist aus, bis ein Server-Admin es einschaltet: **Einstellungen > Teilen**,
+Öffentliches Teilen ist aus, bis ein Server-Admin es einschaltet: **Verwaltung > Server > Teilen**,
 *Öffentliche Links und Snapshots* (`sharing.public_enabled`). Eine Organisation kann es für sich
-wieder ausschalten (`sharing.org_public_enabled` unter **Einstellungen > Teilen in der
-Organisation**). Im Abschnitt des Servers stehen auch die längste Laufzeit (Standard 365 Tage) und
+wieder ausschalten (`sharing.org_public_enabled` unter **Verwaltung > Organisation > Teilen**). Im Abschnitt des Servers stehen auch die längste Laufzeit (Standard 365 Tage) und
 die größte Snapshot-Größe (Standard 10 MB). Änderungen gelten sofort: Ist Teilen aus, antwortet
 kein öffentlicher Link und kein öffentlicher Snapshot mehr; nach dem Einschalten wieder.
 
-Geteilt wird am Dashboard über **Teilen**. [**Verwaltung > Freigaben**](app:/admin/shares) zeigt den Admins der
+Geteilt wird am Dashboard über **Teilen**. [**Verwaltung > Organisation > Freigaben**](app:/admin/org/shares) zeigt den Admins der
 Organisation jeden öffentlichen Link und Snapshot, mit Status und Grund, wenn einer ausgesetzt
-ist; **Einstellungen > Meine Freigaben** zeigt die eigenen.
+ist; **Konto > Meine Freigaben** zeigt die eigenen.
 
 Öffentliche Links und Snapshots anlegen braucht das Recht `dashboards:public`. Admins und
 Eigentümer haben es; eigene Rollen können es bekommen.

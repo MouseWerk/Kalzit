@@ -9,7 +9,7 @@ async function accountsTable() {
 
 describe("service accounts", () => {
   it("lists the accounts with role and tokens, and opens one with its tokens", async () => {
-    const { user } = await openAdmin("/admin/service-accounts");
+    const { user } = await openAdmin("/admin/org/service-accounts");
     const table = await accountsTable();
     expect(within(table).getByText("Viewer")).toBeTruthy();
     expect(within(table).getByText("1 active")).toBeTruthy();
@@ -27,10 +27,12 @@ describe("service accounts", () => {
   });
 
   it("creates an account and checks its name first", async () => {
-    const { user, server, areas } = await openAdmin("/admin/service-accounts").then((opened) => ({
-      ...opened,
-      areas: opened.server.areas,
-    }));
+    const { user, server, areas } = await openAdmin("/admin/org/service-accounts").then(
+      (opened) => ({
+        ...opened,
+        areas: opened.server.areas,
+      }),
+    );
     await accountsTable();
     await user.click(screen.getByRole("button", { name: "Create service account" }));
     const dialog = screen.getByRole("dialog", { name: "Create service account" });
@@ -49,7 +51,7 @@ describe("service accounts", () => {
   });
 
   it("explains a taken name at the field, in the server's reason", async () => {
-    const { user } = await openAdmin("/admin/service-accounts");
+    const { user } = await openAdmin("/admin/org/service-accounts");
     await accountsTable();
     await user.click(screen.getByRole("button", { name: "Create service account" }));
     const dialog = screen.getByRole("dialog", { name: "Create service account" });
@@ -63,7 +65,7 @@ describe("service accounts", () => {
   });
 
   it("calls a token's expiry day outside the next year wrong, once the day is whole", async () => {
-    const { user, server } = await openAdmin("/admin/service-accounts");
+    const { user, server } = await openAdmin("/admin/org/service-accounts");
     const table = await accountsTable();
     await user.click(within(table).getByRole("button", { name: "export-nightly" }));
     const detail = await screen.findByRole("region", { name: "export-nightly" });
@@ -82,7 +84,7 @@ describe("service accounts", () => {
   });
 
   it("makes a token, names a wrong IP line, and shows the token once", async () => {
-    const { user, server } = await openAdmin("/admin/service-accounts");
+    const { user, server } = await openAdmin("/admin/org/service-accounts");
     const table = await accountsTable();
     await user.click(within(table).getByRole("button", { name: "export-nightly" }));
     const detail = await screen.findByRole("region", { name: "export-nightly" });
@@ -121,7 +123,7 @@ describe("service accounts", () => {
   });
 
   it("asks before revoking a token and greys it out afterwards", async () => {
-    const { user } = await openAdmin("/admin/service-accounts");
+    const { user } = await openAdmin("/admin/org/service-accounts");
     const table = await accountsTable();
     await user.click(within(table).getByRole("button", { name: "export-nightly" }));
     const detail = await screen.findByRole("region", { name: "export-nightly" });
@@ -135,7 +137,7 @@ describe("service accounts", () => {
   });
 
   it("creates the SCIM token and replaces it only after asking", async () => {
-    const { user, server } = await openAdmin("/admin/service-accounts");
+    const { user, server } = await openAdmin("/admin/org/service-accounts");
     const card = await screen.findByRole("region", { name: "SCIM provisioning" });
     await user.click(await within(card).findByRole("button", { name: "Create token" }));
     const shown = await screen.findByRole("dialog", { name: "Token created" });
@@ -151,7 +153,7 @@ describe("service accounts", () => {
   });
 
   it("shows the SCIM endpoint, what SCIM did today and the groups, with the audit link", async () => {
-    await openAdmin("/admin/service-accounts");
+    await openAdmin("/admin/org/service-accounts");
     const card = await screen.findByRole("region", { name: "SCIM provisioning" });
     expect(
       await within(card).findByText("https://kalzit.mueller.internal/scim/v2/o/o1"),
@@ -167,11 +169,11 @@ describe("service accounts", () => {
     expect(within(activity).getByText("none in 30 days")).toBeTruthy();
     expect(
       within(card).getByRole("link", { name: "View in the audit log" }).getAttribute("href"),
-    ).toBe("/admin/audit");
+    ).toBe("/admin/org/audit");
   });
 
   it("names the last refused SCIM request by its reason", async () => {
-    const { server } = await openAdmin("/admin/service-accounts", {
+    const { server } = await openAdmin("/admin/org/service-accounts", {
       setupServer: (fake) => {
         fake.areas.serviceAccounts.scimStats.lastError = {
           at: Date.now() - 60_000,
@@ -187,7 +189,7 @@ describe("service accounts", () => {
   });
 
   it("turns SCIM off at once and offers to undo it", async () => {
-    const { user, server } = await openAdmin("/admin/service-accounts");
+    const { user, server } = await openAdmin("/admin/org/service-accounts");
     const card = await screen.findByRole("region", { name: "SCIM provisioning" });
     const toggle = await within(card).findByRole("switch", { name: "SCIM on" });
     expect(toggle).toHaveProperty("checked", true);
@@ -201,7 +203,7 @@ describe("service accounts", () => {
   });
 
   it("offers the SCIM token only to someone with an admin's permissions", async () => {
-    await openAdmin("/admin/service-accounts", {
+    await openAdmin("/admin/org/service-accounts", {
       permissions: ["serviceaccounts:write", "users:write", "dashboards:read"],
     });
     await accountsTable();
@@ -209,7 +211,7 @@ describe("service accounts", () => {
   });
 
   it("hides the page without the permission", async () => {
-    await openAdmin("/admin/service-accounts", { permissions: ["users:read", "users:write"] });
+    await openAdmin("/admin/org/service-accounts", { permissions: ["users:read", "users:write"] });
     expect(await screen.findByText("No access")).toBeTruthy();
   });
 });

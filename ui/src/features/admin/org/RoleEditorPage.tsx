@@ -47,7 +47,7 @@ import { useRoles } from "./shared";
 import "../admin.css";
 import { RoleHolders } from "./RoleHolders";
 
-const roleRoute = getRouteApi("/_app/admin/roles/$roleId");
+const roleRoute = getRouteApi("/_app/admin/org/roles/$roleId");
 
 /** The role page as a route; keyed, so moving between roles starts with fresh state. */
 export function RoleRoutePage() {

@@ -37,7 +37,7 @@ Wo das Binary liegt, entscheidet, wer es aktualisiert:
   sudo install -o root -g root -m 0755 kalzit-<version>-linux-x64 /usr/local/bin/kalzit
   ```
 
-- **Updates durch Kalzit** (Verwaltung > Updates installiert selbstständig, mit automatischer
+- **Updates durch Kalzit** (Verwaltung > Server > Updates installiert selbstständig, mit automatischer
   Rückkehr, wenn die neue Version nicht gesund startet): Das Binary und sein Ordner gehören dem
   Systemkonto des Dienstes.
 
@@ -186,7 +186,7 @@ stehen im Journal: `journalctl -u kalzit`.
   kann auch ein Release für `kalzit update apply` herunterladen und prüfen
   ([Anleitung zu Updates](../../operations/de/updates.md#über-die-befehlszeile-installieren)); das
   behält das vorige Binary und kehrt zu ihm zurück, wenn das neue nicht gesund startet.
-- **Updates durch Kalzit:** Verwaltung > Updates, **Jetzt installieren** oder eine geplante Zeit im
+- **Updates durch Kalzit:** Verwaltung > Server > Updates, **Jetzt installieren** oder eine geplante Zeit im
   Wartungsfenster ([Aktualisieren](upgrading.md)).
 
 ## Entfernen

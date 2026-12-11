@@ -18,7 +18,7 @@ async function settingsCard(): Promise<HTMLElement> {
 
 describe("teams", () => {
   it("lists teams with their member count and creates one", async () => {
-    const { user, admin } = await openAdmin("/admin/teams");
+    const { user, admin } = await openAdmin("/admin/org/teams");
     const list = await screen.findByRole("list", { name: "Teams" });
     expect(within(list).getByRole("link", { name: "Analysts" })).toBeTruthy();
     expect(within(list).getByText("1 member")).toBeTruthy();
@@ -35,7 +35,7 @@ describe("teams", () => {
   });
 
   it("says when a team name is taken", async () => {
-    const { user } = await openAdmin("/admin/teams");
+    const { user } = await openAdmin("/admin/org/teams");
     await screen.findByRole("list", { name: "Teams" });
     await user.click(screen.getByRole("button", { name: "New team…" }));
     const dialog = screen.getByRole("dialog", { name: "New team" });
@@ -45,7 +45,7 @@ describe("teams", () => {
   });
 
   it("deletes a team after confirming", async () => {
-    const { user, admin } = await openAdmin("/admin/teams");
+    const { user, admin } = await openAdmin("/admin/org/teams");
     await screen.findByRole("list", { name: "Teams" });
     // The row's actions sit in its one menu (UIP-16).
     await user.click(screen.getByRole("button", { name: "More for Analysts" }));
@@ -68,7 +68,7 @@ describe("teams", () => {
   });
 
   it("manages the members of a team and their team role, with undo", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     expect(await screen.findByRole("heading", { level: 1, name: "Analysts" })).toBeTruthy();
     const members = await screen.findByRole("list", { name: "Members" });
     const role = within(members).getByRole("combobox", { name: "Team role of Grace Hopper" });
@@ -94,7 +94,7 @@ describe("teams", () => {
   });
 
   it("gives the team roles at once, with undo", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     const roles = await openTeamRoles(user);
     const auditor = await within(roles).findByRole("checkbox", { name: "Auditor" });
     await user.click(auditor);
@@ -106,7 +106,7 @@ describe("teams", () => {
 
   it("hides changes without teams:write and teams:members", async () => {
     // users:read: the names of a team one is not in (docs/api/access.md, Teams).
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       permissions: ["teams:read", "users:read", "roles:read", "audit:read"],
     });
     const members = await screen.findByRole("list", { name: "Members" });
@@ -121,7 +121,7 @@ describe("teams", () => {
 
   // Board Access084, frame 11: "Open team space" opens the folder the server names.
   it("opens the team's space, and offers it only when the server names one", async () => {
-    const { user, location } = await openAdmin("/admin/teams/t1", {
+    const { user, location } = await openAdmin("/admin/org/teams/t1", {
       setup: (admin) => {
         const team = admin.teams[0];
         if (team !== undefined) {
@@ -138,7 +138,7 @@ describe("teams", () => {
   // Board Access084, frame 11: the header line, the member search with its count, and the
   // custom role suffix.
   it("says what the team has, filters its members and marks custom roles", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       setup: (admin) => {
         const team = admin.teams[0];
         if (team !== undefined) {
@@ -163,7 +163,7 @@ describe("teams", () => {
   });
 
   it("says where each member comes from", async () => {
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       setup: (admin) => {
         const team = admin.teams[0];
         if (team === undefined) {
@@ -188,13 +188,13 @@ describe("teams", () => {
   });
 
   it("hides the team space without one the user may open", async () => {
-    await openAdmin("/admin/teams/t1");
+    await openAdmin("/admin/org/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });
     expect(screen.queryByRole("link", { name: "Open team space" })).toBeNull();
   });
 
   it("renames a team in its settings, and undoes it", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     await screen.findByRole("heading", { level: 1, name: "Analysts" });
     const field = within(await settingsCard()).getByLabelText("Team name");
     expect((field as HTMLInputElement).value).toBe("Analysts");
@@ -209,7 +209,7 @@ describe("teams", () => {
   });
 
   it("keeps a start dashboard the user may not open out of undo, and names it nowhere", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1", {
+    const { user, admin } = await openAdmin("/admin/org/teams/t1", {
       setup: (state) => {
         Object.assign(state.teams[0] ?? {}, { startDashboard: null, startDashboardHidden: true });
       },
@@ -226,7 +226,7 @@ describe("teams", () => {
   });
 
   it("reads the organization's look again after a team change (team time zone, start)", async () => {
-    const { user, server } = await openAdmin("/admin/teams/t1");
+    const { user, server } = await openAdmin("/admin/org/teams/t1");
     const card = await settingsCard();
     const before = sent(server, "GET").filter((path) => path.endsWith("/appearance")).length;
     await pickOption(user, within(card).getByLabelText("Time zone"), "Europe/Berlin");
@@ -238,7 +238,7 @@ describe("teams", () => {
   });
 
   it("sets the contact address and time zone for the team's members", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     const card = await settingsCard();
     const email = within(card).getByLabelText("Contact email");
     await user.type(email, "kein Postfach");
@@ -259,7 +259,7 @@ describe("teams", () => {
   });
 
   it("hides deleting a team whose roles the user does not hold", async () => {
-    await openAdmin("/admin/teams", {
+    await openAdmin("/admin/org/teams", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "audit:read"),
       setup: (admin) => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
@@ -271,7 +271,7 @@ describe("teams", () => {
   });
 
   it("never offers the owner role, and stops at 20 roles", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       setup: (admin) => {
         for (let index = 0; index < 20; index++) {
           admin.roles.push({
@@ -301,7 +301,7 @@ describe("teams", () => {
   });
 
   it("does not let anyone take away a team role they do not hold", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "audit:read"),
       setup: (admin) => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
@@ -321,7 +321,7 @@ describe("teams", () => {
   });
 
   it("offers the roles the user holds while the team keeps one the user does not hold", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1", {
+    const { user, admin } = await openAdmin("/admin/org/teams/t1", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "audit:read"),
       setup: (admin) => {
         Object.assign(admin.teams[0] ?? {}, { roles: ["r1"] });
@@ -341,7 +341,7 @@ describe("teams", () => {
   });
 
   it("lets a maintainer of the team manage its members without teams:members", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1", {
+    const { user, admin } = await openAdmin("/admin/org/teams/t1", {
       permissions: ["teams:read", "users:read", "audit:read"],
       setup: (state) => {
         state.teams[0]?.members.push({
@@ -364,7 +364,7 @@ describe("teams", () => {
 
   // Board Access084, frame 11: a Team-Admin is told which roles they may give and take.
   it("tells a Team-Admin which team roles they may change", async () => {
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       permissions: ["teams:read", "users:read", "roles:read", "audit:read"],
       setup: (state) => {
         const team = state.teams[0];
@@ -387,7 +387,7 @@ describe("teams", () => {
   });
 
   it("names several roles an admin gave in the plural", async () => {
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       permissions: ["teams:read", "users:read", "roles:read", "audit:read"],
       setup: (state) => {
         const team = state.teams[0];
@@ -410,7 +410,7 @@ describe("teams", () => {
   });
 
   it("keeps a way out of the add dialog when everyone is in the team already", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       setup: (admin) => {
         const team = admin.teams[0];
         if (team !== undefined) {
@@ -439,7 +439,7 @@ describe("teams", () => {
   });
 
   it("does not undo the team's roles when someone changed them in the meantime", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     const roles = await openTeamRoles(user);
     await user.click(await within(roles).findByRole("checkbox", { name: "Auditor" }));
     await screen.findByText("The roles of the team were changed.");

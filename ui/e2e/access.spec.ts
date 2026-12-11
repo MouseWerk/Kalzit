@@ -27,7 +27,7 @@ test("the owner creates accounts, adds them as members with roles and builds a t
   }
 
   // Members: each account joins the organization with its role.
-  await page.goto("/admin/members");
+  await page.goto("/admin/org/members");
   for (const [person, role] of [
     [editor, "admin.role.editor"],
     [viewer, "admin.role.viewer"],
@@ -55,7 +55,7 @@ test("the owner creates accounts, adds them as members with roles and builds a t
 
   // A team with the editor in it.
   const team = unique("Vertrieb");
-  await page.goto("/admin/teams");
+  await page.goto("/admin/org/teams");
   await page.getByRole("button", { name: t("admin.teams.create") }).click();
   const create = page.getByRole("dialog", { name: t("admin.teams.createTitle") });
   await create.getByLabel(t("admin.teams.name")).fill(team);
@@ -75,7 +75,7 @@ test("the owner creates accounts, adds them as members with roles and builds a t
     editor.name,
   );
 
-  await page.goto("/admin/teams");
+  await page.goto("/admin/org/teams");
   await expect(page.getByRole("listitem").filter({ hasText: team })).toContainText(
     t("admin.teams.memberOne", { count: 1 }),
   );

@@ -53,7 +53,7 @@ describe("pages for visitors of an exploration", () => {
 
 describe("shares of explorations in the lists", () => {
   it("lists a public link to an exploration next to the dashboards', with its kind", async () => {
-    const { user } = await openAdmin("/admin/shares", {
+    const { user } = await openAdmin("/admin/org/shares", {
       permissions: [
         "dashboards:read",
         "dashboards:write",

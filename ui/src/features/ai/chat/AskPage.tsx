@@ -771,7 +771,7 @@ function ProviderSetBy({
   const { t } = useI18n();
   const orgAdmin = permissions.has("settings:write");
   const orgLink = (
-    <Link to="/settings/$section" params={{ section: "org-ai" }} className="ask-context__link">
+    <Link to="/admin/org/$section" params={{ section: "ai" }} className="ask-context__link">
       {t("ai.chat.orgAdminLink")}
     </Link>
   );
@@ -792,7 +792,7 @@ function ProviderSetBy({
     return (
       <p className="ask-result__note">
         {t("ai.chat.modelSetBy")}{" "}
-        <Link to="/settings/$section" params={{ section: "ai" }} className="ask-context__link">
+        <Link to="/admin/server/$section" params={{ section: "ai" }} className="ask-context__link">
           {t("ai.chat.adminLink")}
         </Link>
       </p>

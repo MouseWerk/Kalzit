@@ -89,7 +89,7 @@ Ein Kontaktpunkt sagt, wohin Meldungen gehen. Anlegen und ändern dürfen Organi
 
 | Art | Was sie braucht | Hinweise |
 |---|---|---|
-| Mail | 1 bis 20 Empfänger und eine Sprache (Deutsch oder Englisch) | Braucht einen Mailserver (Einstellungen > E-Mail) |
+| Mail | 1 bis 20 Empfänger und eine Sprache (Deutsch oder Englisch) | Braucht einen Mailserver (Verwaltung > Server > E-Mail) |
 | Webhook | Eine `http://`- oder `https://`-Adresse und eine Sprache | Signiert mit HMAC-SHA256 im Header `Kalzit-Signature`; das Geheimnis für die Signatur wird einmal angezeigt, nach dem Neuerzeugen gilt das alte 24 Stunden weiter; Empfänger sollten Zeitstempel älter als 5 Minuten ablehnen |
 | Slack | Die Webhook-URL des Kanals (nur `https://`) | Die URL ist das Geheimnis: verschlüsselt gespeichert, danach nur Host und Ende sichtbar |
 | Teams | Die URL eines Teams-Workflows, der beim Empfang einer Webhook-Anforderung postet | Wie Slack; gesendet als Adaptive Card |

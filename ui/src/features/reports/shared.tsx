@@ -188,7 +188,7 @@ function NoMail() {
             <>
               {" "}
               <Link
-                to="/settings/$section"
+                to="/admin/server/$section"
                 params={{ section: "email" }}
                 className={buttonClass({ variant: "link" })}
               >

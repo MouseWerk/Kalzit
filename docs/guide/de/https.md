@@ -112,7 +112,7 @@ dem Standard ersetzt `proxy_set_header X-Forwarded-For $remote_addr;` den Wert d
 
 ## Einrichten
 
-Öffne als Server-Admin **Einstellungen** > **Netzwerk und HTTPS**. Unter den Adressen stehen
+Öffne als Server-Admin **Verwaltung** > **Server** > **Netzwerk und HTTPS**. Unter den Adressen stehen
 zwei Karten: das verwendete Zertifikat und **Automatische Zertifikate (ACME)**. Die Felder hängen
 voneinander ab, daher gelten sie erst mit **Speichern**, nie einzeln:
 
@@ -159,7 +159,7 @@ nicht wieder starten. Setze zuerst `tls.cert_file` und `tls.key_file` oder entfe
 
 Jedes Speichern der Einstellungen (`tls.acme_changed`), jedes ausgestellte Zertifikat
 (`tls.certificate_issued`) und jeder fehlgeschlagene Versuch (`tls.certificate_failed`, mit dem
-Grund) steht im Audit-Log des Servers (**Verwaltung** > **Audit-Log des Servers**). Eine
+Grund) steht im Audit-Log des Servers (**Verwaltung** > **Server** > **Audit-Log**). Eine
 Erneuerung, die du selbst startest, wird als `tls.certificate_requested` verzeichnet.
 
 ## Speicherung und der Secrets-Schlüssel

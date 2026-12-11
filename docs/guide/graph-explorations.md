@@ -107,7 +107,7 @@ comparison too ([Time in the graph](graph-time.md)).
 - **Snapshot**, for the organization or the public: the graph as it is now, fixed.
 
 Public links and snapshots need an expiry and the server and organization switches; every
-unavailable link shows "This link is not available.". **Administration > Shares** and **Settings >
+unavailable link shows "This link is not available.". **Administration > Organization > Shares** and **Account >
 My shares** list them next to those of dashboards. The rules are in [Sharing](sharing.md).
 
 While an exploration has active public links, saving it needs `dashboards:public`; so does

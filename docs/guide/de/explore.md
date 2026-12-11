@@ -23,7 +23,7 @@ und **Aufbau zeigen** neben einer Tabelle, Collection oder einem Label dasselbe 
 Eintrag. **Spickzettel** (Umschalt+F1, oder Strg+/ bzw. Cmd+/ außerhalb des Editors) listet die
 gängigen Klauseln, Makros und Variablen der aktuellen Sprache, und eine fehlgeschlagene Abfrage
 kommt mit einem Hinweis, was zu ändern ist. Kleine Tipps erscheinen einmal und lassen sich
-wegklicken; schalte sie unter **Konto** > **Einstellungen für dich** > **Tipps** mit **Keine
+wegklicken; schalte sie unter **Konto** > **Profil und Sprache** > **Einstellungen für dich** > **Tipps** mit **Keine
 Tipps anzeigen** aus.
 Beispiele je Art der Quelle: [Abfragesprachen für Einsteiger](query-languages.md).
 

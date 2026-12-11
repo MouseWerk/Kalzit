@@ -452,7 +452,7 @@ describe("a dashboard managed by files", () => {
 describe("managed roles", () => {
   it("marks a role from files in the list and keeps its permissions read-only", async () => {
     // The fake's own custom role "Auditor" (r1) comes from a file here.
-    const { user } = await openAdmin("/admin/roles", {
+    const { user } = await openAdmin("/admin/org/roles", {
       permissions: ADMIN,
       setupServer: (server) => {
         server.areas.provisioning.resources.push(
@@ -478,7 +478,7 @@ describe("managed roles", () => {
   });
 
   it("offers dashboards:public in the role editor, with what it allows", async () => {
-    await openAdmin("/admin/roles/new", { permissions: ADMIN.concat("dashboards:public") });
+    await openAdmin("/admin/org/roles/new", { permissions: ADMIN.concat("dashboards:public") });
     const box = await screen.findByRole("checkbox", { name: "dashboards:public" });
     // What it allows is the box's description (the kit Checkbox), read with it.
     const described = (box.getAttribute("aria-describedby") ?? "")
@@ -491,7 +491,7 @@ describe("managed roles", () => {
 
 describe("Verwaltung > Provisioning", () => {
   it("lists sets, managed resources, drift and the applies of the audit log", async () => {
-    await openAdmin("/admin/provisioning", {
+    await openAdmin("/admin/org/provisioning", {
       permissions: ADMIN,
       setup: (admin) => {
         admin.audit.unshift({
@@ -558,7 +558,7 @@ describe("Verwaltung > Provisioning", () => {
 
   it("counts the sets and names the last one, and keeps each file path on one line", async () => {
     const path = "dashboards/regionen/regionen-aus-dateien-mit-langem-namen.json";
-    await openAdmin("/admin/provisioning", {
+    await openAdmin("/admin/org/provisioning", {
       permissions: ADMIN,
       setupServer: (server) => {
         server.areas.provisioning.resources.push(
@@ -619,7 +619,7 @@ describe("Verwaltung > Provisioning", () => {
   });
 
   it("shows how to start while nothing comes from files", async () => {
-    await openAdmin("/admin/provisioning", { permissions: ADMIN });
+    await openAdmin("/admin/org/provisioning", { permissions: ADMIN });
     expect(await screen.findByRole("heading", { name: "Nothing from files yet" })).toBeTruthy();
     // The first commands, ready to copy, with this server and organization.
     expect(document.querySelector("pre")?.textContent).toContain(
@@ -628,7 +628,7 @@ describe("Verwaltung > Provisioning", () => {
   });
 
   it("is closed without provisioning:read", async () => {
-    await openAdmin("/admin/provisioning", { permissions: ["roles:read"] });
+    await openAdmin("/admin/org/provisioning", { permissions: ["roles:read"] });
     expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
   });
 });

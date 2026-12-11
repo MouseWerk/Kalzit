@@ -760,7 +760,7 @@ eine `in`-Bedingung und füge die Werte in einen Listen-Parameter ein: einen pro
 getrennt durch Kommas, Semikolons oder Tabs (Ids auch durch Leerzeichen). Doppelte und leere
 Einträge werden entfernt und genannt, und nach dem Lauf sagt Kalzit, wie viele der Werte es
 gefunden hat („9 von 12 gefunden“). Eine Liste fasst bis zu 10.000 Werte; ein Admin stellt das in
-**Einstellungen** > **Datenquellen und Ziele** ein, neben dem längsten Pfad, den ein Muster verlangen darf
+**Verwaltung** > **Server** > **Datenquellen und Ziele** ein, neben dem längsten Pfad, den ein Muster verlangen darf
 (6 Schritte, solange nichts geändert ist).
 
 Ein Muster zeigt höchstens 500 Treffer, solange du nichts änderst, und nie mehr, als die

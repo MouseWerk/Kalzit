@@ -467,7 +467,7 @@ function SettingsCard({
             <p className="plugins-hint">{t("plugins.catalog.proxyText")}</p>
           </div>
           <div className="catalog-setting__control">
-            <Link to="/settings/$section" params={{ section: "outbound" }}>
+            <Link to="/admin/server/$section" params={{ section: "outbound" }}>
               {t("plugins.catalog.proxyOpen")}
             </Link>
           </div>

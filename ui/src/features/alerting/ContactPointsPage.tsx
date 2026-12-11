@@ -718,7 +718,7 @@ function ContactPointDialog({
           <p className="alert-note">
             <span>
               {t("alerting.contact.noMail")}{" "}
-              <Link to="/settings/$section" params={{ section: "email" }}>
+              <Link to="/admin/server/$section" params={{ section: "email" }}>
                 {t("alerting.contact.toMail")}
               </Link>
             </span>

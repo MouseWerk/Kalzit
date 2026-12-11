@@ -42,7 +42,7 @@ Any change of a data source's settings forgets its kept answers.
 
 ### For the server
 
-Under **Settings > Data sources and targets**, server administrators find:
+Under **Administration > Server > Data sources and targets**, server administrators find:
 
 - **Query cache**: on or off for the whole server. Off, nothing is kept and what was kept is let
   go.

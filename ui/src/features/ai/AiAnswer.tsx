@@ -221,7 +221,7 @@ export function AiAnswer({
           ) : null}
           {!limit && !closed && permissions.isServerAdmin ? (
             <Link
-              to="/settings/$section"
+              to="/admin/server/$section"
               params={{ section: "ai" }}
               className="button button--ghost button--small"
             >

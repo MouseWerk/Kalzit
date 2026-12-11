@@ -9,14 +9,14 @@ loaded only when its signature fits a trusted key: Kalzit's own key or a publish
 admin added. Installing, trusting and approving plugins is for server admins; organizations can
 block a plugin for themselves. API: [plugins](../api/plugins.md).
 
-The page is **Settings > Plugins** (Einstellungen > Plugins), in the **Server** group, with three
+The page is **Administration > Server > Plugins** (Verwaltung > Server > Plugins), with three
 tabs: **Installed** (Installiert), **Catalog** (Katalog) and **Signature and trust** (Signatur und
-Vertrauen). Each tab has its own address (`/settings/plugins`, `#catalog`, `#trust`), and each
-plugin its own page (`/settings/plugins/<plugin id>`).
+Vertrauen). Each tab has its own address (`/admin/server/plugins`, `#catalog`, `#trust`), and each
+plugin its own page (`/admin/server/plugins/<plugin id>`).
 
 ## Installed plugins
 
-![Settings > Plugins: the installed plugins with publisher, signature, version, network targets and status](../screenshots/plugins.png)
+![Administration > Server > Plugins: the installed plugins with publisher, signature, version, network targets and status](../screenshots/plugins.png)
 
 A strip on top counts the installed plugins, how many run, the problems, waiting updates, the
 catalog and whether unsigned plugins are allowed. **All**, **Problems** and **Updates** filter the
@@ -64,7 +64,7 @@ out. When both folders hold files, Kalzit uses the new one and logs that the old
 used; delete it once the plugins work. The folder must belong to the account Kalzit runs as and
 be closed to everyone else (on Linux mode 0700), since Kalzit runs the programs in it; a missing
 folder is created that way. Backups take the plugins from this folder, and a restore puts them
-back there. **Settings > Storage and retention** shows the folder in use.
+back there. **Administration > Server > Storage and retention** shows the folder in use.
 
 ## Install from file
 
@@ -214,7 +214,7 @@ from it are recorded in the audit log, as are changes of its settings.
 
 ## Plugins of the organization
 
-**Settings > Plugins of the organization** (Plugins der Organisation), for members with
+**Administration > Organization > Plugins** (Verwaltung > Organisation > Plugins), for members with
 `plugins:configure` (admins and owners), lists the server's plugins with a switch **Offered**
 (Angeboten). A plugin turned off here is not offered in **Add data source**, and the
 organization's sources of its kind answer "kind not available". The change applies at once and
@@ -269,7 +269,7 @@ and run saved analyses, and keep data in its own storage (50 MB per organization
 or tokens of data sources, sessions, write access or data of other organizations. An update that
 asks for more waits for approval like the network targets of a data source plugin.
 
-**Settings** > **Apps** (for members with `plugins:configure`) blocks an app for the organization
+**Administration** > **Organization** > **Apps** (for members with `plugins:configure`) blocks an app for the organization
 or sets the least role that sees it (viewer by default). Details:
 [API reference](../api/plugins.md#app-plugins).
 

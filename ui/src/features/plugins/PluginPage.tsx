@@ -71,7 +71,7 @@ const TAB_LABEL: Record<Tab, MessageKey> = {
 /** The route component: server administrators only, like every plugin route. */
 export function PluginRoutePage() {
   const { t } = useI18n();
-  const { pluginId } = useParams({ from: "/_app/settings/plugins/$pluginId" });
+  const { pluginId } = useParams({ from: "/_app/admin/server/plugins/$pluginId" });
   const permissions = useOrgPermissions();
   useDocumentTitle("plugins.title");
   if (!permissions.loaded) {
@@ -132,7 +132,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
     onSuccess: () => {
       refresh();
       showToast({ message: t("plugins.details.removed", { name: detail.data?.name ?? pluginId }) });
-      void navigate({ to: "/settings/$section", params: { section: "plugins" } });
+      void navigate({ to: "/admin/server/$section", params: { section: "plugins" } });
     },
   });
 
@@ -140,7 +140,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
     if (isApiError(detail.error, "not_found")) {
       return (
         <EmptyState icon="alert" title={t("plugins.details.missing")}>
-          <Link to="/settings/$section" params={{ section: "plugins" }}>
+          <Link to="/admin/server/$section" params={{ section: "plugins" }}>
             {t("plugins.details.back")}
           </Link>
         </EmptyState>
@@ -170,7 +170,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
 
   return (
     <div className="plugins">
-      <Link to="/settings/$section" params={{ section: "plugins" }} className="back-link">
+      <Link to="/admin/server/$section" params={{ section: "plugins" }} className="back-link">
         <Icon name="back" />
         {t("plugins.details.back")}
       </Link>
@@ -185,7 +185,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
         <PluginMark name={plugin.name} large />
         <div className="plugin-head__text">
           <div className="plugin-head__title">
-            <h2>{plugin.name}</h2>
+            <h1>{plugin.name}</h1>
             <span className="plugins-chip">{t(kindLabel(plugin.kind))}</span>
             <span className="plugins-mono">{plugin.version}</span>
             <PluginStatusLabel plugin={plugin} now={now} />

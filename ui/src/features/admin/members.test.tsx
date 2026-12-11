@@ -26,7 +26,7 @@ async function chooseRemove(user: UserEvent, name: string) {
 
 describe("members", () => {
   it("lists the members with their roles", async () => {
-    await openAdmin("/admin/members");
+    await openAdmin("/admin/org/members");
     const list = await membersList();
     const rows = bodyRows(list);
     expect(rows).toHaveLength(3);
@@ -55,7 +55,7 @@ describe("members", () => {
       needed.mockRestore();
       room.mockRestore();
     });
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       setup: (admin) => {
         const grace = admin.members.find((member) => member.userId === "u2");
         if (grace === undefined) throw new Error("no member");
@@ -92,7 +92,7 @@ describe("members", () => {
   });
 
   it("changes a role at once and undoes it", async () => {
-    const { user, server, admin } = await openAdmin("/admin/members");
+    const { user, server, admin } = await openAdmin("/admin/org/members");
     const list = await membersList();
     await pickOption(
       user,
@@ -109,7 +109,7 @@ describe("members", () => {
   });
 
   it("reads the own permissions again after a change of rights", async () => {
-    const { user, server } = await openAdmin("/admin/members");
+    const { user, server } = await openAdmin("/admin/org/members");
     const list = await membersList();
     const reads = () => sent(server, "GET").filter((path) => path === "/api/orgs/o1").length;
     const before = reads();
@@ -123,7 +123,7 @@ describe("members", () => {
   });
 
   it("explains that the last owner cannot be demoted", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     const list = await membersList();
     await pickOption(
       user,
@@ -141,7 +141,7 @@ describe("members", () => {
   });
 
   it("asks before removing, starting on Cancel, and explains the last owner", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     await membersList();
     const more = await chooseRemove(user, "Ada Lovelace");
     const dialog = screen.getByRole("dialog", { name: "Remove member" });
@@ -162,7 +162,7 @@ describe("members", () => {
   });
 
   it("asks before changing the own role and says what it may take away", async () => {
-    const { user, admin } = await openAdmin("/admin/members", {
+    const { user, admin } = await openAdmin("/admin/org/members", {
       setup: (state) => {
         const grace = state.members.find((member) => member.userId === "u2");
         if (grace !== undefined) grace.role = "owner";
@@ -192,7 +192,7 @@ describe("members", () => {
   });
 
   it("removing oneself says so in the question", async () => {
-    const { user } = await openAdmin("/admin/members");
+    const { user } = await openAdmin("/admin/org/members");
     await membersList();
     await chooseRemove(user, "Ada Lovelace");
     const dialog = screen.getByRole("dialog", { name: "Remove member" });
@@ -200,7 +200,7 @@ describe("members", () => {
   });
 
   it("offers only what the server allows per member", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setup: (state) => {
         for (const member of state.members) {
           member.canChange = member.userId !== "u3";
@@ -227,7 +227,7 @@ describe("members", () => {
   });
 
   it("removes a member after confirming", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     await membersList();
     await chooseRemove(user, "Alan Turing");
     await user.click(screen.getByRole("button", { name: "Remove" }));
@@ -237,7 +237,7 @@ describe("members", () => {
   });
 
   it("adds a member by email address, with the server's answers at the field", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     await membersList();
     await user.click(screen.getByRole("button", { name: "Add member…" }));
     const dialog = screen.getByRole("dialog", { name: "Add member" });
@@ -269,7 +269,7 @@ describe("members", () => {
   });
 
   it("hands a person of another organization over to an invitation", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     await membersList();
     admin.members = admin.members.filter((member) => member.userId !== "u2");
     admin.elsewhere.add("u2");
@@ -295,7 +295,7 @@ describe("members", () => {
   });
 
   it("adds members with users:write, not users:invite", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       permissions: ["users:read", "users:invite", "audit:read"],
     });
     await membersList();
@@ -303,7 +303,7 @@ describe("members", () => {
   });
 
   it("shows members read-only without users:write", async () => {
-    await openAdmin("/admin/members", { permissions: ["users:read", "audit:read"] });
+    await openAdmin("/admin/org/members", { permissions: ["users:read", "audit:read"] });
     const list = await membersList();
     expect(within(list).queryByRole("combobox")).toBeNull();
     expect(within(list).queryByRole("button")).toBeNull();
@@ -313,7 +313,7 @@ describe("members", () => {
 
   it("does not let an admin change an owner, nor offer roles above their own", async () => {
     // Everything the built-in admin role has: all but org:delete.
-    const { user, server } = await openAdmin("/admin/members", {
+    const { user, server } = await openAdmin("/admin/org/members", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "org:delete"),
     });
     const list = await membersList();
@@ -333,7 +333,7 @@ describe("members", () => {
   });
 
   it("without roles:read offers only the built-in roles the user holds", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       permissions: ["users:read", "users:write", ...EDITOR_PERMISSIONS],
     });
     const list = await membersList();
@@ -353,7 +353,7 @@ describe("members", () => {
   });
 
   it("maps a refused change to a readable text", async () => {
-    const { user, server } = await openAdmin("/admin/members");
+    const { user, server } = await openAdmin("/admin/org/members");
     const list = await membersList();
     server.failNext("/api/orgs/o1/members/u3", 403, "forbidden", "PATCH");
     await pickOption(
@@ -369,12 +369,12 @@ describe("members", () => {
   });
 
   it("says no access when following a link without users:read", async () => {
-    await openAdmin("/admin/members", { permissions: ["audit:read"] });
+    await openAdmin("/admin/org/members", { permissions: ["audit:read"] });
     expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
   });
 
   it("locks a role an “IdP decides” group mapping sets", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       setup: (admin) => {
         const grace = admin.members.find((member) => member.userId === "u2");
         if (grace !== undefined) {
@@ -392,7 +392,7 @@ describe("members", () => {
   });
 
   it("explains a role the provider took over after the list was read", async () => {
-    const { user, admin } = await openAdmin("/admin/members");
+    const { user, admin } = await openAdmin("/admin/org/members");
     const list = await membersList();
     const grace = admin.members.find((member) => member.userId === "u2");
     if (grace !== undefined) {
@@ -413,7 +413,7 @@ describe("members", () => {
   });
 
   it("moves between rows with the arrow keys", async () => {
-    const { user } = await openAdmin("/admin/members");
+    const { user } = await openAdmin("/admin/org/members");
     const list = await membersList();
     const rows = bodyRows(list);
     expect(rows.map((row) => row.tabIndex)).toEqual([0, -1, -1]);

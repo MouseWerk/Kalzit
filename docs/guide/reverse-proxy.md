@@ -232,7 +232,7 @@ Kalzit handles by reading the list from the right. The rule above overwrites
 - Open `https://kalzit.example.com`, sign in, and open a dashboard with **Live** on: the panels
   update without a reload. In the browser's developer tools the request to `/api/orgs/.../live`
   answers `101 Switching Protocols`.
-- Settings > Sign-in and security lists your sign-in under recent sign-ins with your own
+- Account > Sign-in and security lists your sign-in under recent sign-ins with your own
   address, not the proxy's.
 - Saving a setting works. "Cross-origin request rejected" means `server.public_url` does not
   match the address in the browser (scheme, host and port), or, without `server.public_url`, the
@@ -260,8 +260,8 @@ trusted_proxies = ["10.0.0.5/32"]    # the proxy's address
 
 `base_path` starts with `/`, has one or more segments of letters, digits, `-`, `_`, `.` and `~`,
 and no trailing slash (`/kalzit/` is read as `/kalzit`; empty or `/` is the root). Like every
-network setting it is read at start: **restart Kalzit after changing it**. Settings > Network,
-HTTPS and proxy shows it read-only with its source.
+network setting it is read at start: **restart Kalzit after changing it**. Administration > Server >
+Network and HTTPS shows it read-only with its source.
 
 With a sub-path:
 
@@ -293,7 +293,7 @@ the host and its parent domain; otherwise give Kalzit a hostname of its own
   start over.
 
 When you switch an existing server to a sub-path, update the redirect URI (OIDC) and the ACS and
-entity ID (SAML) at your identity providers: Settings > Sign-in shows the new addresses. People
+entity ID (SAML) at your identity providers: Administration > Server > Sign-in shows the new addresses. People
 sign in again once, since their cookies belonged to the root.
 
 ### The proxy keeps the prefix

@@ -199,7 +199,7 @@ describe("account: sign-in and security", () => {
   it("shows the linked provider and the second factor as the board draws them", async () => {
     const server = installFakeServer({ signedIn: true });
     server.security.linked = [{ provider: "Müller SSO", kind: "oidc", username: "l.hoffmann" }];
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     expect(await screen.findByRole("heading", { name: "Linked sign-in" })).toBeTruthy();
     expect(screen.getByText("Managed by Müller SSO")).toBeTruthy();
     expect(screen.getByText("l.hoffmann")).toBeTruthy();
@@ -214,7 +214,7 @@ describe("account: sign-in and security", () => {
   it("asks an account without a password to sign in again before its first factor", async () => {
     const server = installFakeServer({ signedIn: true });
     server.security.hasPassword = false;
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     expect(await screen.findByText(/Protect your account with a second factor/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
@@ -230,7 +230,7 @@ describe("account: sign-in and security", () => {
     // A fresh sign-in alone is not enough for a session from an OpenID Connect provider.
     server.security.freshSignInUntil = Date.now() + 300_000;
     const go = vi.spyOn(leavePage, "go").mockImplementation(() => {});
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     await user.click(await screen.findByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
     expect(within(dialog).getByText(/Sign in there again first: Müller SSO asks/)).toBeTruthy();
@@ -239,7 +239,7 @@ describe("account: sign-in and security", () => {
     await waitFor(() =>
       expect(go).toHaveBeenCalledWith("https://idp.example/authorize?max_age=0&prompt=login"),
     );
-    expect(server.security.reauthStarts).toEqual([{ returnTo: "/settings/account-security" }]);
+    expect(server.security.reauthStarts).toEqual([{ returnTo: "/account/security" }]);
   });
 
   it("says the outcome of the sign-in again at the provider, and sets up the app after it", async () => {
@@ -247,7 +247,7 @@ describe("account: sign-in and security", () => {
     server.security.hasPassword = false;
     server.security.reauthProvider = { slug: "mueller-sso", name: "Müller SSO" };
     server.security.providerConfirmedUntil = Date.now() + 300_000;
-    const { user } = renderApp("/settings/account-security?reauth=done");
+    const { user } = renderApp("/account/security?reauth=done");
     expect(await screen.findByText(/Confirmed at your provider/)).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe(""));
     await user.click(screen.getByRole("button", { name: "Set up" }));
@@ -260,7 +260,7 @@ describe("account: sign-in and security", () => {
     const server = installFakeServer({ signedIn: true });
     server.security.hasPassword = false;
     server.security.reauthProvider = { slug: "mueller-sso", name: "Müller SSO" };
-    renderApp("/settings/account-security?reauth=stale");
+    renderApp("/account/security?reauth=stale");
     expect(await screen.findByText(/did not ask for your sign-in again/)).toBeTruthy();
   });
 
@@ -268,7 +268,7 @@ describe("account: sign-in and security", () => {
     const server = installFakeServer({ signedIn: true });
     server.security.hasPassword = false;
     server.security.reauthProvider = { slug: "mueller-sso", name: "Müller SSO" };
-    renderApp("/settings/account-security?reauth=expired");
+    renderApp("/account/security?reauth=expired");
     expect(await screen.findByText(/took too long/)).toBeTruthy();
   });
 
@@ -276,7 +276,7 @@ describe("account: sign-in and security", () => {
     const server = installFakeServer({ signedIn: true });
     server.security.hasPassword = false;
     server.security.freshSignInUntil = Date.now() + 300_000;
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     await user.click(await screen.findByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
     await user.type(await within(dialog).findByLabelText("Six-digit code"), server.security.code);
@@ -286,7 +286,7 @@ describe("account: sign-in and security", () => {
   it("sets up the app without the password right after a provider sign-in", async () => {
     const server = installFakeServer({ signedIn: true });
     server.security.providerSignInUntil = Date.now() + 300_000;
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     await user.click(await screen.findByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
     expect(within(dialog).queryByLabelText("Password of your account")).toBeNull();
@@ -296,7 +296,7 @@ describe("account: sign-in and security", () => {
 
   it("sets up the app and shows the first recovery codes once", async () => {
     const server = installFakeServer({ signedIn: true });
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     expect(await screen.findByText(/Protect your account with a second factor/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Set up" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up an authenticator app" });
@@ -327,7 +327,7 @@ describe("account: sign-in and security", () => {
     const server = installFakeServer({ signedIn: true });
     server.security.totp = true;
     server.security.required = { kind: "server" };
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     expect(await screen.findByText("A second factor is required for your account.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(await screen.findByRole("dialog", { name: "Remove the last method?" })).toBeTruthy();
@@ -338,7 +338,7 @@ describe("account: sign-in and security", () => {
     const server = installFakeServer({ signedIn: true });
     server.security.totp = true;
     server.security.recoveryCodes = ["k7q2-m9xd-p4tz-8wna"];
-    const { user } = renderApp("/settings/account-security");
+    const { user } = renderApp("/account/security");
     await user.click(await screen.findByRole("button", { name: "Make new ones" }));
     const dialog = await screen.findByRole("dialog", { name: "Make new recovery codes?" });
     expect(within(dialog).getByText("Confirm with your second factor first.")).toBeTruthy();
@@ -405,7 +405,7 @@ describe("recent sign-ins", () => {
   it("lists the account’s own beside its cards, with this session and refusals marked", async () => {
     const server = installFakeServer({ signedIn: true });
     server.security.signIns = signIns;
-    renderApp("/settings/account-security");
+    renderApp("/account/security");
     const list = await screen.findByRole("list", { name: "Recent sign-ins" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
@@ -426,7 +426,7 @@ describe("recent sign-ins", () => {
     ).toBeTruthy();
     expect(server.security.signInRequests).toEqual(["/api/me/sign-ins?limit=5"]);
     const link = screen.getByRole("link", { name: "See all sessions" });
-    expect(link.getAttribute("href")).toBe("/settings/profile#sessions");
+    expect(link.getAttribute("href")).toBe("/account/profile#sessions");
   });
 
   it("shows a person’s sign-ins to a server admin from the user list", async () => {
@@ -464,7 +464,7 @@ describe("recent sign-ins", () => {
 describe("the second factor’s rule", () => {
   it("asks for a fresh confirmation before the change goes through", async () => {
     const path = "/api/admin/settings/security.two_factor_required";
-    const { user, server } = await openAdmin("/settings/signin#local", {
+    const { user, server } = await openAdmin("/admin/server/signin#local", {
       isServerAdmin: true,
       setup: (admin) => {
         admin.serverSettings.push({

@@ -195,7 +195,7 @@ export function RecentSignIns() {
         <SignInList items={list.data.items} label={t("security.signIns.title")} />
       )}
       <Link
-        to="/settings/$section"
+        to="/account/$section"
         params={{ section: "profile" }}
         hash="sessions"
         className="sign-ins-card__link"

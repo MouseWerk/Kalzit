@@ -863,7 +863,7 @@ describe("lists of shares", () => {
   }
 
   it("lists every link and snapshot for an organization admin, with status in words", async () => {
-    const { user } = await openAdmin("/admin/shares", {
+    const { user } = await openAdmin("/admin/org/shares", {
       permissions: ADMIN,
       setupServer: arrange,
     });
@@ -884,7 +884,7 @@ describe("lists of shares", () => {
   });
 
   it("names neither the dashboard nor the snapshot when the dashboard is closed to the caller", async () => {
-    await openAdmin("/admin/shares", {
+    await openAdmin("/admin/org/shares", {
       permissions: ADMIN,
       setupServer: (server) => {
         const hidden = fakeSnapshot({ id: "s2" });
@@ -903,7 +903,7 @@ describe("lists of shares", () => {
 
   it("is closed to people who are not organization admins", async () => {
     // Someone who may open the administration for roles, but does not manage the organization.
-    await openAdmin("/admin/shares", {
+    await openAdmin("/admin/org/shares", {
       permissions: ["roles:read", "dashboards:read"],
       setupServer: arrange,
     });
@@ -912,7 +912,7 @@ describe("lists of shares", () => {
   });
 
   it("shows the account's own shares under its settings, with the suspended ones named", async () => {
-    await openAdmin("/settings/my-shares", {
+    await openAdmin("/account/shares", {
       permissions: EDITOR,
       setupServer: (server) => {
         server.areas.sharing.links.push(
@@ -930,7 +930,7 @@ describe("lists of shares", () => {
   });
 
   it("says where to start when nothing was shared", async () => {
-    await openAdmin("/settings/my-shares", { permissions: EDITOR });
+    await openAdmin("/account/shares", { permissions: EDITOR });
     expect(await screen.findByRole("heading", { name: "Nothing shared by you" })).toBeTruthy();
   });
 });

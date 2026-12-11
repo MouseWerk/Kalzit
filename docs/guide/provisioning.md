@@ -27,7 +27,7 @@ it with the file's state and locks it again.
 
 In the interface a managed dashboard, data source, alert rule or role carries the badge **Managed
 by files** for people with `provisioning:read`; it opens the set, the file and the last apply,
-and holds the unlock. [**Administration > Provisioning**](app:/admin/provisioning) lists the sets, the managed resources,
+and holds the unlock. [**Administration > Organization > Provisioning**](app:/admin/org/provisioning) lists the sets, the managed resources,
 the applies from the audit log and where the server differs from the files.
 
 ## The folder
@@ -116,7 +116,7 @@ there: name a variable for it, as the interface asks to type it again. `alerting
 opt-in; without it the source is not opted in.
 
 **Connect via** is `settings.networkProfile`: the id of a network profile a server administrator
-shared with the organization (Administration > Outbound connections); left out, the source
+shared with the organization (Administration > Server > Outbound connections); left out, the source
 connects directly. A profile that is not shared with the organization fails the plan and the apply
 (`network.profile_not_shared`), and kinds with their own driver refuse it. A trusted certificate
 ("Trust this certificate") is `settings.tlsPinSha256`, the SHA-256 in hex; like the host it is a

@@ -10,7 +10,7 @@ const ENTRA = { group: "sa-analysten", provider: "Entra ID", since: 0 };
 
 describe("where a membership comes from (RG-27, frame 13)", () => {
   it("names the groups and a role lowered by hand under the role", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       setup: (state) => {
         const grace = state.members.find((member) => member.userId === "u2");
         if (grace !== undefined) {
@@ -34,7 +34,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
   });
 
   it("says that a removal sticks while the group leads in", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setup: (state) => {
         const grace = state.members.find((member) => member.userId === "u2");
         if (grace !== undefined) {
@@ -54,7 +54,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
   });
 
   it("lists those kept out and readmits them", async () => {
-    const { user, admin, server } = await openAdmin("/admin/members", {
+    const { user, admin, server } = await openAdmin("/admin/org/members", {
       setup: (state) => {
         state.removed.push({
           userId: "u9",
@@ -80,7 +80,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
   });
 
   it("says why a locked account is not readmitted", async () => {
-    const { user, admin } = await openAdmin("/admin/members", {
+    const { user, admin } = await openAdmin("/admin/org/members", {
       setup: (state) => {
         state.removed.push({
           userId: "u9",
@@ -107,7 +107,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
   });
 
   it("says why a team row an IdP group keeps is not removed by hand", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       setup: (state) => {
         const team = state.teams[0];
         const member = team?.members[0];
@@ -129,7 +129,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
   });
 
   it("offers no filter of removed people to those who only read members", async () => {
-    await openAdmin("/admin/members", { permissions: ["users:read", "teams:read"] });
+    await openAdmin("/admin/org/members", { permissions: ["users:read", "teams:read"] });
     await screen.findByRole("list", { name: "Members" });
     expect(screen.queryByLabelText("Show")).toBeNull();
   });
@@ -137,7 +137,7 @@ describe("where a membership comes from (RG-27, frame 13)", () => {
 
 describe("team sync (RG-26, D7)", () => {
   it("links a team to a group of an allowed provider and unlinks it", async () => {
-    const { user, admin } = await openAdmin("/admin/teams/t1");
+    const { user, admin } = await openAdmin("/admin/org/teams/t1");
     expect(
       await screen.findByRole("heading", { level: 3, name: "Groups from sign-in" }),
     ).toBeTruthy();
@@ -161,7 +161,7 @@ describe("team sync (RG-26, D7)", () => {
   });
 
   it("names a group linked already at its field", async () => {
-    const { user } = await openAdmin("/admin/teams/t1", {
+    const { user } = await openAdmin("/admin/org/teams/t1", {
       setup: (state) => {
         state.teamLinks.push({
           id: "g1",
@@ -185,7 +185,7 @@ describe("team sync (RG-26, D7)", () => {
   });
 
   it("offers no link without an allowed provider, and none without teams:write", async () => {
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       setup: (state) => {
         for (const provider of state.providers) provider.allowed = false;
       },
@@ -200,7 +200,7 @@ describe("team sync (RG-26, D7)", () => {
 
   // Board Access084, frame 11: the groups stand in the "Herkunft" column, the address under the name.
   it("shows team members' groups in their origin column", async () => {
-    await openAdmin("/admin/teams/t1", {
+    await openAdmin("/admin/org/teams/t1", {
       setup: (state) => {
         const member = state.teams[0]?.members[0];
         if (member !== undefined) Object.assign(member, { groups: [ENTRA] });
@@ -229,7 +229,7 @@ describe("team sync (RG-26, D7)", () => {
 
 describe("SCIM token creator (RG-34, D8)", () => {
   it("says when the token's creator is no longer an admin", async () => {
-    await openAdmin("/admin/service-accounts", {
+    await openAdmin("/admin/org/service-accounts", {
       setupServer: (fake) => {
         fake.areas.serviceAccounts.scim = fakeToken({ id: "scim", prefix: "kz_scim_4f2a" });
         fake.areas.serviceAccounts.scimCreatorLostAdminAt = Date.now() - 86_400_000;

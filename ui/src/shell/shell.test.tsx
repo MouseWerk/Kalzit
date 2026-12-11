@@ -67,11 +67,11 @@ describe("app shell", () => {
     expect(await screen.findByRole("heading", { level: 2, name: title })).toBeTruthy();
     expect(screen.getByText(/To work in Analytical Engines, set up a second factor/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Leave organization" }).getAttribute("href")).toBe(
-      "/settings/profile#organizations",
+      "/account/profile#organizations",
     );
     // The account's own pages stay open: setting up the second factor is one of them.
     const setUp = screen.getByRole("link", { name: "Set up now" });
-    expect(setUp.getAttribute("href")).toBe("/settings/account-security");
+    expect(setUp.getAttribute("href")).toBe("/account/security");
     await user.click(setUp);
     await waitFor(() => expect(screen.queryByRole("heading", { name: title })).toBeNull());
     // Once the organization lets the session in again, its pages come back.
@@ -134,8 +134,6 @@ describe("app shell", () => {
       ["Dashboards", "No dashboards yet"],
       ["Explore", "No data source to query"],
       ["Data sources", "No data sources yet"],
-      // The administration opens on its overview of sections, headed by the organization.
-      ["Administration", "Organization “Analytical Engines”"],
     ];
     for (const [link, emptyTitle] of pages) {
       // Entries that depend on permissions appear once those are loaded.
@@ -143,6 +141,9 @@ describe("app shell", () => {
       expect(await screen.findByRole("heading", { level: 2, name: emptyTitle })).toBeTruthy();
       expect(document.title).toBe(`${link} – Kalzit`);
     }
+    // The administration opens on its first section, the organization's members.
+    await user.click(await within(nav).findByRole("link", { name: "Administration" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Members" })).toBeTruthy();
   });
 
   it("hides administration from viewers and explains it on direct access", async () => {
@@ -169,7 +170,9 @@ describe("app shell", () => {
     });
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     if (shown) {
-      expect(await screen.findByRole("list", { name: "Administration sections" })).toBeTruthy();
+      expect(
+        await screen.findByRole("navigation", { name: "Administration sections" }),
+      ).toBeTruthy();
       expect(within(nav).getByRole("link", { name: "Administration" })).toBeTruthy();
     } else {
       expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
@@ -190,11 +193,11 @@ describe("app shell", () => {
 
   it.each([
     // Change permissions without the matching read permission open no section.
-    ["users:write", "Nothing here for you yet"],
-    ["settings:read", "Organization “Org”"],
-    ["roles:write", "Nothing here for you yet"],
-    ["audit:read", "Organization “Org”"],
-  ])("shows administration for a custom role with %s", async (permission, overviewHeading) => {
+    ["users:write", 2, "Nothing here for you yet"],
+    ["settings:read", 1, "General"],
+    ["roles:write", 2, "Nothing here for you yet"],
+    ["audit:read", 1, "Audit log"],
+  ])("shows administration for a custom role with %s", async (permission, level, heading) => {
     await openShell(
       "/admin",
       { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role: "steward" }] },
@@ -202,12 +205,13 @@ describe("app shell", () => {
     );
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     expect(await within(nav).findByRole("link", { name: "Administration" })).toBeTruthy();
-    expect(await screen.findByRole("heading", { level: 2, name: overviewHeading })).toBeTruthy();
+    // The first section the role may open, else a note that there is none.
+    expect(await screen.findByRole("heading", { level, name: heading })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "No access" })).toBeNull();
   });
 
   it.each([
-    ["settings:read", ["Organization settings"]],
+    ["settings:read", ["General", "Sharing", "Alerting", "Reports", "AI", "Graph"]],
     ["audit:read", ["Audit log", "Usage"]],
   ])("lists the sections a custom role with %s may open", async (permission, sections) => {
     await openShell(
@@ -215,8 +219,7 @@ describe("app shell", () => {
       { ...TEST_USER, isServerAdmin: false, orgs: [{ id: "o1", name: "Org", role: "steward" }] },
       { steward: [permission] },
     );
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    const list = await within(nav).findByRole("list", { name: "Administration sections" });
+    const list = await screen.findByRole("navigation", { name: "Administration sections" });
     expect(
       within(list)
         .getAllByRole("link")
@@ -300,9 +303,9 @@ describe("user menu", () => {
     expect(document.activeElement).toBe(account);
     await user.keyboard("{Enter}");
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Profile and language" }),
+      await screen.findByRole("heading", { level: 1, name: "Profile and language" }),
     ).toBeTruthy();
-    expect(location().pathname).toBe("/settings/profile");
+    expect(location().pathname).toBe("/account/profile");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(menuButton);
   });

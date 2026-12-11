@@ -28,7 +28,7 @@ test("Sign-in and security lists the person's own recent sign-ins with browser a
   }
 
   const page = await pageAs(member.email, member.password);
-  await page.goto("/settings/account-security", { timeout: STEP_MS });
+  await page.goto("/account/security", { timeout: STEP_MS });
   const aside = page.getByRole("complementary", { name: t("security.signIns.title") });
   const items = aside.getByRole("listitem");
 

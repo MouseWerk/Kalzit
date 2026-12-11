@@ -101,7 +101,7 @@ test("a dashboard from files is marked, read-only, and unlocked in an emergency"
   await expect(page.getByRole("button", { name: t("provisioning.badge.unlocked") })).toBeVisible();
   await expect(edit).not.toHaveAttribute("aria-disabled", "true");
 
-  await page.goto("/admin/provisioning");
+  await page.goto("/admin/org/provisioning");
   await expect(
     page.getByRole("heading", { name: t("admin.provisioning.title"), level: 1 }),
   ).toBeVisible();

@@ -740,7 +740,7 @@ many nodes at once, give a node `ids` (the database's own ids) or use an `in` co
 paste the values into a list parameter: one per line, or separated by commas, semicolons or tabs
 (ids also by spaces). Repeats and empty entries are left out and named, and after the run Kalzit
 says how many of the values it found ("9 of 12 found"). A list holds up to 10,000 values; an
-administrator sets this in **Settings** > **Data sources and targets**, next to the longest path a pattern may ask
+administrator sets this in **Administration** > **Server** > **Data sources and targets**, next to the longest path a pattern may ask
 for (6 steps unless changed).
 
 A pattern shows at most 500 matches unless you change it, and never more than the data source's

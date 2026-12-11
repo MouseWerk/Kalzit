@@ -248,7 +248,7 @@ needs no network and asks no map service. It reads rows, documents and graphs as
   view. With the focus on the map the arrow keys read the places from west to east, plus and
   minus zoom, 0 fits. **Map / Table** shows the same places as a table.
 - **Map images** (tiles from a map service) are off until a server administrator sets a source
-  under **Settings > Map** (see [Administration](administration.md#map)). Then the pictures
+  under **Administration > Server > Map** (see [Administration](administration.md#map)). Then the pictures
   lie pale under the layers and the source's attribution stands in the corner. Your browser asks
   only Kalzit for them, never the map service. When they do not load, the map draws the outlines
   and says so; your data is complete either way.

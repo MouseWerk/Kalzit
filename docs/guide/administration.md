@@ -6,19 +6,22 @@ Organizations, members, teams, roles, the audit log, server settings and updates
 only to those who may open them. API: [access](../api/access.md),
 [settings and dashboards](../api/settings-dashboards.md) and [updates](../api/updates.md).
 
-**Administration** in the **Organization** group lists the sections, split into **Organization**
-(for the organization you work in) and **Server** (for server admins). **Members** also has its
-own entry in the sidebar.
+**Administration** in the **Organization** group of the sidebar has two levels: **Organization**
+(for the organization you work in, `/admin/org/<section>`) and **Server** (for server admins,
+`/admin/server/<section>`). Your own settings are under **Account** (`/account/<section>`), which
+opens from the account menu at the bottom of the sidebar.
 
-- Organization: **Members**, **Teams**, **Roles**, **Service accounts**, **Shares**
-  ([Sharing](sharing.md)), **Provisioning** ([Provisioning as code](provisioning.md)),
-  **Organization settings**, **Audit log** and **Usage**.
-- Server: **Users**, **Organizations**, **Server settings**, **Updates**, **Instances**
-  ([several servers](../operations/high-availability.md)), **Server audit log** and **Usage**.
+- Organization: **Members**, **Teams**, **Roles**, **Service accounts**, **General**, **Sharing**,
+  **Alerting**, **Reports**, **AI**, **Graph**, **Plugins**, **Apps**, **Shares**
+  ([Sharing](sharing.md)), **Provisioning** ([Provisioning as code](provisioning.md)), **Audit
+  log** and **Usage**.
+- Server: **Users**, **Organizations**, the server settings (see [Settings](#settings)),
+  **Updates**, **Instances** ([several servers](../operations/high-availability.md)), **Audit log**,
+  **Usage**, **Export and import** and **About Kalzit**.
 
 ## Your account
 
-Open your name at the bottom of the sidebar, then **Your account** (it opens **Settings** >
+Open your name at the bottom of the sidebar, then **Your account** (it opens **Account** >
 **Profile and language**):
 
 - **Profile**: your name; the email address is changed by a server admin.
@@ -47,7 +50,7 @@ Open your name at the bottom of the sidebar, then **Your account** (it opens **S
 ## Organizations
 
 A server can hold several organizations. Server admins create and rename them under
-**Administration** > **Organizations** (**New organization…**, with a first owner who manages it).
+**Administration** > **Server** > **Organizations** (**New organization…**, with a first owner who manages it).
 The list searches, filters (**Mine**, **Near the quota**, **In the trash**) and sorts. Each
 organization opens to an overview with the tabs **Members**, **Teams**, **Roles**, **Settings**,
 **Quotas** and **Audit log**. The organization card at the top of the sidebar switches between the
@@ -59,10 +62,10 @@ a band says when you are not a member there, and what you do there is in that or
 audit log, marked as done by a server admin.
 
 Owners and server admins can delete an organization: type its name and confirm with your second
-factor (without one, with your password). It rests in the trash for 30 days (**Settings** >
+factor (without one, with your password). It rests in the trash for 30 days (**Administration** > **Server** >
 **Rules for accounts**), where nobody reaches it; server admins restore it under **In the trash**.
 Quotas for members, dashboards, data sources, service accounts and tokens are set under
-**Settings** > **Quotas** and per organization; an organization may only lower its own.
+**Administration** > **Server** > **Quotas** and per organization; an organization may only lower its own.
 
 ## Members
 
@@ -92,7 +95,7 @@ Quotas for members, dashboards, data sources, service accounts and tokens are se
 **Invite** takes one or several email addresses (separated by comma, space or Enter), a role and
 an optional team. Each invitation link works for seven days and once.
 
-- With a mail server (Settings > Email), Kalzit sends each person a mail in their language (or the
+- With a mail server (Administration > Server > Email), Kalzit sends each person a mail in their language (or the
   server's default language) with the link; nothing in it tracks the reader.
 - Without a mail server, **Invitation created** shows each link to pass on yourself, for example
   in a chat.
@@ -180,7 +183,7 @@ at most 100,000 events; for more, choose a shorter date range or a filter.
 
 ## Usage
 
-**Administration** > **Usage** (**Verwaltung** > **Nutzung**) shows how your organization uses
+**Administration** > **Organization** > **Usage** (**Verwaltung** > **Organisation** > **Nutzung**) shows how your organization uses
 Kalzit, for the last 24 hours, 7, 30 or 90 days:
 
 - **Totals of the period**: dashboard views, panel runs (loads and live refreshes), data source
@@ -201,13 +204,13 @@ one name it and do not link. Viewers and editors do not see the page.
 **Privacy**: Kalzit counts per dashboard, panel and data source and per hour only, never per
 person. It stores no user, session or address for these counts, so nobody, server admins
 included, can tell from them who opened or queried what. Counts are kept for 90 days by default.
-Under **Settings** > **Storage and retention** server admins turn **Record usage** off (at once,
+Under **Administration** > **Server** > **Storage and retention** server admins turn **Record usage** off (at once,
 with undo) and set **Usage retention (days)** (1 to 90). Details:
 [usage insights API](../api/usage.md).
 
 ## Users (server admins)
 
-**Administration** > **Users** lists every account on the server: create users, rename, set a
+**Administration** > **Server** > **Users** lists every account on the server: create users, rename, set a
 password, make a user a server admin, **Lock** and unlock (a locked user is signed out and cannot
 sign in). The last server admin and the last owner who can sign in are protected.
 
@@ -220,13 +223,14 @@ applies), mark it as a **Technical account**, or **Delete account** (type its em
 choose who takes over its content in each organization). Making someone a server admin, creating
 a server admin and setting another person's password ask for your second factor, confirmed within
 the last 10 minutes. New accounts made by a server admin join the organization and role set under
-**Settings** > **Rules for accounts**.
+**Administration** > **Server** > **Rules for accounts**.
 
 ## Settings
 
-**Settings** in the sidebar holds one page of sections, for the **Server**, your **Organization**
-and **Personal**, with a **Search settings** box that finds a setting by its German or English
-name, description or key and jumps to it; every section and setting has its own address.
+The settings are sections of **Administration** (for the **Server** and your **Organization**)
+and of **Account** (personal), with a **Search settings** box that finds a setting by its German
+or English name, description or key and jumps to it; every section and setting has its own
+address.
 
 - Changes apply at once and can be undone.
 - Values from `kalzit.toml` or the environment show as **locked** with their source: the control
@@ -236,22 +240,21 @@ name, description or key and jumps to it; every section and setting has its own 
   only, so a wrong value can never lock you out.
 - A long value in a list (a time zone, for example) ends in "..." when the list is closed; point
   at it to read it whole.
-- Sections for the **Server**: Appearance and brand, General, Network and HTTPS, Outbound connections
-  ([HTTPS](https.md), [reverse proxy](reverse-proxy.md)), CORS, Sessions and security, Sharing,
-  Sign-in (OpenID Connect, SAML, LDAP, password sign-in and the second factor), Registration,
-  Email, Data sources and targets, Map, Graph, Plugins ([Plugins](plugins.md)), AI ([AI](ai.md)),
-  Alerting, Reports, Storage and retention, Rules for accounts, Quotas, Backups
-  ([Backup and restore](backup.md)) and Updates. For the **Organization**: This organization,
-  Sharing in the organization, AI of the organization, Alerting of the organization, Reports of
-  the organization, Graph of the organization, Plugins of the organization and Apps. **Personal**:
-  Profile and language, Sign-in and security ([Sign-in and security](account-security.md)), My
-  shares and Keyboard shortcuts. At the end: Export / import settings and About Kalzit.
+- **Administration** > **Server**: Sign-in (OpenID Connect, SAML, LDAP, password sign-in and the
+  second factor), Registration, Sessions and security, Rules for accounts, General, Appearance and
+  brand, Network and HTTPS, Outbound connections ([HTTPS](https.md),
+  [reverse proxy](reverse-proxy.md)), CORS, Email, Data sources and targets, Graph, Map, Sharing,
+  Alerting, Reports, AI ([AI](ai.md)), Plugins ([Plugins](plugins.md)), Storage and retention,
+  Quotas, Backups ([Backup and restore](backup.md)), Updates, Export and import and About Kalzit.
+  **Administration** > **Organization**: General, Sharing, Alerting, Reports, AI, Graph, Plugins
+  and Apps. **Account**: Profile and language, Sign-in and security
+  ([Sign-in and security](account-security.md)), Keyboard shortcuts and My shares.
 
-![Settings: appearance and brand](../screenshots/settings-dark.png)
+![Administration > Server > Appearance and brand](../screenshots/settings-dark.png)
 
 ### Email (mail server)
 
-**Settings** > **Email** (Einstellungen > E-Mail) sets the mail server Kalzit sends invitations and
+**Administration** > **Server** > **Email** (Verwaltung > Server > E-Mail) sets the mail server Kalzit sends invitations and
 password links with. Without one, invitations appear as links to copy and admins set passwords
 under **Users**.
 
@@ -409,8 +412,9 @@ source fails, maps draw the outlines and say so, and this page shows the last fa
 
 ### Export and import settings
 
-**Export / import settings** downloads the server's settings, or those of one organization, as a
-JSON file; only settings you may change are exported and never secrets. **Import** shows every
+**Administration** > **Server** > **Export and import** (for organization admins without server
+rights: **Administration** > **Organization** > **Export and import**) downloads the server's
+settings, or those of one organization, as a JSON file; only settings you may change are exported and never secrets. **Import** shows every
 change ("Will change", "Unchanged", "Locked", "Refused", "Unknown here") before anything is
 applied, applies all of them together and can be undone.
 
@@ -428,7 +432,7 @@ in [settings and dashboards](../api/settings-dashboards.md#settings).
 
 ## Updates
 
-**Administration** > **Updates** (server admins). Kalzit installs only releases signed with its
+**Administration** > **Server** > **Updates** (server admins). Kalzit installs only releases signed with its
 built-in key; an older version, a changed file or a package for another platform is refused. The
 full operator guide, including the release key, command line and recovery, is
 [docs/operations/updates.md](../operations/updates.md).
@@ -440,7 +444,7 @@ full operator guide, including the release key, command line and recovery, is
 1. **Check now** (or **Check automatically**, daily, off by default; **Channel** Stable or
    Preview). A new version shows with its release notes, size and verified signature. Channel,
    daily check and maintenance window are set only here, apply at once and can be undone;
-   **Settings** > **Updates** links here and keeps the number of kept versions and the health
+   the settings below on the same page keep the number of kept versions and the health
    timeout.
 2. **Download**, then **Install now**, or plan it: **Plan for today ...** or **Plan for tomorrow
    ...** starts in the **Maintenance window** (02:00 to 04:00 unless you change it).

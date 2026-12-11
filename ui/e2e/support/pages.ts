@@ -283,34 +283,34 @@ export const MAIN_PAGES: readonly MainPage[] = [
       ).toBeVisible();
     },
   },
-  { name: "members", path: () => "/admin/members", ready: heading("admin.members.title") },
+  { name: "members", path: () => "/admin/org/members", ready: heading("admin.members.title") },
   {
     name: "add member",
-    path: () => "/admin/members",
+    path: () => "/admin/org/members",
     ready: async (page, _world, language) => {
       await page.getByRole("button", { name: t("admin.members.add", {}, language) }).click();
       await dialog(page, "admin.members.addTitle", language);
     },
   },
-  { name: "teams", path: () => "/admin/teams", ready: heading("admin.teams.title") },
-  { name: "roles", path: () => "/admin/roles", ready: heading("admin.roles.title") },
-  { name: "shares", path: () => "/admin/shares", ready: heading("admin.shares.title") },
+  { name: "teams", path: () => "/admin/org/teams", ready: heading("admin.teams.title") },
+  { name: "roles", path: () => "/admin/org/roles", ready: heading("admin.roles.title") },
+  { name: "shares", path: () => "/admin/org/shares", ready: heading("admin.shares.title") },
   {
     name: "provisioning",
-    path: () => "/admin/provisioning",
+    path: () => "/admin/org/provisioning",
     ready: heading("admin.provisioning.title"),
   },
   {
     name: "organization settings",
-    path: () => "/settings/organization",
+    path: () => "/admin/org/general",
     ready: settingsRows,
   },
   {
     name: "service accounts",
-    path: () => "/admin/service-accounts",
+    path: () => "/admin/org/service-accounts",
     ready: heading("admin.serviceAccounts.title"),
   },
-  { name: "audit log", path: () => "/admin/audit", ready: heading("admin.audit.title") },
+  { name: "audit log", path: () => "/admin/org/audit", ready: heading("admin.audit.title") },
   {
     name: "server audit log",
     path: () => "/admin/server/audit",
@@ -323,13 +323,13 @@ export const MAIN_PAGES: readonly MainPage[] = [
   },
   {
     name: "plugins",
-    path: () => "/settings/plugins",
+    path: () => "/admin/server/plugins",
     ready: (page, _world, language) => pluginTabs(page, language),
   },
   // The catalog once a signed index loaded, which needs HTTPS the run cannot give.
   {
     name: "plugin catalog",
-    path: () => "/settings/plugins#catalog",
+    path: () => "/admin/server/plugins#catalog",
     prepare: loadedCatalog,
     ready: async (page, _world, language) => {
       await pluginTabs(page, language);
@@ -338,51 +338,51 @@ export const MAIN_PAGES: readonly MainPage[] = [
   },
   {
     name: "plugin trust",
-    path: () => "/settings/plugins#trust",
+    path: () => "/admin/server/plugins#trust",
     ready: sectionWith("plugins.trust.keys.title"),
   },
   {
     name: "plugin page",
-    path: () => `/settings/plugins/${MOCK_PLUGIN.id}`,
+    path: () => `/admin/server/plugins/${MOCK_PLUGIN.id}`,
     prepare: installedPlugin,
     ready: async (page) => {
       await expect(
-        page.getByRole("heading", { level: 2, name: MOCK_PLUGIN.name, exact: true }),
+        page.getByRole("heading", { level: 1, name: MOCK_PLUGIN.name, exact: true }),
       ).toBeVisible();
     },
   },
   {
     name: "AI administration",
-    path: () => "/settings/ai",
+    path: () => "/admin/server/ai",
     ready: sectionWith("ai.admin.providers.title"),
   },
   {
     name: "organization AI",
-    path: () => "/settings/org-ai",
+    path: () => "/admin/org/ai",
     ready: sectionWith("ai.admin.providers.title"),
   },
   {
     name: "organization plugins",
-    path: () => "/settings/org-plugins",
+    path: () => "/admin/org/plugins",
     ready: sectionWith("plugins.org.title"),
   },
-  { name: "general settings", path: () => "/settings/general", ready: settingsRows },
-  { name: "network settings", path: () => "/settings/network", ready: settingsRows },
+  { name: "general settings", path: () => "/admin/server/general", ready: settingsRows },
+  { name: "network settings", path: () => "/admin/server/network", ready: settingsRows },
   {
     name: "outbound connections",
-    path: () => "/settings/outbound",
+    path: () => "/admin/server/outbound",
     ready: sectionWith("serverAdmin.outbound.profiles"),
   },
-  { name: "security settings", path: () => "/settings/security", ready: settingsRows },
-  { name: "sharing settings", path: () => "/settings/sharing", ready: settingsRows },
+  { name: "security settings", path: () => "/admin/server/security", ready: settingsRows },
+  { name: "sharing settings", path: () => "/admin/server/sharing", ready: settingsRows },
   {
     name: "organization sharing",
-    path: () => "/settings/org-sharing",
+    path: () => "/admin/org/sharing",
     ready: settingsRows,
   },
   {
     name: "sign-in settings",
-    path: () => "/settings/signin",
+    path: () => "/admin/server/signin",
     ready: async (page, _world, language) => {
       await expect(page.getByRole("tablist", { name: t("sso.tabs", {}, language) })).toBeVisible();
       // The providers: none yet, or the ones other tests added.
@@ -390,11 +390,11 @@ export const MAIN_PAGES: readonly MainPage[] = [
       await expect(panel.getByRole("heading").or(panel.getByRole("table")).first()).toBeVisible();
     },
   },
-  { name: "storage settings", path: () => "/settings/storage", ready: settingsRows },
+  { name: "storage settings", path: () => "/admin/server/storage", ready: settingsRows },
   // The usage page once its counts and the unused dashboards arrived.
   {
     name: "usage",
-    path: () => "/admin/usage",
+    path: () => "/admin/org/usage",
     ready: async (page, world, language) => {
       await heading("usage.dashboards.title")(page, world, language);
       await heading("usage.unused.title")(page, world, language);
@@ -419,12 +419,12 @@ export const MAIN_PAGES: readonly MainPage[] = [
   },
   {
     name: "server settings",
-    path: () => "/settings/appearance",
+    path: () => "/admin/server/appearance",
     ready: settingsRows,
   },
   {
     name: "settings search",
-    path: () => "/settings/datasources",
+    path: () => "/admin/server/datasources",
     ready: async (page, _world, language) => {
       await settingsRows(page);
       await page
@@ -433,16 +433,16 @@ export const MAIN_PAGES: readonly MainPage[] = [
       await expect(page.getByRole("option").first()).toBeVisible();
     },
   },
-  { name: "settings transfer", path: () => "/settings/transfer", ready: settingsRows },
+  { name: "settings transfer", path: () => "/admin/server/transfer", ready: settingsRows },
   {
     name: "account",
-    path: () => "/settings/profile",
+    path: () => "/account/profile",
     ready: heading("settings.section.profile.label"),
   },
   {
     // The account's own public links and snapshots: the list, or its empty state.
     name: "my shares",
-    path: () => "/settings/my-shares",
+    path: () => "/account/shares",
     ready: async (page) => {
       await expect(page.locator("#settings-section-title")).toBeVisible();
       await expect(page.locator(".share-mine")).toBeVisible();

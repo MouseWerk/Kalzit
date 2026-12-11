@@ -39,9 +39,8 @@ erscheint mit `reports:read`, solange Berichte für den Server und die Organisat
 - **Duplizieren** legt eine Kopie an, die mit deinen Rechten läuft; so übernimmst du einen
   Bericht, dessen Ersteller ein Recht verloren hat oder gegangen ist.
 
-Ohne Mailserver sagen die Seiten das, mit dem Weg zu Einstellungen > E-Mail für Server-Admins. Die
-Einstellungen stehen unter Einstellungen > Berichte (Server) und Einstellungen > Berichte der
-Organisation. Die API (`/api/orgs/{orgId}/reports`) steht weiter unten.
+Ohne Mailserver sagen die Seiten das, mit dem Weg zu Verwaltung > Server > E-Mail für Server-Admins. Die
+Einstellungen stehen unter Verwaltung > Server > Berichte (Server) und Verwaltung > Organisation > Berichte. Die API (`/api/orgs/{orgId}/reports`) steht weiter unten.
 
 ## Was ein Bericht enthält
 
@@ -163,7 +162,7 @@ nicht lesen kannst, erscheinen bei dir nicht. Anlegen, Ändern und Löschen eine
 
 Einstellungen der Organisation: `reports.org_enabled` (an; eine Organisation darf Berichte nur
 ausschalten), `reports.allow_external_recipients` (aus) und `reports.external_domains` (leer:
-jede Domain). Ein Mailserver muss eingerichtet sein (Einstellungen > E-Mail).
+jede Domain). Ein Mailserver muss eingerichtet sein (Verwaltung > Server > E-Mail).
 
 ## API
 

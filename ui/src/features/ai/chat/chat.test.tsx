@@ -169,7 +169,7 @@ describe("Fragen", () => {
       within(pane)
         .getByRole("link", { name: "Settings > AI of the organization" })
         .getAttribute("href"),
-    ).toBe("/settings/org-ai");
+    ).toBe("/admin/org/ai");
     expect(within(pane).queryByRole("link", { name: "Settings > AI" })).toBeNull();
   });
 
@@ -190,7 +190,7 @@ describe("Fragen", () => {
       (
         await within(pane).findByRole("link", { name: "Settings > AI of the organization" })
       ).getAttribute("href"),
-    ).toBe("/settings/org-ai");
+    ).toBe("/admin/org/ai");
   });
 
   it("links server admins to the server's AI page under the server's provider", async () => {
@@ -199,7 +199,7 @@ describe("Fragen", () => {
     const pane = await screen.findByRole("complementary", { name: "Context and controls" });
     expect(
       (await within(pane).findByRole("link", { name: "Settings > AI" })).getAttribute("href"),
-    ).toBe("/settings/ai");
+    ).toBe("/admin/server/ai");
     expect(
       within(pane).queryByRole("link", { name: "Settings > AI of the organization" }),
     ).toBeNull();
@@ -223,7 +223,7 @@ describe("Fragen", () => {
       (
         await within(pane).findByRole("link", { name: "Settings > AI of the organization" })
       ).getAttribute("href"),
-    ).toBe("/settings/org-ai");
+    ).toBe("/admin/org/ai");
     expect(within(pane).queryByRole("link", { name: "Settings > AI" })).toBeNull();
   });
 

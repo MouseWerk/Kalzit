@@ -12,7 +12,7 @@ import { buildIndex, search } from "./search";
 import { SECTIONS } from "./sections";
 
 function nav() {
-  return screen.findByRole("navigation", { name: "Settings sections" });
+  return screen.findByRole("navigation", { name: "Administration sections" });
 }
 
 /** The row of a setting, once its section has loaded. */
@@ -27,8 +27,8 @@ function row(id: string): Promise<HTMLElement> {
 }
 
 describe("settings shell", () => {
-  it("groups the sections Server, Organization and Personal with export at the bottom", async () => {
-    await openAdmin("/settings/appearance", { isServerAdmin: true });
+  it("lists the server's sections in their groups, the organization's after the switch", async () => {
+    const { user } = await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     const sections = await nav();
     for (const name of [
       "Appearance and brand",
@@ -41,59 +41,61 @@ describe("settings shell", () => {
       "Data sources and targets",
       "Storage and retention",
       "Updates",
-      "Organization Analytical Engines",
-      "Profile and language",
-      "Sign-in and security",
-      "Keyboard shortcuts",
-      "Export / import settings",
+      "Export and import",
     ]) {
       expect(within(sections).getByRole("link", { name }), name).toBeTruthy();
     }
+    // Konto has a place of its own; the organization's sections are one switch away.
+    expect(within(sections).queryByRole("link", { name: "Profile and language" })).toBeNull();
+    expect(within(sections).queryByRole("link", { name: "Members" })).toBeNull();
     const current = within(sections).getByRole("link", { name: "Appearance and brand" });
     expect(current.getAttribute("aria-current")).toBe("page");
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Appearance and brand" }),
+      await screen.findByRole("heading", { level: 1, name: "Appearance and brand" }),
     ).toBeTruthy();
+    await user.click(within(sections).getByRole("radio", { name: "Organization" }));
+    expect(await within(sections).findByRole("link", { name: "Members" })).toBeTruthy();
   });
 
-  it("says where it is in the top bar: Settings, then the section", async () => {
-    await openAdmin("/settings/general", { isServerAdmin: true });
+  it("says where it is in the top bar: Administration, the level, then the section", async () => {
+    await openAdmin("/admin/server/general", { isServerAdmin: true });
     const trail = await screen.findByRole("navigation", { name: "Breadcrumbs" });
-    const up = within(trail).getByRole("link", { name: "Settings" });
-    expect(up.getAttribute("href")).toBe("/settings");
-    // Only the page itself is the current one, not the level above it.
+    const up = within(trail).getByRole("link", { name: "Administration" });
+    expect(up.getAttribute("href")).toBe("/admin");
+    // Only the page itself is the current one, not the levels above it.
     expect(up.getAttribute("aria-current")).toBeNull();
+    expect(within(trail).getByRole("link", { name: "Server" }).getAttribute("href")).toBe(
+      "/admin/server",
+    );
     await waitFor(() =>
       expect(within(trail).getByText("General").getAttribute("aria-current")).toBe("page"),
     );
-    // The organization's section carries the organization's name, as in the navigation.
+    // The organization's level carries the organization's name.
     cleanup();
-    await openAdmin("/settings/organization", { isServerAdmin: true });
+    await openAdmin("/admin/org/general", { isServerAdmin: true });
     const second = await screen.findByRole("navigation", { name: "Breadcrumbs" });
-    expect(await within(second).findByText("Organization Analytical Engines")).toBeTruthy();
+    expect(await within(second).findByRole("link", { name: "Analytical Engines" })).toBeTruthy();
   });
 
   it("names no section in the trail that the person may not open", async () => {
-    await openAdmin("/settings/general", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/general", { isServerAdmin: false, permissions: [] });
     const trail = await screen.findByRole("navigation", { name: "Breadcrumbs" });
-    expect(within(trail).getByText("Settings")).toBeTruthy();
+    expect(within(trail).getByText("Administration")).toBeTruthy();
     expect(within(trail).queryByText("General")).toBeNull();
   });
 
-  it("shows members only their personal sections and refuses server sections", async () => {
-    await openAdmin("/settings/appearance", { isServerAdmin: false, permissions: [] });
-    expect(await screen.findByText("You cannot open this section.")).toBeTruthy();
-    const sections = await nav();
-    expect(within(sections).queryByRole("link", { name: "Appearance and brand" })).toBeNull();
-    expect(within(sections).getByRole("link", { name: "Profile and language" })).toBeTruthy();
-    expect(within(sections).queryByRole("link", { name: "Export / import settings" })).toBeNull();
+  it("refuses server sections to members, with no section list of the administration", async () => {
+    await openAdmin("/admin/server/appearance", { isServerAdmin: false, permissions: [] });
+    expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Administration sections" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Appearance and brand" })).toBeNull();
   });
 
-  it("scrolls the navigation to the current entry, also for an address with quotes", async () => {
+  it("scrolls the navigation to the current entry", async () => {
     const reveal = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
-    await openAdmin("/settings/transfer", { isServerAdmin: true });
+    await openAdmin("/admin/server/transfer", { isServerAdmin: true });
     const sections = await nav();
-    const current = within(sections).getByRole("link", { name: "Export / import settings" });
+    const current = within(sections).getByRole("link", { name: "Export and import" });
     expect(current.getAttribute("aria-current")).toBe("page");
     // The entry was measured to bring it into view.
     await waitFor(() =>
@@ -103,22 +105,22 @@ describe("settings shell", () => {
   });
 
   it("does not break on a section address with a quote in it", async () => {
-    await openAdmin('/settings/a"b', { isServerAdmin: true });
+    await openAdmin('/admin/server/a"b', { isServerAdmin: true });
     const sections = await nav();
     expect(within(sections).getByRole("link", { name: "General" })).toBeTruthy();
     expect(within(sections).queryByRole("link", { current: "page" })).toBeNull();
   });
 
   it("moves between sections with the arrow keys", async () => {
-    const { user } = await openAdmin("/settings/appearance", { isServerAdmin: true });
+    const { user } = await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     const sections = await nav();
     within(sections).getByRole("link", { name: "Appearance and brand" }).focus();
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement?.textContent).toBe("General");
+    expect(document.activeElement?.textContent).toBe("Network and HTTPS");
   });
 
   it("finds a setting by a German word in the English UI and jumps to its row", async () => {
-    const { user } = await openAdmin("/settings/profile", { isServerAdmin: true });
+    const { user } = await openAdmin("/account/profile", { isServerAdmin: true });
     const field = await screen.findByRole("combobox", { name: "Search settings" });
     await user.type(field, "Aufbewahrung");
     const results = screen.getByRole("listbox", { name: "Matching settings" });
@@ -126,7 +128,7 @@ describe("settings shell", () => {
     await user.clear(field);
     await user.type(field, "max_rows{Enter}");
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Data sources and targets" }),
+      await screen.findByRole("heading", { level: 1, name: "Data sources and targets" }),
     ).toBeTruthy();
     await waitFor(async () =>
       expect((await row("datasources.max_rows")).className).toContain("settings-row--found"),
@@ -134,23 +136,23 @@ describe("settings shell", () => {
   });
 
   it("says when nothing matches", async () => {
-    const { user } = await openAdmin("/settings/profile", { isServerAdmin: true });
+    const { user } = await openAdmin("/account/profile", { isServerAdmin: true });
     await user.type(await screen.findByRole("combobox", { name: "Search settings" }), "zzqx");
     expect(screen.getByText("No setting matches “zzqx”.")).toBeTruthy();
   });
 
   it("leads the old addresses to their sections", async () => {
-    await openAdmin("/admin/server/settings", { isServerAdmin: true });
+    await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Appearance and brand" }),
+      await screen.findByRole("heading", { level: 1, name: "Appearance and brand" }),
     ).toBeTruthy();
   });
 
   it("keeps the link to one setting through an old address", async () => {
-    const { location } = await openAdmin("/admin/server/settings#appearance.product_name", {
+    const { location } = await openAdmin("/admin/server/appearance#appearance.product_name", {
       isServerAdmin: true,
     });
-    await waitFor(() => expect(location().pathname).toBe("/settings/appearance"));
+    await waitFor(() => expect(location().pathname).toBe("/admin/server/appearance"));
     expect(location().hash).toBe("appearance.product_name");
     const sections = await nav();
     expect(
@@ -188,8 +190,8 @@ describe("settings shell", () => {
 
 describe("server settings rows", () => {
   it("shows the source of locked values as a badge", async () => {
-    await openAdmin("/settings/datasources", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Data sources and targets" });
+    await openAdmin("/admin/server/datasources", { isServerAdmin: true });
+    await screen.findByRole("heading", { level: 1, name: "Data sources and targets" });
     const timeout = within(await row("datasources.query_timeout_secs"));
     // One short word as the badge; the lock line says where the value is set.
     expect(timeout.getByText("locked")).toBeTruthy();
@@ -207,7 +209,7 @@ describe("server settings rows", () => {
   });
 
   it("commits nothing from a locked value, so there is nothing to undo", async () => {
-    const { user, server } = await openAdmin("/settings/datasources", { isServerAdmin: true });
+    const { user, server } = await openAdmin("/admin/server/datasources", { isServerAdmin: true });
     const timeout = within(await row("datasources.query_timeout_secs"));
     const field = timeout.getByRole("textbox");
     await user.click(field);
@@ -217,7 +219,7 @@ describe("server settings rows", () => {
   });
 
   it("names where a value from the environment or the configuration only is set", async () => {
-    await openAdmin("/settings/storage", { isServerAdmin: true });
+    await openAdmin("/admin/server/storage", { isServerAdmin: true });
     const retention = within(await row("audit.retention_days"));
     expect(
       retention.getByText(/^Set by an environment variable \(KALZIT_\*\)\. Change it there/),
@@ -227,7 +229,7 @@ describe("server settings rows", () => {
 
   it("names a long choice in the select's title, so a cut value stays readable", async () => {
     const long = "America/Argentina/ComodRivadavia";
-    await openAdmin("/settings/general", {
+    await openAdmin("/admin/server/general", {
       isServerAdmin: true,
       setup: (admin) => {
         admin.serverSettings.push({
@@ -253,7 +255,7 @@ describe("server settings rows", () => {
   });
 
   it("sets the days of the data source trash, and shows the plugin folder from the configuration", async () => {
-    const { user, admin, server } = await openAdmin("/settings/storage", {
+    const { user, admin, server } = await openAdmin("/admin/server/storage", {
       isServerAdmin: true,
       setup: (admin) => {
         const base = {
@@ -283,7 +285,7 @@ describe("server settings rows", () => {
         );
       },
     });
-    await screen.findByRole("heading", { level: 2, name: "Storage and retention" });
+    await screen.findByRole("heading", { level: 1, name: "Storage and retention" });
     const trash = within(await row("datasources.trash_retention_days"));
     expect(trash.getByText("Data source trash (days)")).toBeTruthy();
     const days = trash.getByRole("textbox") as HTMLInputElement;
@@ -308,18 +310,18 @@ describe("server settings rows", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the update settings on the Updates page and links there", async () => {
-    await openAdmin("/settings/updates", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Updates" });
-    expect(screen.getByText(/^Channel, daily check and maintenance window are set/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Updates" }).getAttribute("href")).toBe(
-      "/admin/server/updates",
-    );
+  it("shows the updates and their remaining settings on one page", async () => {
+    await openAdmin("/admin/server/updates", { isServerAdmin: true });
+    await screen.findByRole("heading", { level: 1, name: "Updates" });
+    // Channel, check and window are the page's own; no pointer to a page elsewhere.
+    expect(screen.queryByText(/^Channel, daily check and maintenance window are set/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open Updates" })).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(document.getElementById("updates.channel")).toBeNull();
   });
 
   it("shows the query cache now and empties it", async () => {
-    const { user, server, admin } = await openAdmin("/settings/datasources", {
+    const { user, server, admin } = await openAdmin("/admin/server/datasources", {
       isServerAdmin: true,
     });
     const status = await screen.findByText(/12 answers kept/);
@@ -334,15 +336,15 @@ describe("server settings rows", () => {
   });
 
   it("names a value from the environment and one from the configuration only", async () => {
-    await openAdmin("/settings/storage", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Storage and retention" });
+    await openAdmin("/admin/server/storage", { isServerAdmin: true });
+    await screen.findByRole("heading", { level: 1, name: "Storage and retention" });
     const retention = within(await row("audit.retention_days"));
     expect(retention.getByText("locked")).toBeTruthy();
     expect(retention.getByText(/^Set by an environment variable/)).toBeTruthy();
   });
 
   it("focuses a locked row when a search jumps to it", async () => {
-    await openAdmin("/settings/datasources#datasources.query_timeout_secs", {
+    await openAdmin("/admin/server/datasources#datasources.query_timeout_secs", {
       isServerAdmin: true,
     });
     const timeout = await row("datasources.query_timeout_secs");
@@ -362,7 +364,7 @@ describe("server settings rows", () => {
   });
 
   it("applies the default theme at once, with undo", async () => {
-    const { user, admin, server } = await openAdmin("/settings/appearance", {
+    const { user, admin, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
     });
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
@@ -387,7 +389,7 @@ describe("server settings rows", () => {
   });
 
   it("sets the default light and dark variant beside the mode", async () => {
-    const { user, admin, server } = await openAdmin("/settings/appearance", {
+    const { user, admin, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
     });
     const light = await screen.findByRole("radiogroup", { name: "Light variant" });
@@ -412,7 +414,7 @@ describe("server settings rows", () => {
   });
 
   it("turns the line on the product before sign-in off at once, with undo", async () => {
-    const { user, admin } = await openAdmin("/settings/appearance", {
+    const { user, admin } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
       setup: (state) => {
         state.serverSettings.push({
@@ -440,7 +442,7 @@ describe("server settings rows", () => {
   });
 
   it("turns the picture next to the sign-in form off at once, with undo", async () => {
-    const { user, admin } = await openAdmin("/settings/appearance", {
+    const { user, admin } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
       setup: (state) => {
         state.serverSettings.push({
@@ -471,7 +473,7 @@ describe("server settings rows", () => {
   });
 
   it("sends a change made while another is saving afterwards, instead of dropping it", async () => {
-    const { user, admin } = await openAdmin("/settings/appearance", { isServerAdmin: true });
+    const { user, admin } = await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
     // Hold the first save on its way.
     const fake = globalThis.fetch;
@@ -518,7 +520,7 @@ describe("server settings rows", () => {
   }
 
   it("drops a waiting change of a setting whose save failed, and sends no second save", async () => {
-    const { user, admin, server } = await openAdmin("/settings/appearance", {
+    const { user, admin, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
     });
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
@@ -538,7 +540,7 @@ describe("server settings rows", () => {
   });
 
   it("drops a waiting change when its setting's save ends in the conflict dialog", async () => {
-    const { user, admin, server } = await openAdmin("/settings/appearance", {
+    const { user, admin, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
     });
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
@@ -563,7 +565,7 @@ describe("server settings rows", () => {
   });
 
   it("applies a changed default theme to the open app, and takes it back with undo", async () => {
-    const { user } = await openAdmin("/settings/appearance", { isServerAdmin: true });
+    const { user } = await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
     await user.click(within(theme).getByRole("radio", { name: "Dark" }));
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
@@ -572,7 +574,7 @@ describe("server settings rows", () => {
   });
 
   it("says a personal theme wins over the default, and keeps it", async () => {
-    const { user, server } = await openAdmin("/settings/appearance", {
+    const { user, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
       setupServer: (fake) => {
         fake.state.preferences.theme = "light";
@@ -581,7 +583,7 @@ describe("server settings rows", () => {
     const theme = await screen.findByRole("radiogroup", { name: "Default mode" });
     const note = await screen.findByText(/You use your own theme/);
     expect(within(note).getByRole("link", { name: "Profile" }).getAttribute("href")).toBe(
-      "/settings/profile",
+      "/account/profile",
     );
     await user.click(within(theme).getByRole("radio", { name: "Dark" }));
     await screen.findByText("“Default mode” was saved.");
@@ -590,10 +592,10 @@ describe("server settings rows", () => {
   });
 
   it("saves a number on Enter once, and shows a rejected value at the field", async () => {
-    const { user, admin, server } = await openAdmin("/settings/datasources", {
+    const { user, admin, server } = await openAdmin("/admin/server/datasources", {
       isServerAdmin: true,
     });
-    await screen.findByRole("heading", { level: 2, name: "Data sources and targets" });
+    await screen.findByRole("heading", { level: 1, name: "Data sources and targets" });
     const field = within(await row("datasources.max_rows")).getByRole(
       "textbox",
     ) as HTMLInputElement;
@@ -612,8 +614,8 @@ describe("server settings rows", () => {
   });
 
   it("does not save on the Enter that confirms an input method's candidate", async () => {
-    const { user, server } = await openAdmin("/settings/datasources", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Data sources and targets" });
+    const { user, server } = await openAdmin("/admin/server/datasources", { isServerAdmin: true });
+    await screen.findByRole("heading", { level: 1, name: "Data sources and targets" });
     const field = within(await row("datasources.max_rows")).getByRole("textbox");
     await user.clear(field);
     await user.type(field, "7");
@@ -622,7 +624,7 @@ describe("server settings rows", () => {
   });
 
   it("refuses a custom accent without enough contrast before sending it", async () => {
-    const { user, server } = await openAdmin("/settings/appearance", {
+    const { user, server } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
       setup: (admin) => {
         admin.serverSettings.push({
@@ -652,7 +654,7 @@ describe("server settings rows", () => {
 
 describe("organization settings", () => {
   it("chooses the default time range with the picker, with undo", async () => {
-    const { user, admin } = await openAdmin("/admin/settings");
+    const { user, admin } = await openAdmin("/admin/org/general");
     const picker = await screen.findByRole("button", { name: "Default time range: Last 6 hours" });
     await user.click(picker);
     const dialog = await screen.findByRole("dialog", { name: "Time range" });
@@ -669,7 +671,7 @@ describe("organization settings", () => {
   });
 
   it("names the setting and both values in the conflict dialog", async () => {
-    const { user, admin } = await openAdmin("/settings/organization");
+    const { user, admin } = await openAdmin("/admin/org/general");
     const picker = await screen.findByRole("button", { name: "Default time range: Last 6 hours" });
     Object.assign(admin.orgSettings[0] ?? {}, {
       value: { from: "now-30d", to: "now" },
@@ -685,7 +687,7 @@ describe("organization settings", () => {
 
   it("names the owners and admins a password sign-in off would shut out, before saving it", async () => {
     const path = "/api/orgs/o1/settings/signin.local_password";
-    const { user, admin, server } = await openAdmin("/settings/organization", {
+    const { user, admin, server } = await openAdmin("/admin/org/general", {
       setup: (state) => {
         state.orgSettings.push({
           key: "signin.local_password",
@@ -724,7 +726,7 @@ describe("organization settings", () => {
   });
 
   it("counts the owners and admins it would shut out for an admin who may not read the members", async () => {
-    const { user } = await openAdmin("/settings/organization", {
+    const { user } = await openAdmin("/admin/org/general", {
       permissions: ["settings:read", "settings:write"],
       setup: (state) => {
         state.orgSettings.push({
@@ -755,8 +757,8 @@ describe("organization settings", () => {
   });
 
   it("shows settings read-only without settings:write", async () => {
-    await openAdmin("/settings/organization", { permissions: ["settings:read"] });
-    await screen.findByRole("heading", { level: 2, name: "Organization Analytical Engines" });
+    await openAdmin("/admin/org/general", { permissions: ["settings:read"] });
+    await screen.findByRole("heading", { level: 1, name: "General" });
     const range = within(await row("org.dashboards.default_time_range"));
     expect(range.getByText("read only")).toBeTruthy();
     expect(range.getByText("Last 6 hours")).toBeTruthy();
@@ -766,8 +768,10 @@ describe("organization settings", () => {
 
 describe("export and import", () => {
   it("imports a file after showing its changes, and undoes the import", async () => {
-    const { user, admin, server } = await openAdmin("/settings/transfer", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Export / import settings" });
+    const { user, admin, server } = await openAdmin("/admin/server/transfer", {
+      isServerAdmin: true,
+    });
+    await screen.findByRole("heading", { level: 1, name: "Export and import" });
     const file = new File(
       [
         JSON.stringify({
@@ -810,7 +814,7 @@ describe("export and import", () => {
   });
 
   it("undoes a logo upload and a removal", async () => {
-    const { user, server } = await openAdmin("/settings/appearance", { isServerAdmin: true });
+    const { user, server } = await openAdmin("/admin/server/appearance", { isServerAdmin: true });
     const input = await waitFor(() => {
       const element = document.querySelector<HTMLInputElement>('input[type="file"]');
       if (element === null) {
@@ -831,8 +835,8 @@ describe("export and import", () => {
   });
 
   it("refuses a file that is not JSON", async () => {
-    const { user } = await openAdmin("/settings/transfer", { isServerAdmin: true });
-    await screen.findByRole("heading", { level: 2, name: "Export / import settings" });
+    const { user } = await openAdmin("/admin/server/transfer", { isServerAdmin: true });
+    await screen.findByRole("heading", { level: 1, name: "Export and import" });
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     await user.upload(
       input as HTMLInputElement,
@@ -927,7 +931,7 @@ describe("numbers in settings", () => {
   });
 
   it("leaves a value it shows alone, also one that would not read back as typed", async () => {
-    const { user, server } = await openAdmin("/settings/graph", {
+    const { user, server } = await openAdmin("/admin/server/graph", {
       isServerAdmin: true,
       setup: (state) => {
         const size = state.serverSettings.find((s) => s.key === "graph.max_exploration_bytes");
@@ -950,7 +954,7 @@ describe("numbers in settings", () => {
   });
 
   it("shows a value again in a new language and neither saves nor misreads it", async () => {
-    const { user, server } = await openAdmin("/settings/graph", {
+    const { user, server } = await openAdmin("/admin/server/graph", {
       isServerAdmin: true,
       setup: (state) => {
         const size = state.serverSettings.find((s) => s.key === "graph.max_exploration_bytes");
@@ -981,7 +985,7 @@ describe("numbers in settings", () => {
   });
 
   it("refuses a fraction or a foreign separator in a whole number and sends nothing", async () => {
-    const { user, server } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const { user, server } = await openAdmin("/admin/server/graph", { isServerAdmin: true });
     const chars = within(await row("graph.max_note_chars"));
     const field = chars.getByRole("textbox") as HTMLInputElement;
     for (const typed of ["1.5", "2,000.5", "1,2,3", "abc", "  "]) {
@@ -995,7 +999,7 @@ describe("numbers in settings", () => {
   });
 
   it("sends what the server checks: a negative or too large whole number goes to it as a number", async () => {
-    const { user, server } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const { user, server } = await openAdmin("/admin/server/graph", { isServerAdmin: true });
     const field = within(await row("graph.max_note_chars")).getByRole(
       "textbox",
     ) as HTMLInputElement;
@@ -1029,7 +1033,7 @@ describe("numbers in settings", () => {
       updatedAt: null,
       updatedBy: null,
     });
-    const { user, admin } = await openAdmin("/settings/org-graph", {
+    const { user, admin } = await openAdmin("/admin/org/graph", {
       setup: (state) => {
         state.orgSettings.push(inheriting("graph.max_notes", true));
         state.orgSettings.push(inheriting("graph.max_note_chars", true));
@@ -1058,7 +1062,7 @@ describe("numbers in settings", () => {
   });
 
   it("shows a size in megabytes and keeps it in bytes", async () => {
-    const { user, admin } = await openAdmin("/settings/graph", { isServerAdmin: true });
+    const { user, admin } = await openAdmin("/admin/server/graph", { isServerAdmin: true });
     const size = within(await row("graph.max_exploration_bytes"));
     const field = size.getByRole("textbox") as HTMLInputElement;
     expect(field.value).toBe("2");

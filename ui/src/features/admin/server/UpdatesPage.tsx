@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type DragEvent, useId, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useId, useRef, useState } from "react";
 import { Badge } from "../../../components/Badge";
 import { Button, buttonClass } from "../../../components/Button";
 import { Checkbox } from "../../../components/Checkbox";
@@ -170,8 +170,10 @@ type Confirm =
  * Updates: the installed version and channel, a new release with its notes and the checks before
  * it is installed, offline packages, backups and the history with returns to kept versions. Only
  * server admins open it; the server checks every request on its own.
+ * `after`: the update settings without a cell in the status strip, below the page (one page in
+ * Verwaltung > Server > Updates).
  */
-export function UpdatesPage() {
+export function UpdatesPage({ after }: { after?: ReactNode } = {}) {
   const { t } = useI18n();
   const access = useAdminAccess();
   const queryClient = useQueryClient();
@@ -334,6 +336,7 @@ export function UpdatesPage() {
           />
         </div>
       )}
+      {after}
       <ConfirmDialog
         confirm={confirm}
         data={data}

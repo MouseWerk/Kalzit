@@ -123,5 +123,5 @@ Sekunden der Stand. **Als Tabelle zeigen** listet die Balken mit ihren Zahlen.
 ## Grenzen
 
 Das Histogramm zeichnet höchstens 400 Balken, und ein Schritt beim Abspielen dauert mindestens
-250 Millisekunden. Der Server-Admin kann beides unter **Einstellungen > Graph** ändern; eine
-Organisation kann sie unter **Einstellungen > Graph der Organisation** nur enger stellen.
+250 Millisekunden. Der Server-Admin kann beides unter **Verwaltung > Server > Graph** ändern; eine
+Organisation kann sie unter **Verwaltung > Organisation > Graph** nur enger stellen.

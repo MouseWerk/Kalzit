@@ -1,4 +1,6 @@
 {
+  "settings.nav": "Settings",
+  "settings.navLabel": "Settings sections",
   "settings.title": "Settings",
   "settings.sectionSelect": "Section",
   "settings.group.server": "Server",
@@ -177,7 +179,6 @@
   "settings.transfer.cancel": "Cancel",
   "settings.transfer.applied": "{count} settings were imported.",
   "settings.transfer.undone": "The import was undone.",
-  "settings.section.about.label": "About Kalzit",
   "settings.section.about.lead": "Version, license and the software Kalzit is built on.",
   "settings.section.about.keywords": "about version release notes changelog changes build commit license licence agpl open source source code copyright third party packages credits company mousewerk github security website",
   "settings.about.tagline": "Calcite, the sunstone that makes hidden structure visible.",
@@ -404,5 +405,19 @@
   "settings.section.outbound.lead": "Proxy profiles and which profile Kalzit’s services, data sources and contact points go out through.",
   "settings.section.outbound.keywords": "proxy socks socks5 no_proxy connect outbound exceptions profile routing http_proxy https_proxy winhttp",
   "settings.outbound.text": "The outbound proxy now lives under Outbound connections and proxies.",
-  "settings.outbound.open": "Open outbound connections"
+  "settings.outbound.open": "Open outbound connections",
+  "settings.frame.adminNav": "Administration sections",
+  "settings.frame.accountNav": "Account sections",
+  "settings.frame.account": "Account",
+  "settings.frame.level.label": "Level",
+  "settings.frame.level.org": "Organization",
+  "settings.frame.level.server": "Server",
+  "settings.frame.group.orgPeople": "People and permissions",
+  "settings.frame.group.orgSettings": "Settings",
+  "settings.frame.group.people": "People",
+  "settings.frame.group.access": "Access",
+  "settings.frame.group.basics": "Basics",
+  "settings.frame.group.features": "Features",
+  "settings.frame.group.operations": "Operations",
+  "settings.frame.transfer": "Export and import"
 }

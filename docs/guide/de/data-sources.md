@@ -550,7 +550,7 @@ gefunden“. Siehe [Verwaltung](administration.md#rollen-und-rechte).
 Dashboards, die sie nutzen, zeigen einen Fehler, bis du sie wiederherstellst (**Wiederherstellen**). Nur
 Mitglieder, die Datenquellen ändern dürfen, sehen den Papierkorb. Eine Quelle bleibt mit ihren
 gespeicherten Passwörtern 30 Tage im Papierkorb, dann wird sie endgültig gelöscht; ein Server-Admin
-stellt die Zahl der Tage unter **Einstellungen > Speicher und Aufbewahrung** ein („Papierkorb der
+stellt die Zahl der Tage unter **Verwaltung > Server > Speicher und Aufbewahrung** ein („Papierkorb der
 Datenquellen (Tage)“, 1 bis 3650). Jede Zeile des Papierkorbs zeigt den Tag, an dem ihre Quelle
 geht.
 

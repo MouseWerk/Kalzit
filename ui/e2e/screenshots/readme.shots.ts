@@ -357,7 +357,7 @@ test("data source form", async ({ browser }) => {
 test("administration, members", async ({ browser }) => {
   const page = await openPage(browser);
   await signIn(page);
-  await page.goto("/admin/members");
+  await page.goto("/admin/org/members");
   await expect(page.getByLabel(t("admin.members.roleOf", { name: "Paul Richter" }))).toBeVisible();
   await shoot(page, "admin-members");
   await page.context().close();
@@ -381,7 +381,7 @@ test("account", async ({ browser }) => {
   // Every picture signed in once; two sessions (this browser and one other) look like real use.
   expect((await page.request.post("/api/me/sessions/revoke-others")).ok()).toBe(true);
   const other = await Api.signIn(DEMO_OWNER.email, DEMO_OWNER.password);
-  await page.goto("/settings/profile");
+  await page.goto("/account/profile");
   await expect(
     page.getByRole("heading", { name: t("settings.section.profile.label") }),
   ).toBeVisible();
@@ -401,7 +401,7 @@ for (const colorScheme of ["dark", "light"] as const) {
   test(`settings, ${colorScheme}`, async ({ browser }) => {
     const page = await openPage(browser, colorScheme);
     await signIn(page);
-    await page.goto("/settings/appearance");
+    await page.goto("/admin/server/appearance");
     await expect(
       page.getByRole("heading", { name: t("settings.section.appearance.label") }),
     ).toBeVisible();
@@ -417,7 +417,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     // The crystal holds still (reduced motion), so a rerun gives the same picture.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signIn(page);
-    await page.goto("/settings/about");
+    await page.goto("/admin/server/about");
     await expect(
       page.getByRole("heading", { name: t("settings.section.about.label") }),
     ).toBeVisible();
@@ -1138,16 +1138,16 @@ test("plugins", async ({ browser }) => {
 
   const page = await openPage(browser);
   await signIn(page);
-  await page.goto("/settings/plugins");
+  await page.goto("/admin/server/plugins");
   await expect(page.getByRole("link", { name: "Numbers", exact: true })).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: "Numbers" }).getByText(t("plugins.status.running")),
   ).toBeVisible();
   await shoot(page, "plugins");
-  await page.goto(`/settings/plugins/${id}`);
+  await page.goto(`/admin/server/plugins/${id}`);
   await expect(page.getByRole("heading", { level: 2, name: "Numbers" })).toBeVisible();
   await shoot(page, "plugin-details");
-  await page.goto("/settings/plugins#trust");
+  await page.goto("/admin/server/plugins#trust");
   await expect(page.getByRole("heading", { name: t("plugins.trust.keys.title") })).toBeVisible();
   await shoot(page, "plugins-trust");
   await page.goto("/data-sources/new");

@@ -10,7 +10,7 @@ server (`server/src/shapes.rs`), the same ones the UI uses.
 
 ## A token
 
-Create a service account in your organization (Administration > Service accounts) with the role
+Create a service account in your organization (Administration > Organization > Service accounts) with the role
 the script needs, usually `viewer` to read dashboards or `editor` to run free queries
 (`datasources:query`), and make a token for it (`kz_sa_...`). The token is shown once. Keep it in
 your secret store, not in the code; the docs of service accounts are in docs/api/access.md.

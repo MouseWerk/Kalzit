@@ -18,7 +18,7 @@ export { isOrgGateCode, type OrgGateCode };
  * Pages that stay open while the current organization refuses the session: the account, its
  * second factor and the shortcuts, which belong to the person, not to the organization.
  */
-const OPEN_PATHS = ["/settings/profile", "/settings/account-security", "/settings/shortcuts"];
+const OPEN_PATHS = ["/account/profile", "/account/security", "/account/shortcuts"];
 
 export function isOpenWhileGated(pathname: string): boolean {
   return OPEN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -60,7 +60,7 @@ export function OrgGatePage({ code, orgName }: { code: OrgGateCode; orgName: str
   });
   const leave = (
     <Link
-      to="/settings/$section"
+      to="/account/$section"
       params={{ section: "profile" }}
       hash="organizations"
       className="button button--secondary"
@@ -90,8 +90,8 @@ export function OrgGatePage({ code, orgName }: { code: OrgGateCode; orgName: str
                 </button>
               ) : (
                 <Link
-                  to="/settings/$section"
-                  params={{ section: "account-security" }}
+                  to="/account/$section"
+                  params={{ section: "security" }}
                   className="button button--primary"
                 >
                   {t("shell.orgGate.secondFactor.setUp")}

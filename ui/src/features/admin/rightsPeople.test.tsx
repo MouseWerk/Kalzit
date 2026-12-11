@@ -15,7 +15,7 @@ async function openTeamRoles(user: UserEvent): Promise<HTMLElement> {
 
 describe("members and teams to read (D6)", () => {
   it("leads an editor from the administration's Members to the read page", async () => {
-    await openAdmin("/admin/members", { permissions: ["users:read", "teams:read"] });
+    await openAdmin("/admin/org/members", { permissions: ["users:read", "teams:read"] });
     expect(await screen.findByRole("heading", { level: 1, name: "Members" })).toBeTruthy();
     expect(
       screen.getByText(
@@ -33,7 +33,7 @@ describe("members and teams to read (D6)", () => {
   });
 
   it("lists teams with their Team-Admins and explains the names it cannot show", async () => {
-    await openAdmin("/admin/teams", { permissions: ["teams:read"] });
+    await openAdmin("/admin/org/teams", { permissions: ["teams:read"] });
     const list = await screen.findByRole("list", { name: "Teams" });
     expect(within(list).getByRole("link", { name: "Analysts" })).toBeTruthy();
     expect(within(list).getByText(/Team admin: Grace Hopper/)).toBeTruthy();
@@ -214,7 +214,7 @@ describe("server users", () => {
   });
 
   it("searches every organization on the server from the organization menu", async () => {
-    const { user, server } = await openAdmin("/admin/members", {
+    const { user, server } = await openAdmin("/admin/org/members", {
       isServerAdmin: true,
       setup: (state) => {
         state.orgs.push({ id: "o2", name: "Difference Engines", memberCount: 2, createdAt: 0 });
@@ -251,7 +251,10 @@ function manyOrgs(state: {
 
 describe("more than one page of organizations", () => {
   it("reaches every match in All organizations through Show more", async () => {
-    const { user } = await openAdmin("/admin/members", { isServerAdmin: true, setup: manyOrgs });
+    const { user } = await openAdmin("/admin/org/members", {
+      isServerAdmin: true,
+      setup: manyOrgs,
+    });
     await user.click(document.querySelector("button.org-switcher") as HTMLElement);
     await user.click(await screen.findByRole("menuitem", { name: "All organizations…" }));
     const dialog = await screen.findByRole("dialog", { name: "All organizations" });

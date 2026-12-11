@@ -9,7 +9,7 @@ function form() {
 
 describe("ACME certificates", () => {
   it("saves the dependent fields in one step and shows the server's problem at its field", async () => {
-    const { user, server } = await openAdmin("/settings/network", { isServerAdmin: true });
+    const { user, server } = await openAdmin("/admin/server/network", { isServerAdmin: true });
     const card = await form();
     expect(within(card).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
 
@@ -60,7 +60,7 @@ describe("ACME certificates", () => {
   });
 
   it("tests the connection, links the terms and names the warnings", async () => {
-    const { user, server } = await openAdmin("/settings/network", {
+    const { user, server } = await openAdmin("/admin/server/network", {
       isServerAdmin: true,
       setupServer: (s) => {
         s.areas.acme.testAnswer = {
@@ -103,7 +103,7 @@ describe("ACME certificates", () => {
 
   it("shows the certificate in use, its renewal and the last failure", async () => {
     const day = 86_400_000;
-    const { user, server } = await openAdmin("/settings/network", {
+    const { user, server } = await openAdmin("/admin/server/network", {
       isServerAdmin: true,
       setupServer: (s) => {
         s.areas.acme.view = {
@@ -156,7 +156,7 @@ describe("ACME certificates", () => {
   });
 
   it("says why ACME cannot be used while certificate files are configured", async () => {
-    await openAdmin("/settings/network", {
+    await openAdmin("/admin/server/network", {
       isServerAdmin: true,
       setupServer: (s) => {
         s.areas.acme.view = {

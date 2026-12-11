@@ -190,7 +190,7 @@ for (const [name, { inject, problem }] of Object.entries(REFUSED_STYLES)) {
     // Within the app, as above: a full page load would cancel the start page's requests.
     await page
       .getByRole("navigation", { name: t("nav.label") })
-      .getByRole("link", { name: t("nav.members"), exact: true })
+      .getByRole("link", { name: t("admin.nav"), exact: true })
       .click();
     // The page heading; the members card has a heading of the same name.
     await expect(

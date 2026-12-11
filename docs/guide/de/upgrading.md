@@ -12,14 +12,14 @@ Server auf einer Datenbank werden nacheinander aktualisiert
 
 1. **Lies die Release Notes** jeder Version zwischen deiner und der neuen
    ([docs/releases](../../releases)). Ein Release, dessen Notes „stop every server“ sagen, darf
-   nicht neben einer älteren Version auf derselben Datenbank laufen. **Einstellungen** > **Über
+   nicht neben einer älteren Version auf derselben Datenbank laufen. **Verwaltung** > **Server** > **Über
    Kalzit** zeigt die Release Notes der laufenden Version und der früheren auch ohne Internet; die
    einer neueren Version stehen auf GitHub.
 2. **Sichere** die Datenbank, den Secrets-Schlüssel und den Datenordner
    ([Sichern und wiederherstellen](backup.md)). Der eingebaute Updater sichert eine
    SQLite-Datenbank selbst; die Pakete, das MSI und ein neues Container-Image tun das nicht, und
    PostgreSQL sichert Kalzit nie.
-3. **Wähle eine ruhige Zeit.** Kalzit startet neu, was alle kurz unterbricht; Verwaltung > Updates
+3. **Wähle eine ruhige Zeit.** Kalzit startet neu, was alle kurz unterbricht; Verwaltung > Server > Updates
    zeigt, wie viele Personen in den letzten 30 Minuten aktiv waren.
 
 Die neue Version migriert die Datenbank bei ihrem ersten Start. Ein Release kann eine
@@ -32,16 +32,16 @@ des Updaters (unten).
 
 | Installiert mit | Aktualisieren mit |
 |---|---|
-| deb- oder rpm-Paket | Dem neuen Paket für denselben Prozessor: `sudo apt install ./kalzit-<version>-linux-x64.deb` oder `sudo dnf install ./kalzit-<version>-linux-x64.rpm` (`arm64` auf ARM). Das Paket startet den Dienst neu. Verwaltung > Updates zeigt den Befehl, installiert aber nie selbst ([Installation](installation.md#updates)) |
-| MSI unter Windows | Dem neuen MSI über dem installierten; Einstellungen und Daten bleiben, und der Dienst startet wieder. Mit `SELFUPDATE=1` kann Verwaltung > Updates selbst installieren ([Installation](installation.md#updates-2)) |
+| deb- oder rpm-Paket | Dem neuen Paket für denselben Prozessor: `sudo apt install ./kalzit-<version>-linux-x64.deb` oder `sudo dnf install ./kalzit-<version>-linux-x64.rpm` (`arm64` auf ARM). Das Paket startet den Dienst neu. Verwaltung > Server > Updates zeigt den Befehl, installiert aber nie selbst ([Installation](installation.md#updates)) |
+| MSI unter Windows | Dem neuen MSI über dem installierten; Einstellungen und Daten bleiben, und der Dienst startet wieder. Mit `SELFUPDATE=1` kann Verwaltung > Server > Updates selbst installieren ([Installation](installation.md#updates-2)) |
 | Container-Image | Den neuen Tag ziehen und den Container neu erstellen (`docker compose pull && docker compose up -d`, nach `docker login ghcr.io` mit Zugriff auf das Paket), oder das Image-Archiv des neuen Release laden, geprüft mit seiner signierten Prüfsummendatei, und den Container mit dieser Version neu erstellen ([Installation](installation.md#das-image-aus-dem-release-laden)); der Updater ersetzt nie das Programm eines Containers ([Installation](installation.md#updates-1)) |
-| Einfaches Binary unter Linux | Stoppen, Binary ersetzen, starten; oder Verwaltung > Updates installieren lassen, wenn das Binary dem Konto gehört, unter dem der Dienst läuft ([Linux ohne Paket](linux-binary.md#updates)) |
+| Einfaches Binary unter Linux | Stoppen, Binary ersetzen, starten; oder Verwaltung > Server > Updates installieren lassen, wenn das Binary dem Konto gehört, unter dem der Dienst läuft ([Linux ohne Paket](linux-binary.md#updates)) |
 | Aus dem Quellcode gebaut | Den neuen Tag bauen und das Binary bei gestopptem Dienst ersetzen |
 
 ## Mit dem eingebauten Updater
 
 Wo Kalzit sein eigenes Programm ersetzen darf (ein einfaches Binary, das dem Konto gehört, unter
-dem der Dienst läuft, oder der Windows-Dienst mit `SELFUPDATE=1`), unter **Verwaltung** > **Updates**:
+dem der Dienst läuft, oder der Windows-Dienst mit `SELFUPDATE=1`), unter **Verwaltung** > **Server** > **Updates**:
 
 1. **Jetzt suchen**, dann **Herunterladen**: Das Release wird gegen den Release-Schlüssel von
    Kalzit geprüft, bevor irgendetwas anderes passiert.
@@ -57,7 +57,7 @@ Server ohne Internetzugang bekommen dasselbe signierte Release als Offline-Paket
 
 ## Nach dem Update
 
-- Verwaltung > Updates (und bei mehreren Servern Verwaltung > Instanzen) zeigt die neue Version.
+- Verwaltung > Server > Updates (und bei mehreren Servern Verwaltung > Server > Instanzen) zeigt die neue Version.
 - Öffne ein Dashboard und führe in Explore eine Abfrage aus; prüfe, ob Plugins noch laufen
-  (Einstellungen > Plugins).
+  (Verwaltung > Server > Plugins).
 - Arbeite die „Checklist for Windows (manual)“ der Release Notes durch, soweit sie dich betrifft.

@@ -32,7 +32,7 @@ function stored(fields: Partial<FakeServer["areas"]["mail"]["view"]> = {}) {
 
 describe("mail server settings", () => {
   it("says what no mail server means and opens the form", async () => {
-    const { user } = await openAdmin("/settings/email", { isServerAdmin: true });
+    const { user } = await openAdmin("/admin/server/email", { isServerAdmin: true });
     expect(await screen.findByText("No mail server set up")).toBeTruthy();
     expect(
       screen.getByText(
@@ -45,7 +45,7 @@ describe("mail server settings", () => {
   });
 
   it("saves only after a test mail with the values in the form", async () => {
-    const { user, server } = await openAdmin("/settings/email", {
+    const { user, server } = await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setupServer: stored(),
     });
@@ -83,7 +83,7 @@ describe("mail server settings", () => {
   });
 
   it("offers no encryption for a relay, with a calm warning and sign-in allowed", async () => {
-    const { user, server } = await openAdmin("/settings/email", {
+    const { user, server } = await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setupServer: (s) => {
         stored({ settings: { ...STORED, username: "" }, hasPassword: false })(s);
@@ -129,7 +129,7 @@ describe("mail server settings", () => {
   });
 
   it("marks the field a failed test mail names", async () => {
-    const { user } = await openAdmin("/settings/email", {
+    const { user } = await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setupServer: (server) => {
         stored()(server);
@@ -155,7 +155,7 @@ describe("mail server settings", () => {
   });
 
   it("shows settings from the file read-only, with their source", async () => {
-    await openAdmin("/settings/email", {
+    await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setupServer: stored({ source: "file", editable: false, hasPassword: false }),
     });
@@ -183,7 +183,7 @@ describe("mail server settings", () => {
   });
 
   it("warns when links have no public address", async () => {
-    await openAdmin("/settings/email", {
+    await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setupServer: stored({ publicUrl: null }),
     });
@@ -195,7 +195,7 @@ describe("mail server settings", () => {
   });
 
   it("turns the image in the mail header off at once, with undo", async () => {
-    const { user, admin } = await openAdmin("/settings/email", {
+    const { user, admin } = await openAdmin("/admin/server/email", {
       isServerAdmin: true,
       setup: (state) => {
         state.serverSettings.push({

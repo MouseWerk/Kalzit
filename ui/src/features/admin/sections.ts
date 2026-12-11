@@ -1,7 +1,6 @@
 import type { LinkProps } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { Permission } from "../../api/generated/shapes";
-import type { IconName } from "../../components/Icon";
 import type { MessageKey } from "../../i18n/i18n";
 import { type OrgPermissions, useCurrentOrg, useOrgPermissions } from "../../org/useOrg";
 
@@ -31,10 +30,10 @@ export interface AdminLinks {
 }
 
 const OWN_LINKS: AdminLinks = {
-  teams: "/admin/teams",
-  team: (teamId) => `/admin/teams/${encodeURIComponent(teamId)}` as AdminTo,
-  roles: "/admin/roles",
-  role: (roleId) => `/admin/roles/${encodeURIComponent(roleId)}` as AdminTo,
+  teams: "/admin/org/teams",
+  team: (teamId) => `/admin/org/teams/${encodeURIComponent(teamId)}` as AdminTo,
+  roles: "/admin/org/roles",
+  role: (roleId) => `/admin/org/roles/${encodeURIComponent(roleId)}` as AdminTo,
 };
 
 /**
@@ -85,180 +84,57 @@ export function allowedWhen(access: AdminAccess, allowed: boolean): boolean | un
   return access.loaded ? allowed : undefined;
 }
 
-/**
- * The address of a settings section, for the links of the administration that lead there. The
- * section is a parameter of the settings route, which these links' type does not take.
- */
-function settingsSection(section: "appearance" | "organization"): NonNullable<LinkProps["to"]> {
-  return `/settings/${section}` as NonNullable<LinkProps["to"]>;
-}
-
-export interface AdminSectionLink {
-  to: NonNullable<LinkProps["to"]>;
+/** A page of Verwaltung the command palette offers, with who may open it. */
+export interface AdminPageLink {
+  to: AdminTo;
   label: MessageKey;
-  description: MessageKey;
-  /** The overview's row: an icon, one short line, and the small group it is listed under. */
-  icon: IconName;
-  summary: MessageKey;
-  cluster: MessageKey;
-  /**
-   * Who may open the section. Takes the organization permissions, so the main navigation (which
-   * lists the sections as sub-pages) and the overview, with its AdminAccess, share one rule.
-   */
+  /** Hides the page without the needed permissions; the server checks every request anyway. */
   visible: (access: OrgPermissions) => boolean;
 }
 
-export const ORG_SECTIONS: readonly AdminSectionLink[] = [
+/**
+ * The pages of Verwaltung the command palette lists (the settings sections are found through
+ * the settings search). Kept small: the palette is part of the first page load.
+ */
+export const ADMIN_PAGES: readonly AdminPageLink[] = [
+  { to: "/admin/org/members", label: "admin.members.title", visible: (a) => a.has("users:read") },
+  { to: "/admin/org/teams", label: "admin.teams.title", visible: (a) => a.has("teams:read") },
+  { to: "/admin/org/roles", label: "admin.roles.title", visible: (a) => a.has("roles:read") },
   {
-    to: "/admin/members",
-    label: "admin.members.title",
-    description: "admin.members.lead",
-    icon: "members",
-    summary: "admin.overview.summary.members",
-    cluster: "admin.overview.cluster.access",
-    visible: (access) => access.has("users:read"),
-  },
-  {
-    to: "/admin/teams",
-    label: "admin.teams.title",
-    description: "admin.teams.lead",
-    icon: "network",
-    summary: "admin.overview.summary.teams",
-    cluster: "admin.overview.cluster.access",
-    visible: (access) => access.has("teams:read"),
-  },
-  {
-    to: "/admin/roles",
-    label: "admin.roles.title",
-    description: "admin.roles.lead",
-    icon: "shieldCheck",
-    summary: "admin.overview.summary.roles",
-    cluster: "admin.overview.cluster.access",
-    visible: (access) => access.has("roles:read"),
-  },
-  {
-    to: "/admin/service-accounts",
+    to: "/admin/org/service-accounts",
     label: "admin.serviceAccounts.title",
-    description: "admin.serviceAccounts.lead",
-    icon: "robot",
-    summary: "admin.overview.summary.serviceAccounts",
-    cluster: "admin.overview.cluster.access",
-    visible: (access) => access.has("serviceaccounts:write"),
+    visible: (a) => a.has("serviceaccounts:write"),
   },
+  { to: "/admin/org/shares", label: "admin.shares.title", visible: (a) => a.has("org:write") },
   {
-    to: "/admin/shares",
-    label: "admin.shares.title",
-    description: "admin.shares.lead",
-    // The server lists everyone's links and snapshots for organization admins only.
-    icon: "share",
-    summary: "admin.overview.summary.shares",
-    cluster: "admin.overview.cluster.operations",
-    visible: (access) => access.has("org:write"),
-  },
-  {
-    to: "/admin/provisioning",
+    to: "/admin/org/provisioning",
     label: "admin.provisioning.title",
-    description: "admin.provisioning.lead",
-    icon: "documents",
-    summary: "admin.overview.summary.provisioning",
-    cluster: "admin.overview.cluster.operations",
-    visible: (access) => access.has("provisioning:read"),
+    visible: (a) => a.has("provisioning:read"),
   },
   {
-    to: settingsSection("organization"),
+    to: "/admin/org/general" as AdminTo,
     label: "admin.orgSettings.title",
-    description: "admin.orgSettings.lead",
-    icon: "settings",
-    summary: "admin.overview.summary.orgSettings",
-    cluster: "admin.overview.cluster.operations",
-    visible: (access) => access.has("settings:read"),
+    visible: (a) => a.has("settings:read"),
   },
+  { to: "/admin/org/audit", label: "admin.audit.title", visible: (a) => a.has("audit:read") },
   {
-    to: "/admin/audit",
-    label: "admin.audit.title",
-    description: "admin.audit.lead",
-    icon: "history",
-    summary: "admin.overview.summary.audit",
-    cluster: "admin.overview.cluster.operations",
-    visible: (access) => access.has("audit:read"),
-  },
-  {
-    to: "/admin/usage",
+    to: "/admin/org/usage",
     label: "usage.title",
-    description: "usage.lead",
-    icon: "barChart",
-    summary: "admin.overview.summary.usage",
-    cluster: "admin.overview.cluster.operations",
-    // Server administrators find the same page under Server, where it covers every organization.
-    visible: (access) => access.has("audit:read") && !access.isServerAdmin,
+    visible: (a) => a.has("audit:read") && !a.isServerAdmin,
   },
-];
-
-/** The usage page in the server group: every organization, or one chosen there. */
-const SERVER_USAGE: AdminSectionLink = {
-  to: "/admin/usage",
-  label: "usage.title",
-  description: "usage.lead",
-  icon: "barChart",
-  summary: "admin.overview.summary.usage",
-  cluster: "admin.overview.cluster.observe",
-  visible: (access) => access.isServerAdmin,
-};
-
-export const SERVER_SECTIONS: readonly AdminSectionLink[] = [
+  { to: "/admin/server/users", label: "admin.users.title", visible: (a) => a.isServerAdmin },
+  { to: "/admin/server/organizations", label: "admin.orgs.title", visible: (a) => a.isServerAdmin },
   {
-    to: "/admin/server/users",
-    label: "admin.users.title",
-    description: "admin.users.lead",
-    icon: "members",
-    summary: "admin.overview.summary.users",
-    cluster: "admin.overview.cluster.accounts",
-    visible: (access) => access.isServerAdmin,
-  },
-  {
-    to: "/admin/server/organizations",
-    label: "admin.orgs.title",
-    description: "admin.orgs.lead",
-    icon: "folder",
-    summary: "admin.overview.summary.orgs",
-    cluster: "admin.overview.cluster.accounts",
-    visible: (access) => access.isServerAdmin,
-  },
-  {
-    to: settingsSection("appearance"),
+    to: "/admin/server/appearance" as AdminTo,
     label: "admin.serverSettings.title",
-    description: "admin.serverSettings.lead",
-    icon: "settings",
-    summary: "admin.overview.summary.serverSettings",
-    cluster: "admin.overview.cluster.serverOperations",
-    visible: (access) => access.isServerAdmin,
+    visible: (a) => a.isServerAdmin,
   },
-  {
-    to: "/admin/server/updates",
-    label: "admin.updates.title",
-    description: "admin.updates.lead",
-    icon: "refresh",
-    summary: "admin.overview.summary.updates",
-    cluster: "admin.overview.cluster.serverOperations",
-    visible: (access) => access.isServerAdmin,
-  },
+  { to: "/admin/server/updates", label: "admin.updates.title", visible: (a) => a.isServerAdmin },
   {
     to: "/admin/server/instances",
     label: "admin.instances.title",
-    description: "admin.instances.lead",
-    icon: "screen",
-    summary: "admin.overview.summary.instances",
-    cluster: "admin.overview.cluster.serverOperations",
-    visible: (access) => access.isServerAdmin,
+    visible: (a) => a.isServerAdmin,
   },
-  {
-    to: "/admin/server/audit",
-    label: "admin.serverAudit.title",
-    description: "admin.serverAudit.lead",
-    icon: "history",
-    summary: "admin.overview.summary.serverAudit",
-    cluster: "admin.overview.cluster.observe",
-    visible: (access) => access.isServerAdmin,
-  },
-  SERVER_USAGE,
+  { to: "/admin/server/audit", label: "admin.serverAudit.title", visible: (a) => a.isServerAdmin },
+  { to: "/admin/server/usage", label: "usage.title", visible: (a) => a.isServerAdmin },
 ];

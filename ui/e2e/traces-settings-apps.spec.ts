@@ -93,7 +93,7 @@ test("searches traces without a query language and opens one as a waterfall", as
 
 test("sets CORS at once with undo and checks an origin", { tag: "@smoke" }, async ({ page }) => {
   await signInOwner(page, "en");
-  await page.goto("/settings/cors");
+  await page.goto("/admin/server/cors");
   const field = page.getByRole("textbox", {
     name: t("admin.settings.cors.allowed_origins.label"),
   });
@@ -123,7 +123,7 @@ test("sets CORS at once with undo and checks an origin", { tag: "@smoke" }, asyn
 
 test("shows what self-registration needs and the backups without a target", async ({ page }) => {
   await signInOwner(page, "en");
-  await page.goto("/settings/registration");
+  await page.goto("/admin/server/registration");
   const needs = page.getByRole("complementary", { name: t("serverAdmin.signup.needs") });
   await expect(needs.getByText(t("serverAdmin.signup.needMail"))).toBeVisible();
   await expect(
@@ -131,7 +131,7 @@ test("shows what self-registration needs and the backups without a target", asyn
   ).toBeVisible();
   await shot(page, "settings-registration");
 
-  await page.goto("/settings/backups");
+  await page.goto("/admin/server/backups");
   await expect(page.getByRole("heading", { name: t("serverAdmin.backup.noTarget") })).toBeVisible();
   await shot(page, "settings-backups");
   await page.getByRole("button", { name: t("serverAdmin.backup.setUp") }).click();

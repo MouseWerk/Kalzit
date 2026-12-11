@@ -7,7 +7,6 @@
   "auth/RegisterPage.tsx": ["access", "core", "serverAdmin"],
   "auth/ResetPasswordPage.tsx": ["access", "core"],
   "auth/SetupPage.tsx": ["access", "core", "security"],
-  "features/admin/AdminLayout.tsx": ["admin"],
   "features/admin/org/AuditPage.tsx": ["admin", "analysis", "core", "serverAdmin", "toolbar"],
   "features/admin/org/MembersPage.tsx": ["admin", "core", "security"],
   "features/admin/org/ReadPages.tsx": [

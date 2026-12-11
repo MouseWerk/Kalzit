@@ -201,7 +201,7 @@ export function SecuritySection({ email }: { email: string }) {
                 actions={
                   s.hasPassword ? (
                     <Link
-                      to="/settings/$section"
+                      to="/account/$section"
                       params={{ section: "profile" }}
                       className={buttonClass({ size: "small" })}
                     >

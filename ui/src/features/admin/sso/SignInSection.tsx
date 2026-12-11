@@ -71,7 +71,7 @@ export function SignInSection({ twoFactor }: { twoFactor?: ReactNode }) {
 
   function choose(next: SignInTab) {
     void navigate({
-      to: "/settings/$section",
+      to: "/admin/server/$section",
       params: { section: "signin" },
       hash: next === "providers" ? "" : next,
       replace: true,

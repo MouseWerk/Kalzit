@@ -17,7 +17,7 @@ test.describe("Verwaltung on a phone", () => {
     const owner = await Api.owner();
     const member = await owner.createMember(unique("Pia Phone"), "editor");
     await signInOwner(page);
-    await page.goto("/admin/members");
+    await page.goto("/admin/org/members");
     const role = page.getByLabel(t("admin.members.roleOf", { name: member.name }));
     await expect(role).toBeVisible();
     // The role select is whole in the window, and nothing scrolls sideways.
@@ -73,7 +73,7 @@ test("the Audit-Log names what changed and takes days in the app's own field", a
   const owner = await Api.owner();
   await owner.createTeam(unique("Audit Team"), []);
   await signInOwner(page);
-  await page.goto("/admin/audit");
+  await page.goto("/admin/org/audit");
   const events = page.getByRole("list", { name: t("admin.audit.events") });
   await expect(events.getByRole("listitem").first()).toBeVisible();
   // Ids stand only under "Details", never in the readable lines.
@@ -104,7 +104,7 @@ for (const width of [360, 1280]) {
   test(`the rights list lines up every "Why?" at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signInOwner(page);
-    await page.goto("/settings/profile");
+    await page.goto("/account/profile");
     const list = page.getByRole("list", { name: t("admin.account.permissions") });
     // The visible text is "Why?"; the accessible name names the right.
     const why = list.locator("button", { hasText: t("admin.why.button") });

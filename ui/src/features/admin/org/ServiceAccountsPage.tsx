@@ -427,7 +427,7 @@ function AccountDetail({
       </div>
       <div className="admin-sa-card__row admin-sa-card__row--plain">
         {access.has("audit:read") ? (
-          <Link to="/admin/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
+          <Link to="/admin/org/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
             <Icon name="log" />
             {t("admin.serviceAccounts.auditLink")}
           </Link>
@@ -1139,7 +1139,7 @@ function ScimCard({ orgId }: { orgId: string }) {
       </div>
       {access.has("audit:read") ? (
         <div className="admin-sa-card__row">
-          <Link to="/admin/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
+          <Link to="/admin/org/audit" className={buttonClass({ variant: "ghost", size: "small" })}>
             <Icon name="log" />
             {t("admin.serviceAccounts.auditLink")}
           </Link>

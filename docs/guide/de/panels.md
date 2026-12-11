@@ -265,7 +265,7 @@ wie sie sind.
   Ausschnitt zurück. Mit dem Fokus auf der Karte lesen die Pfeiltasten die Orte von West nach Ost,
   Plus und Minus zoomen, 0 passt an. **Karte / Tabelle** zeigt dieselben Orte als Tabelle.
 - **Kartenbilder** (Bilder eines Kartendienstes) sind aus, bis ein Server-Admin unter
-  **Einstellungen > Karte** eine Quelle einträgt (siehe [Verwaltung](administration.md#karte)). Dann
+  **Verwaltung > Server > Karte** eine Quelle einträgt (siehe [Verwaltung](administration.md#karte)). Dann
   liegen die Bilder blass unter den Ebenen, und die Quellenangabe steht in der Ecke. Dein Browser
   fragt dafür nur Kalzit, nie den Kartendienst. Laden sie nicht, zeichnet die Karte die Umrisse und
   sagt es; deine Daten sind so oder so vollständig.

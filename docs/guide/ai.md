@@ -14,7 +14,7 @@ without the question, the answer or any result.
 
 ## Turning AI on
 
-**Settings > AI** (Einstellungen > KI), for server administrators:
+**Administration > Server > AI** (Verwaltung > Server > KI), for server administrators:
 
 1. **Add provider** (Anbieter hinzufügen): the kind, **OpenAI-compatible** (OpenAI-kompatibel) or
    **Anthropic**, a name, the **Base URL** (with the version path for OpenAI-compatible servers,
@@ -69,7 +69,7 @@ visible but are disabled, and say why.
 
 ## AI of the organization
 
-**Settings > AI of the organization** (KI der Organisation), for organization admins:
+**Administration > Organization > AI** (Verwaltung > Organisation > KI), for organization admins:
 
 - **AI in this organization** (KI in dieser Organisation) turns AI off for the members, even while
   the server has it on.
@@ -164,7 +164,7 @@ Every step appears in the answer as it happens: what the assistant did, on which
 with excluded values replaced. **Open in Explore** (In Explore öffnen) opens a query in Explore
 without running it; **Copy** copies it. **Stop** (Abbrechen, or Escape) ends an answer; what
 arrived is kept. The answer ends with the tokens it used. At most 10 tool calls run per answer
-(Settings > AI); after that the assistant answers with what it has.
+(Administration > Server > AI); after that the assistant answers with what it has.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="../screenshots/gallery/ask-answer-light.webp"><img src="../screenshots/gallery/ask-answer-dark.webp" alt="Ask: a question, the assistant's steps with the query and its result, the answer and the side pane with the model"></picture>
 

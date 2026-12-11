@@ -89,7 +89,7 @@ describe("Plugins, installed", () => {
   it("lists publisher, signature with key id, version and update, targets and status", async () => {
     const now = Date.now();
     await openPlugins(
-      "/settings/plugins",
+      "/admin/server/plugins",
       withPlugins(
         fakePlugin({
           pending: {
@@ -152,7 +152,7 @@ describe("Plugins, installed", () => {
         }),
       ),
     );
-    expect(await screen.findByRole("heading", { level: 2, name: "Plugins" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Plugins" })).toBeTruthy();
     const table = await screen.findByRole("table");
     const row = (name: string) =>
       within(table).getByRole("link", { name }).closest("tr") as HTMLElement;
@@ -187,7 +187,7 @@ describe("Plugins, installed", () => {
 
   it("filters to problems and names the Landlock refusal of a plugin that is not loaded", async () => {
     const { user } = await openPlugins(
-      "/settings/plugins",
+      "/admin/server/plugins",
       withPlugins(
         fakePlugin(),
         fakePlugin({
@@ -212,7 +212,7 @@ describe("Plugins, installed", () => {
 
   it("shows an enabled panel plugin as active, not as a process that is not loaded", async () => {
     await openPlugins(
-      "/settings/plugins",
+      "/admin/server/plugins",
       withPlugins(
         fakePlugin({
           id: "x.panel",
@@ -234,7 +234,7 @@ describe("Plugins, installed", () => {
 
   it("searches by name, id or publisher and filters by kind, with counts", async () => {
     const { user } = await openPlugins(
-      "/settings/plugins",
+      "/admin/server/plugins",
       withPlugins(
         fakePlugin(),
         fakePlugin({
@@ -292,7 +292,10 @@ describe("Plugins, installed", () => {
   });
 
   it("links the plugin log to the server audit log, filtered to plugins", async () => {
-    const { user, location } = await openPlugins("/settings/plugins", withPlugins(fakePlugin()));
+    const { user, location } = await openPlugins(
+      "/admin/server/plugins",
+      withPlugins(fakePlugin()),
+    );
     await screen.findByRole("table");
     await user.click(screen.getByRole("link", { name: "Plugin log" }));
     await waitFor(() => expect(location().pathname).toBe("/admin/server/audit"));
@@ -302,7 +305,7 @@ describe("Plugins, installed", () => {
   });
 
   it("shows a band while unsigned plugins are allowed, which turns them off", async () => {
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.allowUnsigned = true;
       s.areas.plugins.plugins.push(fakePlugin({ signer: "unsigned", keyId: undefined }));
     });
@@ -316,14 +319,14 @@ describe("Plugins, installed", () => {
   });
 
   it("offers the plugins only to server admins", async () => {
-    await openAdmin("/settings/plugins", { isServerAdmin: false });
+    await openAdmin("/admin/server/plugins", { isServerAdmin: false });
     expect(await screen.findByText("You cannot open this section.")).toBeTruthy();
   });
 });
 
 describe("Plugins, install from file", () => {
   it("shows the checks from the server's answer, asks for the grant, then approves and starts", async () => {
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         plugin: fakePlugin({
           approved: false,
@@ -373,7 +376,7 @@ describe("Plugins, install from file", () => {
 
   it("installs a removed plugin's id from another publisher only after the typed server name", async () => {
     const previous = "7f3a91c20d5be4a8";
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         status: 409,
         code: "conflict",
@@ -421,7 +424,7 @@ describe("Plugins, install from file", () => {
   });
 
   it("names an unknown former key when a removed unsigned plugin comes back", async () => {
-    const { user } = await openPlugins("/settings/plugins", (s) => {
+    const { user } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         status: 409,
         code: "conflict",
@@ -441,7 +444,7 @@ describe("Plugins, install from file", () => {
 
   it("marks the targets an update adds and approves the waiting version", async () => {
     const installed = fakePlugin();
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.plugins.push(installed);
       s.areas.plugins.installAnswer = {
         plugin: {
@@ -490,7 +493,7 @@ describe("Plugins, install from file", () => {
   });
 
   it("takes a new plugin back when the review is cancelled", async () => {
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         plugin: fakePlugin({ approved: false, enabled: false, running: false, process: undefined }),
       };
@@ -530,7 +533,7 @@ describe("Plugins, install from file", () => {
       "package.unlisted_file",
     ],
   ])("names the refused step for %s", async (reason, params, title, text) => {
-    const { user } = await openPlugins("/settings/plugins", (s) => {
+    const { user } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         status: 422,
         code: "validation",
@@ -555,7 +558,7 @@ describe("Plugins, install from file", () => {
   it("leads from an untrusted key to adding it, comparing the fingerprint with the package's", async () => {
     const bytes = Uint8Array.from({ length: 32 }, (_, i) => 200 - i);
     const keyId = keyIdOf(bytes);
-    const { user, server } = await openPlugins("/settings/plugins", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins", (s) => {
       s.areas.plugins.installAnswer = {
         status: 422,
         code: "validation",
@@ -609,7 +612,7 @@ describe("Plugins, install from file", () => {
 
 describe("Plugins, signature and trust", () => {
   it("lists the keys with fingerprints and removes one after naming the plugins it stops", async () => {
-    const { user, server } = await openPlugins("/settings/plugins#trust", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins#trust", (s) => {
       s.areas.plugins.plugins.push(fakePlugin());
       s.areas.plugins.keys.push({
         keyId: "7f3a91c20d5be4a8",
@@ -648,7 +651,7 @@ describe("Plugins, signature and trust", () => {
   });
 
   it("refuses a pasted text that is no key", async () => {
-    const { user } = await openPlugins("/settings/plugins#trust");
+    const { user } = await openPlugins("/admin/server/plugins#trust");
     await user.click(await screen.findByRole("button", { name: "Add key" }));
     const add = await screen.findByRole("dialog", { name: "Add key" });
     const field = within(add).getByRole("textbox", { name: "Public key (Ed25519)" });
@@ -659,7 +662,7 @@ describe("Plugins, signature and trust", () => {
   });
 
   it("allows unsigned plugins only after the warning and the typed server name", async () => {
-    const { user, server } = await openPlugins("/settings/plugins#trust");
+    const { user, server } = await openPlugins("/admin/server/plugins#trust");
     const toggle = await screen.findByRole("switch", { name: "Allow unsigned plugins" });
     // The shared switch of the settings, not one with its own sizes.
     expect(toggle.classList.contains("settings-switch")).toBe(true);
@@ -691,7 +694,7 @@ describe("Plugins, signature and trust", () => {
   });
 
   it("shows the Landlock switch on Linux servers", async () => {
-    const { user, server } = await openPlugins("/settings/plugins#trust", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins#trust", (s) => {
       s.areas.plugins.platform = "linux-x64";
     });
     expect(
@@ -715,7 +718,7 @@ describe("Plugins, signature and trust", () => {
 describe("Plugins, details", () => {
   it("shows the manifest, the sandbox, the log and where it is used, and removes it", async () => {
     const { user, server, location } = await openPlugins(
-      "/settings/plugins/nordlicht.snowflake",
+      "/admin/server/plugins/nordlicht.snowflake",
       (s) => {
         s.areas.plugins.plugins.push(fakePlugin());
         s.areas.plugins.usedIn["nordlicht.snowflake"] = [
@@ -728,7 +731,7 @@ describe("Plugins, details", () => {
         ];
       },
     );
-    expect(await screen.findByRole("heading", { level: 2, name: "Snowflake" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Snowflake" })).toBeTruthy();
     expect(screen.getByText("Restricted token")).toBeTruthy();
     expect(screen.getByText("Network isolation")).toBeTruthy();
     expect(screen.getByText("18244")).toBeTruthy();
@@ -757,12 +760,12 @@ describe("Plugins, details", () => {
     }) as HTMLInputElement;
     expect([logs.checked, logs.disabled]).toEqual([true, true]);
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(location().pathname).toBe("/settings/plugins"));
+    await waitFor(() => expect(location().pathname).toBe("/admin/server/plugins"));
     expect(calls(server, "DELETE", "/api/admin/plugins/nordlicht.snowflake")).toHaveLength(1);
   });
 
   it("shows the health check, the queries of the last 24 hours and the permissions with limits", async () => {
-    const { user } = await openPlugins("/settings/plugins/nordlicht.snowflake", (s) => {
+    const { user } = await openPlugins("/admin/server/plugins/nordlicht.snowflake", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           process: {
@@ -786,7 +789,7 @@ describe("Plugins, details", () => {
         recording: true,
       };
     });
-    expect(await screen.findByRole("heading", { level: 2, name: "Snowflake" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Snowflake" })).toBeTruthy();
     const state = screen.getByRole("region", { name: "State" });
     expect(within(state).getByText("Last check").nextElementSibling?.textContent).toMatch(
       /^1[0-9] sec\. ago · ok · 9 ms$/,
@@ -810,7 +813,7 @@ describe("Plugins, details", () => {
   });
 
   it("lists only what applies to a panel plugin among its granted permissions", async () => {
-    await openPlugins("/settings/plugins/x.panel", (s) => {
+    await openPlugins("/admin/server/plugins/x.panel", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           id: "x.panel",
@@ -822,7 +825,7 @@ describe("Plugins, details", () => {
         }),
       );
     });
-    expect(await screen.findByRole("heading", { level: 2, name: "KPI tile" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "KPI tile" })).toBeTruthy();
     const grants = screen.getByRole("region", { name: "Granted permissions" });
     expect(within(grants).getByText("Network")).toBeTruthy();
     expect(within(grants).getByText("Result shapes")).toBeTruthy();
@@ -832,7 +835,7 @@ describe("Plugins, details", () => {
   });
 
   it("says of an app how it runs, in words of its own, and has no row for result shapes", async () => {
-    await openPlugins("/settings/plugins/x.app", (s) => {
+    await openPlugins("/admin/server/plugins/x.app", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           id: "x.app",
@@ -849,7 +852,7 @@ describe("Plugins, details", () => {
       );
     });
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Capacity planning" }),
+      await screen.findByRole("heading", { level: 1, name: "Capacity planning" }),
     ).toBeTruthy();
     const grants = screen.getByRole("region", { name: "Granted permissions" });
     expect(within(grants).getByText("Network")).toBeTruthy();
@@ -862,7 +865,7 @@ describe("Plugins, details", () => {
   });
 
   it("shows a running panel plugin without restart, process, sandbox or log, and the dashboards that show it", async () => {
-    const { user } = await openPlugins("/settings/plugins/x.panel", (s) => {
+    const { user } = await openPlugins("/admin/server/plugins/x.panel", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           id: "x.panel",
@@ -877,7 +880,7 @@ describe("Plugins, details", () => {
         { id: "db1", name: "Hall overview", orgId: "o1", orgName: "Analytical Engines" },
       ];
     });
-    expect(await screen.findByRole("heading", { level: 2, name: "KPI tile" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "KPI tile" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
     expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
     const state = screen.getByRole("region", { name: "State" });
@@ -894,7 +897,7 @@ describe("Plugins, details", () => {
   });
 
   it("shows the warnings of the plugin's process", async () => {
-    await openPlugins("/settings/plugins/brueckner.hana", (s) => {
+    await openPlugins("/admin/server/plugins/brueckner.hana", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           id: "brueckner.hana",
@@ -925,7 +928,7 @@ describe("Plugins, details", () => {
   });
 
   it("says when a crashed plugin starts again and restarts it now", async () => {
-    const { user, server } = await openPlugins("/settings/plugins/brueckner.hana", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins/brueckner.hana", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           id: "brueckner.hana",
@@ -951,7 +954,7 @@ describe("Plugins, details", () => {
   });
 
   it("approves a waiting update, marking what it adds, and turns a plugin off", async () => {
-    const { user, server } = await openPlugins("/settings/plugins/nordlicht.snowflake", (s) => {
+    const { user, server } = await openPlugins("/admin/server/plugins/nordlicht.snowflake", (s) => {
       s.areas.plugins.plugins.push(
         fakePlugin({
           pending: {
@@ -980,7 +983,7 @@ describe("Plugins, details", () => {
 
 describe("Plugins of the organization", () => {
   it("blocks and unblocks a plugin for the organization", async () => {
-    const { user, server } = await openPlugins("/settings/org-plugins", withPlugins(fakePlugin()));
+    const { user, server } = await openPlugins("/admin/org/plugins", withPlugins(fakePlugin()));
     const toggle = await screen.findByRole("switch", { name: "Offered: Snowflake" });
     expect((toggle as HTMLInputElement).checked).toBe(true);
     // The shared switch of the settings, not the plugin pages' own smaller one.
@@ -1005,7 +1008,7 @@ describe("Plugins of the organization", () => {
   });
 
   it("is hidden without plugins:configure", async () => {
-    await openAdmin("/settings/org-plugins", { permissions: ["settings:read"] });
+    await openAdmin("/admin/org/plugins", { permissions: ["settings:read"] });
     expect(await screen.findByText("You cannot open this section.")).toBeTruthy();
   });
 });

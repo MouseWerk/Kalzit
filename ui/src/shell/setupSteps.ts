@@ -82,7 +82,7 @@ export function useSetupSteps(orgId: string, enabled: boolean): SetupState {
       key: "members",
       label: "shell.setup.members",
       action: "shell.setup.membersAction",
-      to: "/admin/members",
+      to: "/admin/org/members",
       done: members.data === true,
     });
   }

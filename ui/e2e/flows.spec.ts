@@ -124,7 +124,7 @@ test("selected data sources go to the trash together and come back with Undo", a
 
 test("Escape closes a dialog and focus returns to the button that opened it", async ({ page }) => {
   await signInOwner(page);
-  await page.goto("/admin/teams");
+  await page.goto("/admin/org/teams");
   const opener = page.getByRole("button", { name: t("admin.teams.create") });
   await opener.click();
   const dialog = page.getByRole("dialog", { name: t("admin.teams.createTitle") });
@@ -138,7 +138,7 @@ test("after signing out, going back does not show the signed-in pages", { tag: "
   page,
 }) => {
   await signInOwner(page);
-  await page.goto("/admin/members");
+  await page.goto("/admin/org/members");
   await expect(
     page.getByRole("heading", { level: 1, name: t("admin.members.title") }),
   ).toBeVisible();

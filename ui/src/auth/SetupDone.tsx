@@ -81,7 +81,7 @@ export function SetupDone({ me, choices }: { me: Me; choices: SetupChoices }) {
           </button>
         </li>
         <li>
-          <Link to="/admin/members" className="next-step">
+          <Link to="/admin/org/members" className="next-step">
             <span className="next-step__icon" aria-hidden="true">
               <Icon name="members" />
             </span>

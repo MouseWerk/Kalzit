@@ -83,7 +83,7 @@ them; everyone with `alerts:read` sees them in a short form.
 
 | Kind | What it needs | Notes |
 |---|---|---|
-| Mail | 1 to 20 recipients and a language (German or English) | Needs a mail server (Settings > Email) |
+| Mail | 1 to 20 recipients and a language (German or English) | Needs a mail server (Administration > Server > Email) |
 | Webhook | An `http://` or `https://` address and a language | Signed with HMAC-SHA256 in the header `Kalzit-Signature`; the signing secret is shown once, and after renewing it the old one stays valid for 24 hours; receivers should reject timestamps older than 5 minutes |
 | Slack | The channel's incoming webhook URL (`https://` only) | The URL is the secret: stored encrypted, afterwards only its host and end are shown |
 | Teams | The URL of a Teams workflow that posts when a webhook request arrives | As Slack; sent as an Adaptive Card |

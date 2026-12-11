@@ -375,7 +375,7 @@ describe("Reports pages", () => {
       { user: { ...TEST_USER, orgs: [{ id: "o1", name: "MouseWerk", role: "owner" }] } },
     );
     const link = await screen.findByRole("link", { name: t("reports.noMail.link") });
-    expect(link.getAttribute("href")).toBe("/settings/email");
+    expect(link.getAttribute("href")).toBe("/admin/server/email");
   });
 
   it("creates a report: dashboard, panels, schedule, a member as recipient, then save", async () => {

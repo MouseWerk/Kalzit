@@ -7,7 +7,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
 export interface AppRoute {
   /** The variable the route is declared as, such as `membersRoute`. */
   name: string;
-  /** The full path pattern as the router matches it, such as `/admin/teams/$teamId`. */
+  /** The full path pattern as the router matches it, such as `/admin/org/teams/$teamId`. */
   pattern: string;
   /** Under the app shell, so it needs a session. */
   guarded: boolean;

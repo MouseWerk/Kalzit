@@ -29,7 +29,7 @@ wird: Das nächste Anwenden überschreibt sie mit dem Stand der Datei und sperrt
 
 In der Oberfläche trägt ein verwaltetes Dashboard, eine Datenquelle, Alert-Regel oder Rolle für
 Personen mit `provisioning:read` die Kennzeichnung **Aus Dateien verwaltet**; sie öffnet Satz,
-Datei und letzte Anwendung und enthält das Entsperren. [**Verwaltung > Provisioning**](app:/admin/provisioning) zeigt die
+Datei und letzte Anwendung und enthält das Entsperren. [**Verwaltung > Organisation > Provisioning**](app:/admin/org/provisioning) zeigt die
 Sätze, die verwalteten Ressourcen, die Anwendungen aus dem Audit-Log und wo der Server von den
 Dateien abweicht.
 
@@ -123,7 +123,7 @@ Nenne eine Variable dafür, so wie die Oberfläche es neu eingeben lässt. `aler
 Freigabe für Alerting; ohne sie ist die Quelle nicht freigegeben.
 
 **Verbindung über** ist `settings.networkProfile`: die Id eines Netzwerkprofils, das ein
-Server-Admin für die Organisation freigegeben hat (Verwaltung > Ausgehende Verbindungen); fehlt
+Server-Admin für die Organisation freigegeben hat (Verwaltung > Server > Ausgehende Verbindungen); fehlt
 es, verbindet sich die Quelle direkt. Ein Profil, das nicht für die Organisation freigegeben ist,
 lässt Plan und Apply scheitern (`network.profile_not_shared`), und Arten mit eigenem Treiber
 lehnen es ab. Ein vertrautes Zertifikat („Diesem Zertifikat vertrauen“) ist

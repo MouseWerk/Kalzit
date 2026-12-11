@@ -28,7 +28,7 @@ Das Token braucht mindestens 16 Zeichen, davon 8 verschiedene; erzeuge eines mit
 `openssl rand -hex 32`.
 
 Die Einstellungen werden beim Start gelesen; starte Kalzit nach einer Änderung neu.
-Einstellungen > Allgemein zeigt sie schreibgeschützt. Ein Token in `kalzit.toml` funktioniert,
+Verwaltung > Server > Allgemein zeigt sie schreibgeschützt. Ein Token in `kalzit.toml` funktioniert,
 schreibt aber beim Start eine Warnung ins Log, da jeder, der die Datei lesen darf, es sieht; gib es
 stattdessen in die Umgebung des Dienstes (systemd `Environment=` in einem Drop-in, das nur root
 lesen kann, Docker Secrets als Umgebungsvariable, die Umgebung des Windows-Dienstes).

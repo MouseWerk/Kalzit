@@ -134,7 +134,7 @@ PostgreSQL kann Kalzit nicht für dich sichern: Verwende `pg_dump`.
 
 ### Updates
 
-Bei einer Installation aus einem Paket gehört `/usr/bin/kalzit` dem Paketmanager: **Verwaltung** >
+Bei einer Installation aus einem Paket gehört `/usr/bin/kalzit` dem Paketmanager: **Verwaltung** > **Server** >
 **Updates** zeigt ein neues Release mit seinen Hinweisen und dem Befehl, der es installiert, und
 weder die Weboberfläche noch `kalzit update apply` ersetzt das Programm. Lade das neue Paket für
 denselben Prozessor herunter und installiere es wie das erste:
@@ -363,7 +363,7 @@ dasselbe.
 
 ### Updates
 
-Der eingebaute Updater ersetzt das Programm in einem Container nicht: **Verwaltung** >
+Der eingebaute Updater ersetzt das Programm in einem Container nicht: **Verwaltung** > **Server** >
 **Updates** zeigt, dass ein Release verfügbar ist, und sagt, dass du stattdessen das Image
 aktualisieren sollst. Sichere das Volume (und die PostgreSQL-Datenbank), hole dann die neue
 Version (mit Zugriff auf ghcr.io: `docker pull`; sonst lade das Archiv des neuen Release wie in
@@ -481,7 +481,7 @@ docker buildx build --platform linux/amd64,linux/arm64 -t kalzit .
 Der Build kompiliert die Weboberfläche und den Server; der Server wird für die andere Architektur
 cross-kompiliert, daher braucht ein Multi-Architektur-Build keine Emulation. Build-Argumente:
 `CARGO_BUILD_JOBS` begrenzt die parallelen Kompilierjobs, `KALZIT_BUILD_COMMIT` und
-`KALZIT_BUILD_DATE` setzen, was **Einstellungen** > **Über Kalzit** anzeigt (der Build hat keinen
+`KALZIT_BUILD_DATE` setzen, was **Verwaltung** > **Server** > **Über Kalzit** anzeigt (der Build hat keinen
 Git-Verlauf).
 
 ## Windows
@@ -696,7 +696,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   [README](../../../README.md#configuration). Alle am Computer dürfen die Datei lesen, schreibe also
   keine Geheimnisse hinein: Gib eine PostgreSQL-URL mit Passwort in einer Datei an, die
   `KALZIT_DATABASE_URL_FILE` nennt und die nur Administratoren und der Dienst lesen dürfen. Kalzit
-  warnt in seinem Log und unter **Einstellungen** > **Über Kalzit** (für Server-Admins), wenn
+  warnt in seinem Log und unter **Verwaltung** > **Server** > **Über Kalzit** (für Server-Admins), wenn
   `database.url` in der Datei ein Passwort enthält.
 - Der Schlüssel für gespeicherte Passwörter ist `secrets.key.dpapi` im Datenordner, den nur dieser
   Computer entschlüsseln kann: Sichere den Datenordner als Ganzes
@@ -710,7 +710,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   neue Version migriert die Datenbank bei ihrem ersten Start, ohne das Backup und die automatische
   Rückkehr des Updaters, sichere also vorher den Datenordner
   ([Sichern und wiederherstellen](backup.md)). Ein älteres Paket als das installierte wird
-  abgelehnt. Die Seite Updates (Verwaltung > Updates) sagt dir, wenn ein Release erschienen ist;
+  abgelehnt. Die Seite Updates (Verwaltung > Server > Updates) sagt dir, wenn ein Release erschienen ist;
   sie kann es auch für `kalzit update apply` aus einer Eingabeaufforderung mit Administratorrechten
   herunterladen und prüfen (`Stop-Service Kalzit`,
   `& "C:\Program Files\Kalzit\kalzit.exe" update apply`, `Start-Service Kalzit`).

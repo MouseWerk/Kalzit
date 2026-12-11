@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CURRENT as CURRENT_VERSION } from "virtual:kalzit-release-notes";
-import { act, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildNotices,
@@ -32,16 +32,21 @@ import { buildIndex, search } from "./search";
 import { SECTIONS } from "./sections";
 
 function section() {
-  return screen.findByRole("heading", { level: 2, name: "About Kalzit" });
+  return screen.findByRole("heading", { level: 1, name: "About Kalzit" });
 }
 
 describe("settings, About", () => {
-  it("is open to every member and sits at the bottom of the navigation", async () => {
+  it("is open to every member, and sits at the bottom of the server's sections", async () => {
     // jsdom has no canvas; the picture is decoration and must not be needed.
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
-    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    // A member has no section list of the administration: About opens from Help.
+    expect(screen.queryByRole("navigation", { name: "Administration sections" })).toBeNull();
+    cleanup();
+    await openAdmin("/admin/server/about", { isServerAdmin: true });
+    await section();
+    const nav = await screen.findByRole("navigation", { name: "Administration sections" });
     const links = within(nav).getAllByRole("link");
     expect(links.at(-1)?.textContent).toBe("About Kalzit");
     expect(links.at(-1)?.getAttribute("aria-current")).toBe("page");
@@ -49,7 +54,7 @@ describe("settings, About", () => {
 
   it("names the build the server reports, the company, the license and the clean-room note", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: true });
+    await openAdmin("/admin/server/about", { isServerAdmin: true });
     await section();
     const product = await screen.findByRole("region", { name: "Product" });
     expect(await within(product).findByText("0.1.0")).toBeTruthy();
@@ -92,7 +97,7 @@ describe("settings, About", () => {
 
   it("shows the notes of this version open and the earlier ones closed, offline", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const { user } = await openAdmin("/settings/about", {
+    const { user } = await openAdmin("/admin/server/about", {
       isServerAdmin: false,
       permissions: [],
       setupServer: serveReleaseNotes,
@@ -126,7 +131,7 @@ describe("settings, About", () => {
 
   it("frames the notes in German with du and says they are in English", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", {
+    await openAdmin("/admin/server/about", {
       isServerAdmin: false,
       permissions: [],
       setupServer: serveReleaseNotes,
@@ -144,7 +149,7 @@ describe("settings, About", () => {
 
   it("shows members the version and build date only", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
     const product = await screen.findByRole("region", { name: "Product" });
     expect(await within(product).findByText("0.1.0")).toBeTruthy();
@@ -156,7 +161,7 @@ describe("settings, About", () => {
 
   it("marks links that open a new tab for assistive technology", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
     const link = screen.getByRole("link", { name: /^GitHub repository/ });
     expect(link.getAttribute("target")).toBe("_blank");
@@ -165,7 +170,7 @@ describe("settings, About", () => {
 
   it("links the full license texts and explains the license of a crate with a file", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
     const notices = await screen.findByRole("link", {
       name: /^Full license texts of these packages/,
@@ -193,13 +198,13 @@ describe("settings, About", () => {
 
   it("says so when the build wrote no license list", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const { user, server } = await openAdmin("/settings/profile", {
+    const { user, server } = await openAdmin("/account/profile", {
       isServerAdmin: false,
       permissions: [],
     });
     server.failNext("/third-party-licenses.json", 404, "not_found");
-    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
-    await user.click(within(nav).getByRole("link", { name: "About Kalzit" }));
+    await user.click(await screen.findByRole("button", { name: "Help" }));
+    await user.click(await screen.findByRole("menuitem", { name: "About Kalzit" }));
     expect(
       await screen.findByText(/The list of third-party licenses is created when Kalzit is built/),
     ).toBeTruthy();
@@ -208,7 +213,10 @@ describe("settings, About", () => {
 
   it("lists the third-party packages and filters them by name or license", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const { user } = await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    const { user } = await openAdmin("/admin/server/about", {
+      isServerAdmin: false,
+      permissions: [],
+    });
     await section();
     const list = await screen.findByRole("region", { name: "Third-party packages" });
     expect(within(list).getByRole("rowheader", { name: "axum" })).toBeTruthy();
@@ -223,10 +231,10 @@ describe("settings, About", () => {
 
   it("speaks German with du", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
     act(() => setLanguage("de"));
-    expect(await screen.findByRole("heading", { level: 2, name: "Über Kalzit" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Über Kalzit" })).toBeTruthy();
     expect(
       await screen.findByText("Eigenständig entwickelt, ohne Code anderer Dashboard-Produkte."),
     ).toBeTruthy();
@@ -234,7 +242,7 @@ describe("settings, About", () => {
 
   it("draws the crystal as decoration, hidden from assistive technology", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    await openAdmin("/settings/about", { isServerAdmin: false, permissions: [] });
+    await openAdmin("/admin/server/about", { isServerAdmin: false, permissions: [] });
     await section();
     const canvas = document.querySelector("canvas");
     expect(canvas?.closest('[aria-hidden="true"]')).not.toBeNull();

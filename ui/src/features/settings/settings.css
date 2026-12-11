@@ -1,8 +1,9 @@
 @layer features {
   /*
-   * The settings page after the design blueprint: a navigation column (search, groups, export at
-   * the bottom) a step below the canvas, the section on the right as cards of rows, and on the
-   * appearance section a preview column. Current and selected states are a quiet tint and weight.
+   * The frame of Konto and Verwaltung (board SettingsRedesign2, frames 3, 5 and 14): the section
+   * list (switch, search, groups) a step below the canvas, and the section in one column in the
+   * middle of the space beside it, 44rem for settings and 72rem for lists (D10). Current and
+   * selected states are a quiet tint and weight, never a coloured border.
    */
   .settings {
     display: grid;
@@ -11,10 +12,15 @@
     align-items: start;
   }
 
+  /* A person with no section list (one who only reads About Kalzit): the column alone. */
+  .settings[data-nav="none"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   /*
-   * The navigation fills the height below the top bar and stays put while the section scrolls;
-   * a navigation taller than the window scrolls on its own. Its height leaves room for the
-   * page's bottom padding, so it never gets pushed up under the bar at the end of the page.
+   * The list fills the height below the top bar and stays put while the section scrolls. The
+   * switch and the search stay on top; the groups below scroll on their own (D4). Its height
+   * leaves room for the page's bottom padding, so it never gets pushed up under the bar.
    */
   .settings-nav {
     position: sticky;
@@ -23,18 +29,27 @@
     flex-direction: column;
     gap: var(--space-half);
     height: calc(100dvh - var(--top-bar-height, 0px) - var(--space-4) - var(--space-page-bottom));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--space-5) var(--space-3);
+    padding: var(--space-4) var(--space-3);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-surface);
   }
 
-  .settings-nav__title {
-    margin: 0 0 var(--space-3) var(--space-2);
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-semibold);
+  .settings-nav__top {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* The level switch in its own cell, so it can stack when the list is narrow. */
+  .settings-nav__levels {
+    min-width: 0;
+  }
+
+  /* Who sees one level only sees its name. */
+  .settings-nav__level {
+    margin: 0 var(--space-2);
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
   }
 
   .settings-nav__select {
@@ -53,6 +68,9 @@
 
   .settings-nav__list {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .settings-nav__heading {
@@ -70,7 +88,6 @@
     align-items: center;
     min-height: var(--nav-row-height);
     padding: 0 var(--space-3);
-    border: var(--border-width) solid transparent;
     border-radius: var(--radius-md);
     color: var(--text-muted);
     text-decoration: none;
@@ -84,26 +101,20 @@
     color: var(--text);
   }
 
+  /* The current section: a neutral tint and weight, no border and no bar. */
   .settings-nav__link[aria-current="page"] {
-    border-color: var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-active);
     color: var(--text);
     font-weight: var(--font-weight-medium);
   }
 
-  /* High contrast draws borders strong, which would frame the item: a fill alone there. */
-  :root[data-theme="contrast"] .settings-nav__link[aria-current="page"] {
-    border-color: transparent;
-    background: var(--bg-active);
-  }
-
-  .settings-nav__footer {
-    margin-top: auto;
-    padding-top: var(--space-4);
-  }
-
-  .settings-nav__link--quiet {
-    font-size: var(--font-size-sm);
+  /* Forced colours drop tints: the current section takes the system's colours for a choice. */
+  @media (forced-colors: active) {
+    .settings-nav__link[aria-current="page"] {
+      background: SelectedItem;
+      color: SelectedItemText;
+      forced-color-adjust: none;
+    }
   }
 
   /* Search: the field with its results right below it. */
@@ -190,11 +201,22 @@
     padding: var(--space-2);
   }
 
-  /* The section on the right. */
+  /* The space beside the list, with the column in its middle, on one axis for both widths. */
   .settings-main {
+    display: grid;
+    justify-items: center;
     min-width: 0;
-    max-width: var(--size-settings-main);
+  }
+
+  .settings-column {
+    width: 100%;
+    min-width: 0;
+    max-width: var(--size-settings-column);
     container: settings-main / inline-size;
+  }
+
+  .settings-column[data-width="list"] {
+    max-width: var(--content-max-width);
   }
 
   .settings-section {
@@ -238,7 +260,7 @@
     border: 0;
   }
 
-  .settings-section__header h2 {
+  .settings-section__header h1 {
     margin: 0;
     font-size: var(--font-size-xl);
     font-weight: var(--font-weight-medium);
