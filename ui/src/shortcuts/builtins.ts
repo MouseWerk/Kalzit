@@ -448,7 +448,8 @@ export const BUILTIN_SHORTCUTS = [
 
   // Graph, with the focus on the canvas (Graph 0.8.1 board, frame 20). The M3 keys keep their
   // meaning; the canvas's new actions take free keys only and never a global shortcut ("/", "?",
-  // "E" for the panel editor, Ctrl+F for the browser's search, Shift+L for "Rearrange").
+  // "E" for the panel editor, Ctrl+F for the browser's search, Shift+L for "Rearrange"). E is
+  // "Erklären" only where no panel editor is (Explore), and only while AI can explain.
   { id: "graph.next", area: "graph", keys: [keySet([], ...ARROWS)], label: "shortcuts.graph.next" },
   { id: "graph.open", area: "graph", keys: [combo("Enter")], label: "shortcuts.graph.open" },
   { id: "graph.select", area: "graph", keys: [combo("Space")], label: "shortcuts.graph.select" },
@@ -568,6 +569,8 @@ export const BUILTIN_SHORTCUTS = [
     label: "shortcuts.graph.previousPath",
   },
   { id: "graph.top", area: "graph", keys: [combo("G")], label: "shortcuts.graph.top" },
+  // "Erklären" for the selection (board Graph088, D11).
+  { id: "graph.explain", area: "graph", keys: [combo("E")], label: "shortcuts.graph.explain" },
   // A result the server holds, drawn as groups (board Graph087, frame 25): G takes over from the
   // quick action there.
   {

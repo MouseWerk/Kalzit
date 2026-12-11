@@ -61,7 +61,8 @@ pub async fn clear_test(conn: &mut sqlx::AnyConnection, id: &str) -> Result<(), 
 /// Forgets every acknowledgement of the notice for a provider (its address changed, so the
 /// notice would name another destination).
 pub async fn forget_notices(conn: &mut sqlx::AnyConnection, provider_id: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM ai_notice_acks WHERE provider_id = $1").bind(provider_id).execute(conn).await?;
+    sqlx::query("DELETE FROM ai_notice_acks WHERE provider_id = $1").bind(provider_id).execute(&mut *conn).await?;
+    sqlx::query("DELETE FROM ai_graph_notice_acks WHERE provider_id = $1").bind(provider_id).execute(conn).await?;
     Ok(())
 }
 
@@ -107,6 +108,40 @@ pub async fn acknowledge_notice(
     )
     .bind(user_id)
     .bind(provider_id)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// The scope of the graph functions' notice the user acknowledged for this provider (0: none).
+pub async fn graph_notice_scope(db: &sqlx::AnyPool, user_id: &str, provider_id: &str) -> Result<u32, sqlx::Error> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT scope FROM ai_graph_notice_acks WHERE user_id = $1 AND provider_id = $2")
+            .bind(user_id)
+            .bind(provider_id)
+            .fetch_optional(db)
+            .await?;
+    Ok(row.map_or(0, |(scope,)| u32::try_from(scope).unwrap_or(0)))
+}
+
+/// Records that the user acknowledged the graph notice up to `scope`; a lower scope than the one
+/// kept changes nothing. Returns whether it raised what was kept.
+pub async fn acknowledge_graph_notice(
+    conn: &mut sqlx::AnyConnection,
+    user_id: &str,
+    provider_id: &str,
+    scope: u32,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "INSERT INTO ai_graph_notice_acks (user_id, provider_id, scope, acknowledged_at) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (user_id, provider_id) DO UPDATE SET scope = excluded.scope, \
+         acknowledged_at = excluded.acknowledged_at WHERE ai_graph_notice_acks.scope < excluded.scope",
+    )
+    .bind(user_id)
+    .bind(provider_id)
+    .bind(i64::from(scope))
     .bind(now)
     .execute(conn)
     .await?;

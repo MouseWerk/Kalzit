@@ -1243,10 +1243,15 @@ async fn set_datasource(
 struct NoticeBody {
     /// The provider the notice named (`provider.id` of the status).
     provider_id: String,
+    /// The notice of the graph functions was shown too, for this scope (`graphNotice.scope` of
+    /// the status; board Graph088, frame 21).
+    #[serde(default)]
+    graph_scope: Option<u32>,
 }
 
 /// The caller read the first-use notice for the provider in effect. Once per person and
-/// provider; a new provider asks again.
+/// provider; a new provider asks again. With `graphScope`, the notice of the graph functions too,
+/// which asks again when their scope grows.
 async fn acknowledge_notice(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
@@ -1266,8 +1271,37 @@ async fn acknowledge_notice(
             .with_field("providerId")
             .because("ai.notice_provider_changed"));
     };
+    if let Some(scope) = body.graph_scope
+        && !(1..=crate::ai::graph::NOTICE_SCOPE).contains(&scope)
+    {
+        return Err(ApiError::validation(format!(
+            "graphScope is a scope from 1 to {}",
+            crate::ai::graph::NOTICE_SCOPE
+        ))
+        .with_field("graphScope")
+        .because("ai.notice_scope_invalid")
+        .param("max", crate::ai::graph::NOTICE_SCOPE));
+    }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
+    if let Some(scope) = body.graph_scope
+        && store::acknowledge_graph_notice(&mut tx, &ctx.user.id, &row.id, scope, now).await?
+    {
+        record(
+            &mut tx,
+            &AuditEvent {
+                org_id: Some(&ctx.org_id),
+                actor_user_id: Some(&ctx.user.id),
+                actor_address: Some(info.client_ip.to_string()),
+                action: "ai.notice_acknowledged",
+                resource_type: Some("ai_provider"),
+                resource_id: Some(&row.id),
+                summary: json!({ "kind": row.kind, "graphScope": scope }),
+                at_ms: now,
+            },
+        )
+        .await?;
+    }
     if store::acknowledge_notice(&mut tx, &ctx.user.id, &row.id, now).await? {
         record(
             &mut tx,

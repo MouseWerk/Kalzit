@@ -21,8 +21,15 @@ export async function fetchAiStatus(orgId: string, signal?: AbortSignal): Promis
  * `POST /api/orgs/{orgId}/ai/notice`: the user read the first-use notice for this provider (the
  * status's `provider.id`). The server refuses AI calls until then, once per person and provider.
  */
-export async function acknowledgeAiNotice(orgId: string, providerId: string): Promise<void> {
-  await request("POST", `/api/orgs/${encodeURIComponent(orgId)}/ai/notice`, { providerId });
+export async function acknowledgeAiNotice(
+  orgId: string,
+  providerId: string,
+  graphScope?: number,
+): Promise<void> {
+  await request("POST", `/api/orgs/${encodeURIComponent(orgId)}/ai/notice`, {
+    providerId,
+    ...(graphScope === undefined ? {} : { graphScope }),
+  });
 }
 
 export const AI_STATUS_QUERY_KEY = "aiStatus";

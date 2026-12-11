@@ -129,6 +129,9 @@ pub struct Caller {
     pub purpose: &'static str,
     /// The version of the feature's system prompt (`ai::prompts`), for the audit entry.
     pub prompt_version: Option<u32>,
+    /// How much a call covered, as counts for its audit entry (`{"nodes": 1, "edges": 0}` for a
+    /// graph explanation); never content.
+    pub scope: Option<serde_json::Value>,
 }
 
 /// `ai.enabled` of the server.
@@ -193,7 +196,9 @@ pub const FUNCTIONS: [&str; 3] = ["explain", "summarize", "chat"];
 /// The function of a call's purpose, for the provider chosen for it.
 pub fn function_of(purpose: &str) -> Option<&'static str> {
     match purpose {
-        "explain_query" | "draft_query" => Some("explain"),
+        "explain_query" | "draft_query" | "explain_selection" | "explain_path" | "explain_community" => {
+            Some("explain")
+        }
         "summarize_result" => Some("summarize"),
         "chat" => Some("chat"),
         _ => None,
@@ -683,6 +688,9 @@ async fn finish(state: &AppState, caller: &Caller, admitted: &Admitted, used: Us
     if let Some(version) = caller.prompt_version {
         summary["promptVersion"] = json!(version);
     }
+    if let Some(scope) = &caller.scope {
+        summary["scope"] = scope.clone();
+    }
     if let Some(reason) = reason {
         summary["reason"] = json!(reason);
     }
@@ -854,6 +862,22 @@ pub struct AiStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub max_rows_to_model: Option<i64>,
+    /// The first-use notice of the graph functions (board Graph088, frame 21), for the provider
+    /// of `explain`: the scope it covers now and the one the caller acknowledged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub graph_notice: Option<AiGraphNotice>,
+}
+
+/// What the graph functions' notice covers (`ai::graph::NOTICE_SCOPE`) and what the caller
+/// acknowledged (0: never). The notice shows again, naming what is new, while `acknowledged` is
+/// below `scope`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AiGraphNotice {
+    pub scope: u32,
+    pub acknowledged: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -937,6 +961,7 @@ impl AiStatus {
             usage: None,
             notice_text: None,
             max_rows_to_model: None,
+            graph_notice: None,
         }
     }
 }
@@ -1015,6 +1040,13 @@ pub async fn status(state: &AppState, org_id: &str, user_id: &str) -> ApiResult<
     }
     let [explain, summarize, chat]: [Option<AiStatusProvider>; 3] =
         by_function.try_into().map_err(|_| ApiError::internal("ai", "one provider per function"))?;
+    let graph_notice = match &explain {
+        Some(p) => Some(AiGraphNotice {
+            scope: super::graph::NOTICE_SCOPE,
+            acknowledged: store::graph_notice_scope(&state.db, user_id, &p.id).await?,
+        }),
+        None => None,
+    };
     // Usable while any function can run; each function says for itself.
     let usable = [&explain, &summarize, &chat].iter().any(|p| p.as_ref().is_some_and(|p| p.usable));
     Ok(AiStatus {
@@ -1035,6 +1067,7 @@ pub async fn status(state: &AppState, org_id: &str, user_id: &str) -> ApiResult<
         }),
         notice_text,
         max_rows_to_model: Some(max_rows),
+        graph_notice,
     })
 }
 

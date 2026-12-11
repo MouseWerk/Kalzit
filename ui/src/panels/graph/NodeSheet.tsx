@@ -69,6 +69,7 @@ export function NodeSheet({
   edgeLinksOf,
   notes,
   actions,
+  explainCommunity,
 }: {
   model: GraphModel;
   view: GraphView;
@@ -98,6 +99,8 @@ export function NodeSheet({
   /** The notes on the primary node, in an exploration (board Graph084, frame 16). */
   notes?: ReactNode;
   actions: SheetActions;
+  /** "Erklären" for the community of a node (model index), where AI can explain it. */
+  explainCommunity?: ((at: number) => ReactNode) | undefined;
 }) {
   const { t, language } = useI18n();
   const number = new Intl.NumberFormat(language);
@@ -190,7 +193,10 @@ export function NodeSheet({
                 {found === null ? null : (
                   <div>
                     <dt>{t("graph.metric.community")}</dt>
-                    <dd>{number.format((found.of[node.node] ?? 0) + 1)}</dd>
+                    <dd>
+                      {number.format((found.of[node.node] ?? 0) + 1)}
+                      {explainCommunity === undefined ? null : <> {explainCommunity(node.node)}</>}
+                    </dd>
                   </div>
                 )}
               </dl>

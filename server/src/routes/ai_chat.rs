@@ -233,6 +233,7 @@ fn caller(ctx: &OrgCtx, info: &RequestInfo) -> Caller {
         address: Some(info.client_ip.to_string()),
         purpose: CHAT.purpose,
         prompt_version: Some(CHAT.version),
+        scope: None,
     }
 }
 

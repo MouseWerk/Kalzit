@@ -17,6 +17,8 @@ import { Button } from "../../components/Button";
 import type { MenuOpening } from "../../components/ContextMenu";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import type { MenuVia } from "../../components/pointPlacement";
+import type { GraphExplainTarget } from "../../features/ai/calls";
+import { ExplainButton, useGraphExplain } from "../../features/ai/graph/GraphExplain";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
 import type { ExplorationShareDialogProps } from "../../features/sharing/ExplorationShareDialog";
@@ -778,6 +780,9 @@ export function GraphPanelBody({
       }),
     [selectedList, view, model],
   );
+  // "Erklären" (board Graph088, D11): a selection, a path or a community, where the page offers
+  // it (Explore). Hidden without a usable provider, locked with its reason otherwise.
+  const explain = useGraphExplain(host.graphAi, held !== null);
   // Suggested edges of a link prediction step, drawn apart from the graph's edges.
   const suggestedView = useMemo(
     () =>
@@ -1494,6 +1499,26 @@ export function GraphPanelBody({
     }
   }
 
+  /** The selection as what "Erklären" explains: its nodes and its edges, by model id. */
+  function selectionTarget(): GraphExplainTarget | null {
+    const edges = [...selectedEdges].flatMap((i) => {
+      const at = view.edges[i]?.edge ?? -1;
+      const edge = at >= 0 ? model.edges[at] : undefined;
+      return edge === undefined ? [] : [edge.id];
+    });
+    if (chosenIds.length === 0 && edges.length === 0) return null;
+    return { kind: "selection", nodes: [...chosenIds], edges };
+  }
+
+  /** The community of a node (model index), with all its members. */
+  function communityTarget(at: number): GraphExplainTarget | null {
+    if (found === null) return null;
+    const community = found.of[at];
+    if (community === undefined) return null;
+    const nodes = model.nodes.flatMap((node, i) => (found.of[i] === community ? [node.id] : []));
+    return { kind: "community", nodes };
+  }
+
   /** The node id a view node draws; undefined for a group. */
   function idOf(index: number): string | undefined {
     const m = modelIndex(index);
@@ -2001,6 +2026,14 @@ export function GraphPanelBody({
     // A held result's keys (board Graph087, frame 25): G opens "Gruppen", B goes to the bundles,
     // Backspace closes the open group the focus is in.
     if (held !== null && heldKey(event)) return;
+    if (explain.entry === "ready" && matchesShortcut("graph.explain", event)) {
+      const target = selectionTarget();
+      if (target !== null) {
+        event.preventDefault();
+        explain.explain(target);
+        return;
+      }
+    }
     // The quick actions' keys (board Graph082, frame 20); Escape closes their answer first.
     if (quick !== null) {
       if (event.key === "Escape" && quick.state !== null) {
@@ -2674,6 +2707,19 @@ export function GraphPanelBody({
                   onSelect: () => copyProperties(data.properties),
                 },
               ]),
+          ...(data === undefined || explain.entry === "hidden"
+            ? []
+            : [
+                { kind: "separator" as const, key: "sAi" },
+                {
+                  key: "explain",
+                  label: t("ai.graph.explainEdge"),
+                  icon: "sparkle" as const,
+                  unavailable: explain.reason,
+                  onSelect: () =>
+                    explain.explain({ kind: "selection", nodes: [], edges: [data.id] }),
+                },
+              ]),
         ],
       };
     }
@@ -2697,6 +2743,21 @@ export function GraphPanelBody({
             shortcut: "graph.neighbours",
             onSelect: addNeighbours,
           },
+          ...(explain.entry === "hidden"
+            ? []
+            : [
+                {
+                  key: "explain",
+                  label: t("ai.graph.explainSelection"),
+                  icon: "sparkle" as const,
+                  shortcut: "graph.explain" as const,
+                  unavailable: explain.reason,
+                  onSelect: () => {
+                    const target = selectionTarget();
+                    if (target !== null) explain.explain(target);
+                  },
+                },
+              ]),
           { kind: "separator", key: "s1" },
           {
             key: "hide",
@@ -2820,6 +2881,30 @@ export function GraphPanelBody({
           onSelect: () =>
             selectMany([open.index, ...neighboursOf(view, visibility, new Set([open.index]))]),
         },
+        ...(data !== undefined && explain.entry !== "hidden"
+          ? [
+              {
+                key: "explain",
+                label: t("ai.graph.explainNode"),
+                icon: "sparkle" as const,
+                unavailable: explain.reason,
+                onSelect: () => explain.explain({ kind: "selection", nodes: [data.id], edges: [] }),
+              },
+            ]
+          : []),
+        ...(m !== null && found !== null && explain.entry !== "hidden"
+          ? [
+              {
+                key: "explainCommunity",
+                label: t("ai.graph.explainCommunity"),
+                unavailable: explain.reason,
+                onSelect: () => {
+                  const target = communityTarget(m);
+                  if (target !== null) explain.explain(target);
+                },
+              },
+            ]
+          : []),
         { kind: "separator", key: "s1" },
         ...(data !== undefined
           ? [
@@ -3511,12 +3596,18 @@ export function GraphPanelBody({
                     text={selectionText(selected, selectedEdges.size)}
                     only={only}
                     quick={quickBar}
+                    explain={<ExplainButton explain={explain} target={selectionTarget} />}
                     onInvert={invertSelection}
                     onHide={hideSelection}
                     onOnly={toggleOnly}
                   />
                 ) : (
-                  quickBar
+                  <>
+                    {quickBar}
+                    {selectedList.length === 1 || selectedEdges.size > 0 ? (
+                      <ExplainButton explain={explain} target={selectionTarget} />
+                    ) : null}
+                  </>
                 )}
               </div>
               <Minimap
@@ -3597,105 +3688,133 @@ export function GraphPanelBody({
             noteOf={notesOn ? (index) => nodeNotes.get(index)?.[0] : undefined}
           />
         )}
-        {/* One sheet at a time: a quick action's answer wins while it is open (board, frame 9). */}
-        {quick !== null && quick.state !== null ? (
-          <QuickSheet
-            quick={quick}
-            model={model}
-            onSelect={(ids: readonly string[]) => selectMany(viewNodes(ids))}
-            onOnly={onlyThese}
-            onSize={
-              host.addStep === undefined
-                ? undefined
-                : (measure) => {
-                    host.addStep?.(
-                      adopted(topStep(measure, false), graphs[0]?.refId ?? "A") as StepKind,
-                    );
-                    const n = panelStyle.addRule("size", topProperty(measure));
-                    setAnnouncement(
-                      t("graphCanvas.quick.ruleAdded", {
-                        n: String(n),
-                        property: topProperty(measure),
-                      }),
-                    );
-                  }
-            }
-            onAdopt={
-              host.addStep === undefined
-                ? undefined
-                : (steps) => {
-                    for (const step of steps) {
-                      host.addStep?.(adopted(step, graphs[0]?.refId ?? "A") as StepKind);
+        {/* One sheet at a time: a quick action's answer wins while it is open (board, frame 9);
+            an explanation stands beside it as a tab (board Graph088, D11). */}
+        {explain.wrap(
+          quick !== null && quick.state !== null ? (
+            <QuickSheet
+              quick={quick}
+              model={model}
+              onSelect={(ids: readonly string[]) => selectMany(viewNodes(ids))}
+              onOnly={onlyThese}
+              onSize={
+                host.addStep === undefined
+                  ? undefined
+                  : (measure) => {
+                      host.addStep?.(
+                        adopted(topStep(measure, false), graphs[0]?.refId ?? "A") as StepKind,
+                      );
+                      const n = panelStyle.addRule("size", topProperty(measure));
+                      setAnnouncement(
+                        t("graphCanvas.quick.ruleAdded", {
+                          n: String(n),
+                          property: topProperty(measure),
+                        }),
+                      );
                     }
-                    quick.close();
-                  }
-            }
-          />
-        ) : panelStyle.sheet !== null ? (
-          panelStyle.sheet
-        ) : sheetEdgeIndex !== null && sheetOpen && selectedEdges.has(sheetEdgeIndex) ? (
-          <EdgeSheet
-            model={model}
-            view={view}
-            edge={sheetEdgeIndex}
-            links={edgeLinksOf(view.edges[sheetEdgeIndex]?.edge ?? -1)}
-            actions={{
-              selectNode: (index) => select(index),
-              selectEnds: (edge) => {
-                const drawnEdge = view.edges[edge];
-                if (drawnEdge !== undefined) selectMany([drawnEdge.source, drawnEdge.target]);
-              },
-              selectEdge: (edge) => pickEdge(edge),
-              hide: (edge) => hideItems([], [edge]),
-            }}
-          />
-        ) : showSheet ? (
-          <NodeSheet
-            model={model}
-            view={view}
-            parts={parts}
-            found={found}
-            selected={selectedList}
-            primary={sheetOpen ? primary : null}
-            pinned={new Set(pins)}
-            pins={pinEntries}
-            only={only}
-            variable={variable}
-            values={values}
-            capped={capped}
-            expandText={expandText}
-            moreText={moreText}
-            links={primaryLinks}
-            edgeLinksOf={edgeLinksOf}
-            notes={
-              !notesOn || primary === null || (view.nodes[primary]?.node ?? -1) < 0 ? null : (
-                <LazyPiece
-                  source={NODE_NOTES}
-                  props={{
-                    host: explorationHost,
-                    exploration: exploration.stored,
-                    node: model.nodes[view.nodes[primary]?.node ?? -1] as ModelNode,
-                    userId: host.userId,
-                    maxChars: filterLimits.maxNoteChars,
-                    focusKey: noteFocus,
-                    shown: shownNotes,
-                  }}
-                />
-              )
-            }
-            actions={{
-              select: (index) => select(index),
-              deselect: (index) => select(index, true),
-              clear: clearSelection,
-              togglePin,
-              open: activate,
-              expand: explorerOn && explorer.pending === null ? expand : null,
-              setVariable: variable === null || multi ? null : setVariableFrom,
-              setValues: multi && values.length > 0 ? setVariableValuesFromSelection : null,
-              toggleOnly,
-            }}
-          />
-        ) : null}
+              }
+              onAdopt={
+                host.addStep === undefined
+                  ? undefined
+                  : (steps) => {
+                      for (const step of steps) {
+                        host.addStep?.(adopted(step, graphs[0]?.refId ?? "A") as StepKind);
+                      }
+                      quick.close();
+                    }
+              }
+              explainPath={
+                explain.entry === "hidden"
+                  ? undefined
+                  : (path) => (
+                      <ExplainButton
+                        explain={explain}
+                        target={() => ({
+                          kind: "path",
+                          nodes: [...path.nodes],
+                          edges: [...path.edges],
+                        })}
+                      />
+                    )
+              }
+            />
+          ) : panelStyle.sheet !== null ? (
+            panelStyle.sheet
+          ) : sheetEdgeIndex !== null && sheetOpen && selectedEdges.has(sheetEdgeIndex) ? (
+            <EdgeSheet
+              model={model}
+              view={view}
+              edge={sheetEdgeIndex}
+              links={edgeLinksOf(view.edges[sheetEdgeIndex]?.edge ?? -1)}
+              actions={{
+                selectNode: (index) => select(index),
+                selectEnds: (edge) => {
+                  const drawnEdge = view.edges[edge];
+                  if (drawnEdge !== undefined) selectMany([drawnEdge.source, drawnEdge.target]);
+                },
+                selectEdge: (edge) => pickEdge(edge),
+                hide: (edge) => hideItems([], [edge]),
+              }}
+            />
+          ) : showSheet ? (
+            <NodeSheet
+              model={model}
+              view={view}
+              parts={parts}
+              found={found}
+              selected={selectedList}
+              primary={sheetOpen ? primary : null}
+              pinned={new Set(pins)}
+              pins={pinEntries}
+              only={only}
+              variable={variable}
+              values={values}
+              capped={capped}
+              expandText={expandText}
+              moreText={moreText}
+              links={primaryLinks}
+              edgeLinksOf={edgeLinksOf}
+              notes={
+                !notesOn || primary === null || (view.nodes[primary]?.node ?? -1) < 0 ? null : (
+                  <LazyPiece
+                    source={NODE_NOTES}
+                    props={{
+                      host: explorationHost,
+                      exploration: exploration.stored,
+                      node: model.nodes[view.nodes[primary]?.node ?? -1] as ModelNode,
+                      userId: host.userId,
+                      maxChars: filterLimits.maxNoteChars,
+                      focusKey: noteFocus,
+                      shown: shownNotes,
+                    }}
+                  />
+                )
+              }
+              actions={{
+                select: (index) => select(index),
+                deselect: (index) => select(index, true),
+                clear: clearSelection,
+                togglePin,
+                open: activate,
+                expand: explorerOn && explorer.pending === null ? expand : null,
+                setVariable: variable === null || multi ? null : setVariableFrom,
+                setValues: multi && values.length > 0 ? setVariableValuesFromSelection : null,
+                toggleOnly,
+              }}
+              explainCommunity={
+                explain.entry === "hidden" || found === null
+                  ? undefined
+                  : (at) => (
+                      <ExplainButton
+                        explain={explain}
+                        label={t("ai.graph.explainCommunityShort")}
+                        target={() => communityTarget(at)}
+                      />
+                    )
+              }
+            />
+          ) : null,
+        )}
       </div>
       {timeBarVisible && host.userId !== undefined ? (
         <LazyPiece source={TIME_TIP} props={{ userId: host.userId }} />
@@ -3811,6 +3930,7 @@ export function GraphPanelBody({
         />
       ) : null}
       {panelStyle.legend}
+      {explain.parts}
       <p className="visually-hidden" id={hintId}>
         {t("graph.keyboardHint", {
           next: shortcutSpoken("graph.next", language),
