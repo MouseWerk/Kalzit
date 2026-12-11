@@ -238,10 +238,12 @@ test.describe("Large graph results on the canvas", () => {
     });
     await run(page, sourceId);
     const result = page.getByRole("region", { name: t("explore.result") });
-    await expect(result.getByText(t("graphCanvas.held.expired")).first()).toBeVisible({
+    // The expired note gives way to "Neu gelesen" once the new result is there (frame 17, D22);
+    // with mocked answers that is at once, so the read again and its note are what stay.
+    await expect.poll(() => reads, { timeout: STEP_MS }).toBe(2);
+    await expect(result.getByText(t("graphCanvas.held.reopened")).first()).toBeVisible({
       timeout: STEP_MS,
     });
-    await expect.poll(() => reads, { timeout: STEP_MS }).toBe(2);
     await expect(
       result.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }),
     ).toBeVisible();
@@ -257,7 +259,7 @@ test.describe("Large graph results on the canvas", () => {
     await expect(card.getByText(t("graphCanvas.reading.title"))).toBeVisible({ timeout: STEP_MS });
     await card.getByRole("button", { name: t("graphCanvas.reading.stop") }).click();
     // Nothing was read yet, so nothing is kept: the read says it was stopped.
-    await expect(result.getByText(t("datasources.reason.graph.cancelled")).first()).toBeVisible({
+    await expect(result.getByText(t("errors.readStopped")).first()).toBeVisible({
       timeout: STEP_MS,
     });
     await expect(card).toBeHidden();

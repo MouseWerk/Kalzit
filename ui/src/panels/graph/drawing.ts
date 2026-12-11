@@ -1,5 +1,7 @@
 import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
 import { type GraphPalette, hex, mix, type RampName, toRgb } from "./colors";
+import { type DetailLevel, DOT_PX } from "./held/detail";
+import { RING_TINT } from "./held/rings";
 import { LABEL_PAD } from "./labelCollisions";
 import type { LabelMode, ShowWhen } from "./options";
 import { SHAPE_SCALE } from "./shapes";
@@ -68,6 +70,11 @@ export interface DrawState {
    * Dimmed like the rest of a selection, unnamed, never in a colour of its own.
    */
   faded?: Visibility | null | undefined;
+  /**
+   * The detail level of a held result's drawing (board Graph087, frame 10); absent draws
+   * everything, as for every graph the browser holds whole.
+   */
+  detail?: DetailLevel | null | undefined;
 }
 
 /** Whether the filter bar dims a node or an edge (view indexes). */
@@ -218,6 +225,7 @@ export function nodeDisplay(
   ratio: number,
   budget: number = LABEL_BUDGET,
   nodeScale = 1,
+  ringSize?: number,
 ): Partial<NodeDisplayData> {
   const node = p.view.nodes[index];
   if (node === undefined || p.visibility.nodes[index] === 0) {
@@ -225,6 +233,31 @@ export function nodeDisplay(
   }
   const isSelected = p.selected.has(index);
   const lit = nodeLit(index, p);
+  if (node.heldOpen === true && ringSize !== undefined) {
+    return ringDisplay(data, node.group, isSelected, lit, p, ringSize);
+  }
+  // Far away a held result's opened nodes are dots in their label's colour, nameless and
+  // without frames or icons; at middle distance they keep their size and colour, without the
+  // rest (frame 10). What is selected or held up keeps everything.
+  const level = node.node >= 0 && !singledOut(index, p) ? (p.detail ?? "full") : "full";
+  if (level === "overview") {
+    const bare = {
+      [BORDER_ATTRIBUTE]: BORDER_CODE.none,
+      [BORDER_COLOR_ATTRIBUTE]: CLEAR,
+      [ICON_ATTRIBUTE]: NO_ICON,
+      [ICON_COLOR_ATTRIBUTE]: CLEAR,
+    };
+    return {
+      ...data,
+      ...bare,
+      color: nodeColor(node.group, lit, p),
+      shape: "circle",
+      size: DOT_PX,
+      labelVisibility: "hidden",
+      label: null,
+      zIndex: 0,
+    };
+  }
   // What a rule set wins over the basis; a rule's size is in px, like the panel's size range.
   const look = p.styled?.nodes[index];
   const shape = look?.shape ?? node.shape;
@@ -238,10 +271,11 @@ export function nodeDisplay(
   // What the style layers of the renderer read (style/sigmaLayers.ts). The frame is neutral, in
   // the text color, and the icon in the canvas color so it reads on every fill; the frame
   // follows the node when a selection dims it.
+  const plain = level === "dots";
   const layers = {
-    [BORDER_ATTRIBUTE]: BORDER_CODE[look?.border ?? "none"],
+    [BORDER_ATTRIBUTE]: BORDER_CODE[plain ? "none" : (look?.border ?? "none")],
     [BORDER_COLOR_ATTRIBUTE]: lit ? p.palette.text : p.palette.neutralDimmed,
-    [ICON_ATTRIBUTE]: look?.icon === undefined ? NO_ICON : iconRect(look.icon),
+    [ICON_ATTRIBUTE]: plain || look?.icon === undefined ? NO_ICON : iconRect(look.icon),
     [ICON_COLOR_ATTRIBUTE]: p.palette.background,
   };
   return {
@@ -261,6 +295,54 @@ export function nodeDisplay(
     label: labelVisibility === "hidden" ? null : caption,
     zIndex: isSelected ? 1 : 0,
     labelFont: isSelected ? `${p.palette.boldWeight} ${p.palette.font}` : p.palette.font,
+  };
+}
+
+/** Whether a node keeps its name and edges at every detail level: selected or held up. */
+function singledOut(index: number, p: Pick<DrawState, "selected" | "emphasis">): boolean {
+  return p.selected.has(index) || p.emphasis?.nodes.has(index) === true;
+}
+
+/**
+ * An open group of a held result, drawn as its ring (board Graph087, frames 6 and 24): as large
+ * as the disc its opened nodes lie in (`size`, worked out per frame), its label's colour as a
+ * tint of 15 % and as a thin edge, its name in the text colour. Selected reads in the name's
+ * weight and the selection tint behind it, never in an accent. With forced colours the tint goes
+ * and the edge takes the text colour: the name and the count carry the meaning.
+ */
+export function ringDisplay(
+  data: NodeDisplayData,
+  group: number,
+  selected: boolean,
+  lit: boolean,
+  p: Pick<DrawState, "palette" | "drawStyle">,
+  size: number,
+): Partial<NodeDisplayData> {
+  const tone = nodeColor(group, lit, p);
+  const rgb = rgbOf(tone);
+  const forced = p.palette.forced === true;
+  const layers = {
+    [BORDER_ATTRIBUTE]: BORDER_CODE.solid,
+    [BORDER_COLOR_ATTRIBUTE]: forced ? p.palette.text : tone,
+    [ICON_ATTRIBUTE]: NO_ICON,
+    [ICON_COLOR_ATTRIBUTE]: CLEAR,
+  };
+  return {
+    ...data,
+    ...layers,
+    color:
+      forced || rgb === null
+        ? CLEAR
+        : `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${lit ? RING_TINT : RING_TINT / 2})`,
+    shape: "circle",
+    size,
+    labelColor: p.palette.text,
+    labelBackgroundColor: selected ? p.palette.selection : p.palette.background,
+    labelBackgroundPadding: LABEL_BACKGROUND_PADDING,
+    labelVisibility: "visible",
+    labelFont: selected ? `${p.palette.boldWeight} ${p.palette.font}` : p.palette.font,
+    // Beneath the opened nodes, also when selected: the ring never covers what lies in it.
+    zIndex: 0,
   };
 }
 
@@ -310,6 +392,7 @@ export function edgeDisplay(
   index: number,
   data: EdgeDisplayData,
   p: DrawState,
+  curvature?: number,
 ): Partial<EdgeDisplayData> {
   const edge = p.view.edges[index];
   if (edge === undefined || p.visibility.edges[index] === 0) {
@@ -317,18 +400,26 @@ export function edgeDisplay(
   }
   const isSelected = p.selectedEdges?.has(index) === true || p.emphasis?.strong.has(index) === true;
   const near = isSelected || touches(edge, p.selected);
-  const shows = (when: ShowWhen) => when === "always" || (when === "selection" && near);
+  // Detail levels of a held result (frame 10): far away single edges rest and only the bundles
+  // show; at middle distance edges are lines without arrows or names. What touches the
+  // selection or is held up keeps everything.
+  const kept = near || p.emphasis?.edges.has(index) === true;
+  const level = edge.edge >= 0 && !kept ? (p.detail ?? "full") : "full";
+  if (level === "overview") return { ...data, visibility: "hidden" };
+  const plain = level === "dots";
+  const shows = (when: ShowWhen) => !plain && (when === "always" || (when === "selection" && near));
   // What a rule set wins over the panel's options: its arrow and its text show always.
   const look = p.styled?.edges[index];
   const color = edgeColor(edge, p, index, look?.color);
-  const arrow = look?.arrow === undefined ? shows(p.drawStyle.arrows) : look.arrow === "direction";
+  const arrow =
+    !plain && (look?.arrow === undefined ? shows(p.drawStyle.arrows) : look.arrow === "direction");
   // A selected edge always names its type, where the panel draws edge labels at all.
   const typeLabel =
     (isSelected ? p.drawStyle.edgeLabels !== "never" : shows(p.drawStyle.edgeLabels)) &&
     edge.type !== ""
       ? edge.type
       : null;
-  const pattern = look?.dash === undefined ? null : DASH_PATTERN[look.dash];
+  const pattern = plain || look?.dash === undefined ? null : DASH_PATTERN[look.dash];
   // What the edge layers of the renderer read: a dashed edge has no plain color (its gaps stay
   // clear), a solid one no dashes.
   const layers = {
@@ -343,7 +434,10 @@ export function edgeDisplay(
     size: (look?.width ?? data.size) * (isSelected ? SELECTED_EDGE_SCALE : 1),
     ...(isSelected ? { zIndex: 1 } : {}),
     ...(arrow ? { head: "arrow" } : {}),
-    label: look?.label ?? typeLabel,
+    // Between two open groups the edges run through a common waist (frame 11); a selected one
+    // comes out of the strand as a straight line.
+    ...(curvature === undefined || isSelected ? {} : { path: "curved", curvature }),
+    label: plain ? null : (look?.label ?? typeLabel),
     labelColor: p.palette.text,
     labelBackgroundColor: p.palette.background,
   };
