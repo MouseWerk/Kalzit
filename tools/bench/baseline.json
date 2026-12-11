@@ -83,10 +83,10 @@
         "median": 459.61
       },
       "ui/graph/first-draw/20k": {
-        "median": 1992.6
+        "median": 1524.7
       },
       "ui/graph/first-draw/5k": {
-        "median": 1636.3
+        "median": 1280
       },
       "ui/graph/force-iteration/20k": {
         "median": 118.94
