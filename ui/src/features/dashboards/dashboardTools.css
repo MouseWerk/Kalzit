@@ -105,10 +105,6 @@
     white-space: nowrap;
   }
 
-  .panel-card--alone {
-    min-height: 70dvh;
-  }
-
   /* Dashboard links */
 
   .dash-links__list {
@@ -221,18 +217,52 @@
     visibility: hidden;
   }
 
+  /*
+   * A panel shown alone (board Panels, frame 7): the dashboard's row on top, its variables under
+   * it, and the panel fills the height down to the window's edge (the page's bottom padding
+   * stays), at least --size-panel-alone-min, not its grid height. Charts, tables, graph, map and
+   * trace take the whole width; text, stat and documents keep the reading width, centred
+   * (decision 9). A fixed height, not a least one: the panel's content sizes itself in per cent
+   * of it. Where the variables above need more, the panel keeps its least height and the page
+   * scrolls.
+   */
+  .dashboard--alone {
+    height: calc(100dvh - var(--top-bar-height, 0px) - var(--space-page-bottom));
+  }
+
   .dashboard__alone {
-    display: grid;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--space-2);
+    min-width: 0;
   }
 
   .dashboard__back {
-    justify-self: start;
+    align-self: flex-start;
   }
 
   .dashboard--alone .panel-card {
-    grid-column: auto;
-    grid-row: auto;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: var(--size-panel-alone-min);
+  }
+
+  .dashboard__alone[data-width="reading"] .panel-card {
+    max-width: var(--content-max-width);
+    margin-inline: auto;
+  }
+
+  /* On a phone the page above it has its own top padding too (components.css). */
+  @media (max-width: 48rem) {
+    .dashboard--alone {
+      height: calc(
+        100dvh -
+        var(--top-bar-height, 0px) -
+        var(--space-page-top) -
+        var(--space-page-bottom)
+      );
+    }
   }
 
   .player {

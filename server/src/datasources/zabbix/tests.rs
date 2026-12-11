@@ -360,7 +360,7 @@ async fn the_certificate_check_is_skipped_only_when_told() {
     assert!(skipped.ok, "{:?}", skipped.detail);
     let kind = super::kind();
     let targets: Vec<&str> = kind.all_settings().filter(|f| f.target).map(|f| f.name).collect();
-    assert_eq!(targets, ["url", "caCert", "tlsSkipVerify"]);
+    assert_eq!(targets, ["url", "caCert", "tlsSkipVerify", "tlsPinSha256"]);
     let e = kind.validate_settings(&json!({ "url": "http://zabbix.intern.test", "tlsSkipVerify": true })).unwrap_err();
     assert_eq!((e.field, e.detail.reason), ("tlsSkipVerify", "settings.tls_skip_needs_tls"));
     assert!(

@@ -272,6 +272,7 @@
   "alerting.contact.tlsSkipHint": "Für ein selbst signiertes Zertifikat. Besser: eins, dem der Server vertraut.",
   "alerting.contact.tlsSkipHintChat": "Zum Ändern gibst du die Webhook-URL erneut ein.",
   "alerting.contact.tlsSkipWarning": "Verschlüsselt, aber Kalzit prüft nicht, wer antwortet: Wer die Adresse übernimmt, liest die Meldungen mit.",
+  "alerting.contact.trustSaved": "„{name}“ vertraut jetzt diesem Zertifikat. Teste noch einmal.",
   "alerting.contact.tlsSkipBadge": "Zertifikat nicht geprüft",
   "alerting.contact.tlsSkipBadgeTitle": "Verschlüsselt, aber der Empfänger ist ungeprüft.",
   "alerting.contact.secret": "Geheimnis für die Signatur",
@@ -729,7 +730,7 @@
   "alerting.reason.alerts.chat_url_resend": "Gib zum Ändern die Webhook-URL erneut ein.",
   "alerting.reason.alerts.tls_skip_unsupported": "Mail geht über die Mail-Einstellungen des Servers.",
   "alerting.reason.alerts.tls_skip_needs_https": "Nur für https://-Adressen; über http:// ist nichts verschlüsselt.",
-  "alerting.reason.alerts.tls_skip_https_proxy": "Nicht über einen https://-Proxy. Lass die Prüfung an oder nimm den Empfänger in die Proxy-Ausnahmen auf.",
+  "alerting.reason.alerts.tls_pin_invalid": "Ein Fingerabdruck hat 64 Hex-Ziffern.",
   "alerting.reason.alerts.routing_invalid": "Wähle „Über Richtlinien“ oder „Direkt an Kontaktpunkte“; nur direkte Regeln nennen Kontaktpunkte.",
   "alerting.reason.alerts.policy_name_invalid": "Gib der Richtlinie einen Namen; „Standard“ behält seinen Namen.",
   "alerting.reason.alerts.policy_matchers_invalid": "Höchstens {max} Bedingungen, jede mit Label-Name und Wert; „Standard“ hat keine.",
@@ -803,5 +804,12 @@
   "alerting.reason.jira.rejected": "Jira hat die Anfrage abgelehnt.",
   "alerting.reason.jira.http_error": "Jira hat mit HTTP {status} geantwortet.",
   "alerting.reason.jira.not_jira": "Die Adresse antwortet nicht wie Jira.",
-  "alerting.reason.jira.url_invalid": "Gib die Adresse der Jira-Seite an."
+  "alerting.reason.jira.url_invalid": "Gib die Adresse der Jira-Seite an.",
+  "alerting.contact.network": "Verbindung über",
+  "alerting.contact.networkLikeAlerting": "Wie Alerting ({name})",
+  "alerting.contact.networkDirect": "Direkt",
+  "alerting.contact.networkStandard": "Standard",
+  "alerting.contact.networkServerDefault": "Server-Standard",
+  "alerting.contact.networkHint": "Das Netzwerkprofil für diesen Kontaktpunkt. Vorgabe: wie Alerting auf dem Server.",
+  "alerting.reason.alerts.network_profile_unsupported": "Mail geht immer direkt über den Mail-Server; ein Netzwerkprofil gibt es dafür nicht."
 }

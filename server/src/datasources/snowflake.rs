@@ -112,13 +112,14 @@ async fn client(conn: &Connection) -> Result<Arc<Client>, SourceError> {
         let account = s.account.trim().to_string();
         let url = non_empty(s.url).unwrap_or_else(|| default_url(&account));
         let base = parse_url(&url, false).map_err(SourceError::Failed)?;
-        let http = crate::http::client(HttpOptions {
-            timeout: warehouse::CLIENT_TIMEOUT,
-            extra_root_pem: None,
-            skip_tls_verify: s.tls_skip_verify == Some(true),
-            policy: Arc::new(conn.policy().clone()),
-        })
-        .map_err(|e| SourceError::failed("source.error", e.to_string()))?;
+        let http = conn
+            .http(HttpOptions {
+                timeout: warehouse::CLIENT_TIMEOUT,
+                extra_root_pem: None,
+                skip_tls_verify: s.tls_skip_verify == Some(true),
+                policy: Arc::new(conn.policy().clone()),
+            })
+            .map_err(|e| SourceError::failed("source.error", e.to_string()))?;
         let pem = conn.secret("privateKey").ok_or_else(|| {
             SourceError::failed("snowflake.private_key_missing", "enter the user's private key (PEM)")
         })?;

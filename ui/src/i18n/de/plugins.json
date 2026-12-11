@@ -206,8 +206,8 @@
   "plugins.catalog.urlInvalid": "Gib eine https://-Adresse ohne Benutzername und Passwort ein.",
   "plugins.catalog.interval": "Erneut laden alle",
   "plugins.catalog.intervalText": "Wie oft Kalzit die Liste lädt, solange der Katalog an ist.",
-  "plugins.catalog.proxy": "Über Proxy laden",
-  "plugins.catalog.proxyText": "Nutzt den Proxy aus Netzwerk, HTTPS und Proxy für die Liste und die Downloads der Plugins. Aus, gehen sie direkt hinaus. Ist dort kein Proxy eingetragen, ändert das nichts.",
+  "plugins.catalog.proxy": "Weg ins Netz",
+  "plugins.catalog.proxyText": "Über welches Profil Liste und Pakete hinausgehen, legst du in der Zuordnung unter Ausgehende Verbindungen fest.",
   "plugins.catalog.hours": "{count} Std.",
   "plugins.catalog.saved.on": "Der Katalog ist eingeschaltet.",
   "plugins.catalog.saved.off": "Der Katalog ist ausgeschaltet. Kalzit stellt dafür keine Verbindung her.",
@@ -459,5 +459,6 @@
   "plugins.org.blocked": "{name} ist in dieser Organisation gesperrt.",
   "plugins.org.unblocked": "{name} wird in dieser Organisation wieder angeboten.",
   "plugins.kind.app": "App",
-  "plugins.filter.apps": "Apps"
+  "plugins.filter.apps": "Apps",
+  "plugins.catalog.proxyOpen": "Zuordnung öffnen"
 }

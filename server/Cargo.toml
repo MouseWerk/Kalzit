@@ -32,6 +32,9 @@ kalzit-plugin-api = { path = "../plugin-api" }
 ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-ring"] }
 kalzit-release = { path = "../release" }
 ipnet = { version = "2.12.2", features = ["serde"] }
+# The level type sqlx's statement log takes (`log_statements`, `log_slow_statements`); already
+# in the tree through sqlx.
+log = "0.4.34"
 mime_guess = "2.0.5"
 mongodb = { version = "3.9.1", default-features = false, features = ["compat-3-3-0", "bson-3", "rustls-tls", "dns-resolver", "socks5-proxy"] }
 # ClickHouse over its native TCP protocol (`clickhouse_native`): server-side query parameters and
@@ -55,7 +58,7 @@ bergshamra-dsig = { version = "=0.12.2", default-features = false, features = ["
 # same library rustls uses.
 ring = "0.17.14"
 regex = { version = "1.12.2", default-features = false, features = ["std", "unicode"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "socks"] }
 rust-embed = "8.13.0"
 rust_xlsxwriter = { version = "0.104.0", default-features = false, features = ["constant_memory"] }
 # Spool files of Excel exports (constant memory mode) in a private folder.
@@ -169,7 +172,7 @@ kalzit-plugin-tool = { path = "../plugin-tool" }
 # A WebSocket client for the live update tests. It may be newer than the tokio-tungstenite axum's
 # server side uses: the tests speak the WebSocket protocol to it, not its Rust types.
 tokio-tungstenite = "0.30.0"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "socks"] }
 tower = { version = "0.5.3", features = ["util"] }
 ts-rs = { version = "12.0.1", features = ["serde-json-impl"] }
 # The German and English collators the sort order test holds to the root order (`collation`).

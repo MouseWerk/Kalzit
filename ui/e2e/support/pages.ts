@@ -368,6 +368,11 @@ export const MAIN_PAGES: readonly MainPage[] = [
   },
   { name: "general settings", path: () => "/settings/general", ready: settingsRows },
   { name: "network settings", path: () => "/settings/network", ready: settingsRows },
+  {
+    name: "outbound connections",
+    path: () => "/settings/outbound",
+    ready: sectionWith("serverAdmin.outbound.profiles"),
+  },
   { name: "security settings", path: () => "/settings/security", ready: settingsRows },
   { name: "sharing settings", path: () => "/settings/sharing", ready: settingsRows },
   {

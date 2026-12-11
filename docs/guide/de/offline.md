@@ -43,9 +43,9 @@ Jedes davon ist aus oder wird erst genutzt, nachdem ein Admin es eingerichtet ha
 | Update-Prüfung und Download | `api.github.com` und GitHubs Dateiserver | Prüfung nur auf Anforderung; „Automatisch suchen“ ist aus |
 | Kartenbilder | Die Kartenbild-Quelle, die du unter Einstellungen > Karte einträgst; der Kalzit-Server holt die Bilder, nie der Browser | Aus; Karten zeichnen ihre Orte auf Umrissen, die Kalzit mitbringt |
 
-Einen Proxy für diese ausgehenden Anfragen stellst du unter **Einstellungen** > **Netzwerk, HTTPS
-und Proxy** ein ([Verwaltung](administration.md#ausgehender-proxy)). Hosts in deinem eigenen Netz
-kannst du dort eintragen, damit sie direkt erreicht werden.
+Einen Proxy für diese ausgehenden Anfragen stellst du unter **Einstellungen** > **Ausgehende
+Verbindungen** ein ([Verwaltung](administration.md#ausgehende-verbindungen)). Hosts in deinem
+eigenen Netz kannst du dort als Ausnahmen eintragen, damit sie direkt erreicht werden.
 
 Zwei Dinge führen nach außen. Hilfelinks öffnen das eingebaute Handbuch, das in Kalzit enthalten
 ist; nur wenn ein Admin das Handbuch abschaltet (Einstellungen > Darstellung und Marke), öffnen sie

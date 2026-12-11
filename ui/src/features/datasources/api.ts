@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { ApiError, expectShape, isApiError, isRecord, request } from "../../api/client";
 import type {
+  CertificateOffer,
   DatasourceAccess,
   DistributionRequest,
   FieldDistribution,
@@ -13,6 +14,7 @@ import type {
 } from "../../api/generated/shapes";
 import { BUSY_RETRY } from "../../api/retry";
 import { stringParams } from "./reasons";
+import { parseCertificateOffer } from "./tlsTrust";
 
 /*
  * Data sources and free queries as docs/api/datasources.md (stream C) specifies them. Every call
@@ -274,6 +276,8 @@ export interface Health {
   code?: string;
   /** What works but needs attention (TigerGraph: REST++ without authentication); the test passed. */
   warnings?: HealthWarning[];
+  /** Only when the test failed because of the server's certificate: that certificate to trust. */
+  certificate?: CertificateOffer;
 }
 
 /** One warning of a connection test: a reason the UI translates, with the English text. */
@@ -842,6 +846,10 @@ function parseHealth(value: unknown): Health {
   const warnings = parseWarnings(health.warnings);
   if (warnings.length > 0) {
     result.warnings = warnings;
+  }
+  const certificate = health.ok ? undefined : parseCertificateOffer(health.certificate);
+  if (certificate !== undefined) {
+    result.certificate = certificate;
   }
   return result;
 }

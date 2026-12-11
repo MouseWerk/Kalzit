@@ -1,0 +1,230 @@
+@layer features {
+  /*
+   * Verwaltung > Ausgehende Verbindungen (board Network086, frames 3 to 6, 10 and 14): the
+   * profiles, the routing of the services and one profile's editor. States are text, quiet
+   * pills and the danger tint only; addresses break in the monospace font on a phone.
+   */
+  .outbound__note {
+    margin: 0;
+    padding: 0 var(--space-4) var(--space-3);
+  }
+
+  /*
+   * A card's lead right under its head: the same inset as the card's rows, so the text keeps
+   * the rows' distance from the head's line (board Network086, frames 3 to 6).
+   */
+  .outbound__lead {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  /*
+   * The editor's lead when a profile is locked: the look of `.settings-lock` (muted, a lock, no
+   * color) in this sheet alone, inset like the card's lead.
+   */
+  .outbound__lock {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  /* The segmented control's own cell, so its width check sees the room it has. */
+  .outbound__segment {
+    min-width: 0;
+  }
+
+  .outbound__back {
+    justify-self: start;
+  }
+
+  .outbound__description,
+  .outbound__way {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .outbound__way {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-variant-ligatures: none;
+  }
+
+  .outbound__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .outbound__usage {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .outbound-routes {
+    display: grid;
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .outbound-route {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-top: var(--border-width) solid var(--border);
+  }
+
+  .outbound-route__name {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .outbound-route--nested .outbound-route__name {
+    padding-inline-start: var(--space-5);
+    color: var(--text-muted);
+  }
+
+  .outbound-route__name .settings-lock {
+    margin: 0;
+  }
+
+  .outbound-editor__form {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .outbound-editor__group {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-top: var(--border-width) solid var(--border);
+  }
+
+  .outbound-editor__group legend {
+    float: left;
+    width: 100%;
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .outbound-editor__group .field {
+    margin: 0;
+  }
+
+  .outbound-editor__short {
+    max-width: 8rem;
+  }
+
+  .outbound-editor__password {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .outbound-system {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .outbound-system__list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-variant-ligatures: none;
+  }
+
+  .outbound-system__list dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .outbound-steps {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .outbound-steps__list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-sm);
+  }
+
+  .outbound-step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2);
+  }
+
+  .outbound-step--failed {
+    color: var(--danger-text);
+  }
+
+  .outbound-step__text {
+    overflow-wrap: anywhere;
+  }
+
+  .outbound-step__ms {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .outbound-steps__pin {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .outbound-steps__pin code {
+    overflow-wrap: anywhere;
+  }
+
+  .outbound-users {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .outbound-users p {
+    margin: 0;
+  }
+
+  .outbound-users__title {
+    margin: 0 0 var(--space-1);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--text-muted);
+  }
+
+  .outbound-release {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  @container (width < 36rem) {
+    .outbound-route {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .outbound-route--nested .outbound-route__name {
+      padding-inline-start: var(--space-3);
+    }
+  }
+}

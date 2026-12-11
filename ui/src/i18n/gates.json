@@ -329,6 +329,7 @@
     "settings",
     "toolbar"
   ],
+  "features/settings/OutboundSection.tsx": ["admin", "core", "serverAdmin"],
   "features/settings/RegistrationSection.tsx": [
     "access",
     "admin",
@@ -451,6 +452,7 @@
   "panels/graph/SigmaCanvas.tsx": ["core", "graph", "panels"],
   "panels/graph/exploration/pieces.ts": ["graphCanvas"],
   "panels/graph/export/ExportDialogs.tsx": ["analysis", "graph"],
+  "panels/graph/held/ReadingCard.tsx": ["graphCanvas"],
   "panels/graph/style/StyleSection.tsx": ["core", "graph", "graphStyle", "panels"],
   "panels/graph/style/tableStyle.tsx": ["graphStyle"],
   "panels/graph/timebar/pieces.ts": ["core", "graphCanvas", "help"],

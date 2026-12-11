@@ -283,7 +283,7 @@ describe("a graph panel shown alone", () => {
         server.areas.dashboards.panelQueries.some((q) => q.body.variables.customerId === "43"),
       ).toBe(true),
     );
-    await user.click(screen.getByRole("button", { name: "Back to the dashboard" }));
+    await user.click(screen.getByRole("button", { name: "Back to the dashboard “Shop”" }));
     expect(await screen.findByRole("combobox", { name: "customerId" })).toHaveProperty(
       "value",
       "43",
