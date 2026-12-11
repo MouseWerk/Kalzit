@@ -2778,21 +2778,24 @@ fn server_step(
     control: &crate::analysis::steps::Control,
 ) -> (QueryResult, Result<Option<crate::shapes::StepSummary>, Detail>) {
     use crate::analysis::{graph::GraphOut, steps, trace::TraceOut};
+    // A graph step may write into the graph it answers instead of copying it; a failed one gives
+    // it back as it was.
+    let result = match result {
+        QueryResult::Graph { graph } if !kind.is_trace_step() => {
+            return match crate::analysis::graph::apply_summarized_owned(kind, graph, control) {
+                Ok((GraphOut::Graph(graph), s)) => (QueryResult::Graph { graph }, Ok(s)),
+                Ok((GraphOut::Frame(frame), s)) => (QueryResult::Frame { frame }, Ok(s)),
+                Err((graph, detail)) => (QueryResult::Graph { graph: *graph }, Err(detail)),
+            };
+        }
+        other => other,
+    };
     let ran = match &result {
         QueryResult::Trace { trace } if kind.is_trace_step() => {
             crate::analysis::trace::apply(kind, trace, control).map(|out| (out, None))
         }
         QueryResult::Trace { .. } => Err(steps::trace_needs_projection(name)),
         _ if kind.is_trace_step() => Err(steps::not_trace(name)),
-        QueryResult::Graph { graph } => {
-            crate::analysis::graph::apply_summarized(kind, graph, control).map(|(out, s)| {
-                let out = match out {
-                    GraphOut::Graph(graph) => TraceOut::Graph(graph),
-                    GraphOut::Frame(frame) => TraceOut::Frame(frame),
-                };
-                (out, s)
-            })
-        }
         _ => Err(Detail::new("steps.not_graph", format!("the result {name} is no graph")).with("frame", name)),
     };
     match ran {

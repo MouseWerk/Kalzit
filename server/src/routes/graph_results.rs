@@ -110,18 +110,86 @@ pub(crate) async fn owned(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult
     Ok(held)
 }
 
+/// Whom work on held results runs for. Visitors of public links have their own turns, so many
+/// visitors cannot keep the organization's members waiting (and each organization's visitors
+/// wait for its `SharingState::public_run` slots first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lane {
+    Members,
+    Visitors,
+}
+
 /// Runs `work` on a held result off the request threads, a few at a time: grouping and search
 /// over a large result take a while, and many at once would fill the blocking pool (L5).
 pub(crate) async fn blocking<T: Send + 'static>(
     held: Arc<Held>,
     work: impl FnOnce(&Held) -> ApiResult<T> + Send + 'static,
 ) -> ApiResult<T> {
-    static RUNNING: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
-        let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-        tokio::sync::Semaphore::new(cpus.clamp(2, 8))
-    });
-    let _turn = RUNNING.acquire().await.map_err(|e| ApiError::internal("graph results", e))?;
-    tokio::task::spawn_blocking(move || work(&held)).await.map_err(|e| ApiError::internal("graph results", e))?
+    blocking_in(Lane::Members, move || work(&held)).await
+}
+
+impl Lane {
+    pub(crate) fn turns(self) -> &'static Arc<tokio::sync::Semaphore> {
+        fn cpus() -> usize {
+            std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get)
+        }
+        static MEMBERS: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+            std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(cpus().clamp(2, 8))));
+        static VISITORS: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+            std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new((cpus() / 2).clamp(1, 4))));
+        match self {
+            Lane::Members => &MEMBERS,
+            Lane::Visitors => &VISITORS,
+        }
+    }
+
+    /// How many works of the lane run at once.
+    #[cfg(test)]
+    pub(crate) fn size(self) -> usize {
+        match self {
+            Lane::Members => std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get).clamp(2, 8),
+            Lane::Visitors => {
+                (std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get) / 2).clamp(1, 4)
+            }
+        }
+    }
+}
+
+/// Runs `work` off the request threads in a turn of `lane`. The turn goes with the work: a
+/// request that goes away (or a timeout around this) does not free it while the work still runs,
+/// so a lane never runs more at once than it has turns.
+pub(crate) async fn blocking_in<T: Send + 'static>(
+    lane: Lane,
+    work: impl FnOnce() -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    let turn = lane.turns().clone().acquire_owned().await.map_err(|e| ApiError::internal("graph results", e))?;
+    run_with(turn, work).await
+}
+
+/// `blocking_in` that waits at most `wait` for a turn, else answers `busy()`.
+pub(crate) async fn blocking_within<T: Send + 'static>(
+    lane: Lane,
+    wait: std::time::Duration,
+    busy: impl FnOnce() -> ApiError,
+    work: impl FnOnce() -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    let turn = match tokio::time::timeout(wait, lane.turns().clone().acquire_owned()).await {
+        Ok(turn) => turn.map_err(|e| ApiError::internal("graph results", e))?,
+        Err(_) => return Err(busy()),
+    };
+    run_with(turn, work).await
+}
+
+async fn run_with<T: Send + 'static>(
+    turn: tokio::sync::OwnedSemaphorePermit,
+    work: impl FnOnce() -> ApiResult<T> + Send + 'static,
+) -> ApiResult<T> {
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        work()
+    })
+    .await
+    .map_err(|e| ApiError::internal("graph results", e))?
 }
 
 /// The lines of an opening: `nodes` and `edges` in pieces, then `end` with "N of M".
@@ -210,4 +278,68 @@ async fn rows(
 ) -> ApiResult<Json<Rows>> {
     let held = owned(&state, &ctx, &id).await?;
     Ok(Json(blocking(held, move |h| crate::graph_hold::rows::rows(h, &req)).await?))
+}
+
+#[cfg(test)]
+pub(crate) mod lane_tests {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::time::Duration;
+
+    use super::*;
+
+    /// The lanes are the server's own: one test that fills a lane at a time (the routes' tests
+    /// in `graph_share_tests.rs` too).
+    pub(crate) static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn requests_that_go_away_keep_their_turn_until_their_work_ends() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        let lane = Lane::Visitors;
+        let running = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let done = Arc::new(AtomicUsize::new(0));
+        // Five rounds of requests, each gone 20 ms after it came, while every work takes 150 ms:
+        // a turn freed with its request would let each round start more work beside the last.
+        for _ in 0..5 {
+            let tasks: Vec<_> = (0..lane.size() * 2)
+                .map(|_| {
+                    let (running, most, done) = (running.clone(), most.clone(), done.clone());
+                    tokio::spawn(blocking_in(lane, move || {
+                        let now = running.fetch_add(1, SeqCst) + 1;
+                        most.fetch_max(now, SeqCst);
+                        std::thread::sleep(Duration::from_millis(150));
+                        running.fetch_sub(1, SeqCst);
+                        done.fetch_add(1, SeqCst);
+                        Ok(())
+                    }))
+                })
+                .collect();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            for task in &tasks {
+                task.abort();
+            }
+        }
+        // The works that began run to their end, then the lane is free again.
+        let started = tokio::time::Instant::now();
+        while running.load(SeqCst) > 0 && started.elapsed() < Duration::from_secs(10) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(running.load(SeqCst), 0);
+        assert!(done.load(SeqCst) >= 1, "some work began");
+        assert!(most.load(SeqCst) <= lane.size(), "at most {} at once, saw {}", lane.size(), most.load(SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_visitor_waits_for_a_turn_only_so_long() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        let lane = Lane::Visitors;
+        let all = u32::try_from(lane.size()).unwrap();
+        // Every turn taken (as by visitors whose work runs long).
+        let taken = lane.turns().clone().acquire_many_owned(all).await.unwrap();
+        let refused =
+            blocking_within(lane, Duration::from_millis(50), crate::sharing::busy, || Ok(())).await.err().unwrap();
+        assert_eq!(refused.status, axum::http::StatusCode::TOO_MANY_REQUESTS);
+        drop(taken);
+        assert!(blocking_within(lane, Duration::from_millis(50), crate::sharing::busy, || Ok(())).await.is_ok());
+    }
 }

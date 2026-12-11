@@ -29,6 +29,7 @@ pub mod similarity;
 pub mod structure;
 pub mod transform;
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -216,6 +217,42 @@ pub fn gate(budget: &Budget, max: usize) -> Result<Slot, Detail> {
     }
 }
 
+/// The (neighbour, kept edge) pairs of every node in one direction, all in one list: the pairs of
+/// node `v` are `pairs[start[v]..start[v + 1]]`, in the order of the kept edges. One list instead
+/// of one per node, so a large graph's topology takes a few allocations, not one or more per node.
+pub struct Adjacency {
+    start: Vec<usize>,
+    pairs: Vec<(usize, usize)>,
+}
+
+impl Adjacency {
+    /// The pairs `(v, (neighbour, kept edge))` of `n` nodes, kept in the order they come.
+    fn build(n: usize, items: impl Iterator<Item = (usize, (usize, usize))> + Clone) -> Self {
+        let mut start = vec![0usize; n + 1];
+        for (v, _) in items.clone() {
+            start[v + 1] += 1;
+        }
+        for v in 0..n {
+            start[v + 1] += start[v];
+        }
+        let mut next = start.clone();
+        let mut pairs = vec![(0, 0); start[n]];
+        for (v, pair) in items {
+            pairs[next[v]] = pair;
+            next[v] += 1;
+        }
+        Self { start, pairs }
+    }
+}
+
+impl std::ops::Index<usize> for Adjacency {
+    type Output = [(usize, usize)];
+
+    fn index(&self, v: usize) -> &[(usize, usize)] {
+        &self.pairs[self.start[v]..self.start[v + 1]]
+    }
+}
+
 /// The graph as the algorithms read it: the result's nodes (by their place in `nodes`) and the
 /// edges whose ends both are among them (of the step's edge types, when it names some), with a
 /// weight each (1 without a weight property).
@@ -226,24 +263,23 @@ pub struct Topo {
     pub ends: Vec<(usize, usize)>,
     pub weight: Vec<f64>,
     /// Per node: (neighbour, kept edge) along and against the edges' direction.
-    pub out: Vec<Vec<(usize, usize)>>,
-    pub inn: Vec<Vec<(usize, usize)>>,
+    pub out: Adjacency,
+    pub inn: Adjacency,
 }
 
 impl Topo {
     /// The topology of `graph`; with `weight`, the weight of each edge from that property, which
     /// must be a number of 0 or more where it is set; with `types`, only edges of those types.
     pub fn build(graph: &GraphSet, weight: Option<&str>, types: &[String]) -> Result<Self, Detail> {
-        let index: HashMap<&str, usize> = graph.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
+        // Looked up twice per edge: a fast hash (random seed per map) instead of SipHash. A later
+        // node with the same id wins, as before.
+        let index: foldhash::HashMap<&str, usize> =
+            graph.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)).collect();
         let n = graph.nodes.len();
-        let mut topo = Topo {
-            n,
-            edge_at: Vec::new(),
-            ends: Vec::new(),
-            weight: Vec::new(),
-            out: vec![Vec::new(); n],
-            inn: vec![Vec::new(); n],
-        };
+        let m = graph.edges.len();
+        let mut edge_at = Vec::with_capacity(m);
+        let mut ends: Vec<(usize, usize)> = Vec::with_capacity(m);
+        let mut weights = Vec::with_capacity(m);
         for (at, e) in graph.edges.iter().enumerate() {
             if !types.is_empty() && !types.contains(&e.edge_type) {
                 continue;
@@ -266,14 +302,13 @@ impl Topo {
                     },
                 },
             };
-            let k = topo.ends.len();
-            topo.edge_at.push(at);
-            topo.ends.push((a, b));
-            topo.weight.push(w);
-            topo.out[a].push((b, k));
-            topo.inn[b].push((a, k));
+            edge_at.push(at);
+            ends.push((a, b));
+            weights.push(w);
         }
-        Ok(topo)
+        let out = Adjacency::build(n, ends.iter().enumerate().map(|(k, &(a, b))| (a, (b, k))));
+        let inn = Adjacency::build(n, ends.iter().enumerate().map(|(k, &(a, b))| (b, (a, k))));
+        Ok(Topo { n, edge_at, ends, weight: weights, out, inn })
     }
 
     /// The topology a step reads: its weight and edge types.
@@ -528,54 +563,90 @@ pub fn estimate(kind: &StepKind, n: usize, m: usize) -> usize {
     topology.saturating_add(answer).saturating_add(own)
 }
 
-/// Runs an algorithm step on the server: what it makes of the graph, and its summary.
+/// Runs an algorithm step on the server: what it makes of the graph, and its summary. The step
+/// copies what it answers from `graph`; `apply_owned` writes into a graph it may keep.
 pub fn apply(kind: &StepKind, graph: &GraphSet, control: &Control) -> Result<(GraphOut, StepSummary), Detail> {
+    run(kind, Cow::Borrowed(graph), control).map_err(|(_, detail)| detail)
+}
+
+/// `apply` on a graph the caller gives away: the step writes what it found into it instead of
+/// copying every node and edge. When the step fails, the graph comes back as it was.
+pub fn apply_owned(kind: &StepKind, graph: GraphSet, control: &Control) -> Result<(GraphOut, StepSummary), Refused> {
+    run(kind, Cow::Owned(graph), control).map_err(|(graph, detail)| (Box::new(graph.into_owned()), detail))
+}
+
+/// A step that failed: the graph it was given, as it was (boxed: it is large), and why.
+pub type Refused = (Box<GraphSet>, Detail);
+
+/// A step's answer, or why it failed with the graph it was given (boxed: it is large).
+type Ran<'a> = Result<(GraphOut, StepSummary), (Box<Cow<'a, GraphSet>>, Detail)>;
+
+fn run<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, control: &Control) -> Ran<'a> {
     let limits = control.algorithm_limits();
-    check_size(kind, graph, &limits)?;
+    if let Err(detail) = check_size(kind, &graph, &limits) {
+        return Err((Box::new(graph), detail));
+    }
     let budget = Budget::new(control);
-    let _slot = if control.algorithm_slot() { None } else { Some(gate(&budget, limits.max_parallel)?) };
+    let _slot = if control.algorithm_slot() {
+        None
+    } else {
+        match gate(&budget, limits.max_parallel) {
+            Ok(slot) => Some(slot),
+            Err(detail) => return Err((Box::new(graph), detail)),
+        }
+    };
+    match compute(kind, &graph, &limits, &budget) {
+        Ok(Computed::Done(out, summary)) => Ok((out, summary)),
+        Ok(Computed::Found(topo, outcome)) => finish_into(kind, graph, &topo, outcome),
+        Err(detail) => Err((Box::new(graph), detail)),
+    }
+}
+
+/// What a step computed: a finished answer (the steps that reshape the graph), or what an
+/// algorithm found, before it becomes part of the graph.
+enum Computed {
+    Done(GraphOut, StepSummary),
+    Found(Topo, Outcome),
+}
+
+fn compute(kind: &StepKind, graph: &GraphSet, limits: &AlgoLimits, budget: &Budget) -> Result<Computed, Detail> {
     if let StepKind::MergeNodes { .. } | StepKind::AggregateAlong { .. } = kind {
-        return transform::apply(kind, graph, &budget).map(|(g, s)| (GraphOut::Graph(g), s));
+        return transform::apply(kind, graph, budget).map(|(g, s)| Computed::Done(GraphOut::Graph(g), s));
     }
     let topo = Topo::of(graph, kind)?;
     let direction = direction_of(kind);
-    let b = bounds(kind, &limits)?;
-    let outcome =
-        match kind {
-            StepKind::Centrality { measure, damping, max_iterations, tolerance, .. } => Outcome::Scores(
-                centrality::run(&topo, *measure, direction, *damping, *max_iterations, *tolerance, &budget)?,
-            ),
-            StepKind::Communities { algorithm, max_iterations, resolution, .. } => Outcome::Partition(community::run(
-                &topo,
-                *algorithm,
-                *max_iterations,
-                resolution.unwrap_or(1.0),
-                &budget,
-            )?),
-            StepKind::KCore { .. } => Outcome::Cores(structure::cores(&topo, &budget)?),
-            StepKind::Triangles { .. } => {
-                let (t, c) = structure::triangles(&topo, &budget)?;
-                Outcome::Triangles(t, c)
-            }
-            StepKind::Similarity { .. } => Outcome::Pairs(similarity::similar(graph, &topo, kind, &budget)?),
-            StepKind::LinkPrediction { .. } => Outcome::Pairs(similarity::predict(graph, &topo, kind, &budget)?),
-            StepKind::Paths { .. } => paths::run(graph, &topo, kind, &b, &budget)?,
-            StepKind::Reachable { from, max_hops, .. } => Outcome::Reached(paths::reachable(
-                &topo,
-                &starts(graph, from)?,
-                max_hops.unwrap_or(DEFAULT_HOPS),
-                direction,
-                &budget,
-            )?),
-            StepKind::Bridges { .. } => Outcome::EdgeFlags(structure::bridges(&topo, &budget)?),
-            StepKind::ArticulationPoints { .. } => Outcome::NodeFlags(structure::articulation(&topo, &budget)?),
-            StepKind::Cycles { .. } => {
-                let (cycles, cut) = structure::cycles(&topo, direction, b.max_length, b.max_count, &budget)?;
-                Outcome::Cycles { cycles, cut }
-            }
-            _ => unreachable!("only algorithm steps run here"),
-        };
-    finish(kind, graph, &topo, outcome)
+    let b = bounds(kind, limits)?;
+    let outcome = match kind {
+        StepKind::Centrality { measure, damping, max_iterations, tolerance, .. } => {
+            Outcome::Scores(centrality::run(&topo, *measure, direction, *damping, *max_iterations, *tolerance, budget)?)
+        }
+        StepKind::Communities { algorithm, max_iterations, resolution, .. } => {
+            Outcome::Partition(community::run(&topo, *algorithm, *max_iterations, resolution.unwrap_or(1.0), budget)?)
+        }
+        StepKind::KCore { .. } => Outcome::Cores(structure::cores(&topo, budget)?),
+        StepKind::Triangles { .. } => {
+            let (t, c) = structure::triangles(&topo, budget)?;
+            Outcome::Triangles(t, c)
+        }
+        StepKind::Similarity { .. } => Outcome::Pairs(similarity::similar(graph, &topo, kind, budget)?),
+        StepKind::LinkPrediction { .. } => Outcome::Pairs(similarity::predict(graph, &topo, kind, budget)?),
+        StepKind::Paths { .. } => paths::run(graph, &topo, kind, &b, budget)?,
+        StepKind::Reachable { from, max_hops, .. } => Outcome::Reached(paths::reachable(
+            &topo,
+            &starts(graph, from)?,
+            max_hops.unwrap_or(DEFAULT_HOPS),
+            direction,
+            budget,
+        )?),
+        StepKind::Bridges { .. } => Outcome::EdgeFlags(structure::bridges(&topo, budget)?),
+        StepKind::ArticulationPoints { .. } => Outcome::NodeFlags(structure::articulation(&topo, budget)?),
+        StepKind::Cycles { .. } => {
+            let (cycles, cut) = structure::cycles(&topo, direction, b.max_length, b.max_count, budget)?;
+            Outcome::Cycles { cycles, cut }
+        }
+        _ => unreachable!("only algorithm steps run here"),
+    };
+    Ok(Computed::Found(topo, outcome))
 }
 
 /// The places of the nodes `ids` in `graph`; a node the result does not have is refused.
@@ -617,20 +688,75 @@ pub(crate) fn notice(code: &str, params: &[(&str, String)], text: String) -> Not
 
 /// The graph with the property `name` set on every node to its value (none: removed).
 pub(crate) fn with_node_values(graph: &GraphSet, name: &str, values: impl Fn(usize) -> Option<Value>) -> GraphSet {
+    let mut out = graph.clone();
+    set_node_values(&mut out, &[(name, &values)]);
+    out
+}
+
+/// A node property a step sets: its name and the value per node (none: removed).
+pub(crate) type Column<'a> = (&'a str, &'a dyn Fn(usize) -> Option<Value>);
+
+/// Sets each property `(name, values)` on every node of `graph` in place, in the order given, to
+/// its value (none: removed), and the schema after them.
+pub(crate) fn set_node_values(graph: &mut GraphSet, columns: &[Column<'_>]) {
+    for (i, n) in graph.nodes.iter_mut().enumerate() {
+        for (name, values) in columns {
+            set_property(&mut n.properties, name, values(i));
+        }
+    }
+    graph.schema = schema_of(&graph.nodes, &graph.edges);
+}
+
+/// Sets `name` to `value` (none: removes it), without a new key where the property is there.
+pub(crate) fn set_property(properties: &mut BTreeMap<String, Value>, name: &str, value: Option<Value>) {
+    match (value, properties.get_mut(name)) {
+        (Some(v), Some(slot)) => *slot = v,
+        (Some(v), None) => {
+            properties.insert(name.to_string(), v);
+        }
+        (None, _) => {
+            properties.remove(name);
+        }
+    }
+}
+
+/// The nodes marked in `keep`, each with the property `name` set to its value (none: removed),
+/// and the kept edges between them (`topo`); copied from `graph`, which stays as it is. What a
+/// step that keeps part of the graph answers, without copying the rest first.
+fn marked_subgraph(
+    graph: &GraphSet,
+    topo: &Topo,
+    keep: &[bool],
+    name: &str,
+    values: impl Fn(usize) -> Option<Value>,
+) -> GraphSet {
     let nodes: Vec<_> = graph
         .nodes
         .iter()
         .enumerate()
+        .filter(|(i, _)| keep[*i])
         .map(|(i, n)| {
             let mut n = n.clone();
-            match values(i) {
-                Some(v) => n.properties.insert(name.to_string(), v),
-                None => n.properties.remove(name),
-            };
+            set_property(&mut n.properties, name, values(i));
             n
         })
         .collect();
-    GraphSet { schema: schema_of(&nodes, &graph.edges), nodes, ..graph.clone() }
+    let edges: Vec<_> = topo
+        .ends
+        .iter()
+        .enumerate()
+        .filter(|(_, (a, b))| keep[*a] && keep[*b])
+        .map(|(k, _)| graph.edges[topo.edge_at[k]].clone())
+        .collect();
+    GraphSet {
+        schema: schema_of(&nodes, &edges),
+        nodes,
+        edges,
+        paths: None,
+        truncated: graph.truncated.clone(),
+        notices: graph.notices.clone(),
+        suggested: None,
+    }
 }
 
 /// Modularity of a partition of the undirected multigraph (each edge once with its weight,
@@ -740,26 +866,54 @@ pub fn finish(
     topo: &Topo,
     outcome: Outcome,
 ) -> Result<(GraphOut, StepSummary), Detail> {
+    finish_into(kind, Cow::Borrowed(graph), topo, outcome).map_err(|(_, detail)| detail)
+}
+
+/// Whether `outcome` is a form of answer that `kind` takes.
+fn takes(kind: &StepKind, outcome: &Outcome) -> bool {
+    matches!(
+        (kind, outcome),
+        (StepKind::Centrality { .. }, Outcome::Scores(_))
+            | (StepKind::Communities { .. }, Outcome::Partition(_))
+            | (StepKind::KCore { .. }, Outcome::Cores(_))
+            | (StepKind::Triangles { .. }, Outcome::Triangles(..))
+            | (StepKind::Similarity { .. } | StepKind::LinkPrediction { .. }, Outcome::Pairs(_))
+            | (StepKind::Paths { .. }, Outcome::PathsTooLong { .. } | Outcome::Paths { .. })
+            | (StepKind::Reachable { .. }, Outcome::Reached(_))
+            | (StepKind::Bridges { .. }, Outcome::EdgeFlags(_))
+            | (StepKind::ArticulationPoints { .. }, Outcome::NodeFlags(_))
+            | (StepKind::Cycles { .. }, Outcome::Cycles { .. })
+    )
+}
+
+/// `finish` into `graph`: a graph the step may keep gets what was found written into it, a
+/// borrowed one is copied once, and a step that keeps a part copies only that part. Summaries
+/// read the graph as it came, before anything is written into it; a failure comes before that
+/// too, with the graph as it came.
+fn finish_into<'a>(kind: &StepKind, graph: Cow<'a, GraphSet>, topo: &Topo, outcome: Outcome) -> Ran<'a> {
+    if !takes(kind, &outcome) {
+        return Err((Box::new(graph), wrong_answer(&outcome)));
+    }
     let name = |given: &Option<String>, default: &str| given.clone().unwrap_or_else(|| default.to_string());
     let g = GraphOut::Graph;
     Ok(match (kind, outcome) {
         (StepKind::Centrality { measure, name: n, .. }, Outcome::Scores(scores)) => {
-            let out = with_node_values(graph, &name(n, measure_name(*measure)), |i| Some(number(scores[i])));
             let mut values = json!({ "measure": measure_name(*measure), "nodes": graph.nodes.len() });
-            if let Some(t) = top(graph, &scores) {
+            if let Some(t) = top(&graph, &scores) {
                 values["max"] = number(scores[t]);
-                values["top"] = json!(display(graph, t));
+                values["top"] = json!(display(&graph, t));
                 let same = scores.iter().all(|s| (s - scores[t]).abs() <= 1e-12 * scores[t].abs().max(1.0));
                 values["allSame"] = json!(same);
             }
+            let mut out = graph.into_owned();
+            set_node_values(&mut out, &[(&name(n, measure_name(*measure)), &|i: usize| Some(number(scores[i])))]);
             (g(out), summary("analysis.summary.centrality", values))
         }
         (StepKind::Communities { algorithm, name: n, .. }, Outcome::Partition(partition)) => {
-            let partition = stable(graph, &partition);
+            let partition = stable(&graph, &partition);
             let components =
                 matches!(algorithm, CommunityAlgorithm::WeaklyConnected | CommunityAlgorithm::StronglyConnected);
             let key = name(n, if components { "component" } else { "community" });
-            let out = with_node_values(graph, &key, |i| Some(json!(partition[i])));
             let count = partition.iter().max().map_or(0, |c| c + 1);
             let mut sizes = vec![0usize; count];
             for c in &partition {
@@ -781,48 +935,60 @@ pub fn finish(
                     }),
                 )
             };
+            let mut out = graph.into_owned();
+            set_node_values(&mut out, &[(&key, &|i: usize| Some(json!(partition[i])))]);
             (g(out), s)
         }
         (StepKind::KCore { name: n, k, .. }, Outcome::Cores(cores)) => {
-            let marked = with_node_values(graph, &name(n, "core"), |i| Some(json!(cores[i])));
+            let key = name(n, "core");
+            let core = |i: usize| Some(json!(cores[i]));
             let max = cores.iter().max().copied().unwrap_or(0);
             let (out, s) = match k {
                 None => {
                     let in_max = cores.iter().filter(|c| **c == max).count();
                     let values = json!({ "maxCore": max, "nodes": in_max, "of": graph.nodes.len() });
-                    (marked, summary("analysis.summary.kCore", values))
+                    let mut out = graph.into_owned();
+                    set_node_values(&mut out, &[(&key, &core)]);
+                    (out, summary("analysis.summary.kCore", values))
                 }
                 // Only the k-core, which may be empty.
                 Some(k) => {
                     let keep: Vec<bool> = cores.iter().map(|c| *c >= u64::from(*k)).collect();
                     let kept = keep.iter().filter(|x| **x).count();
                     let values = json!({ "k": k, "maxCore": max, "nodes": kept, "of": graph.nodes.len() });
-                    (subgraph(&marked, topo, &keep), summary("analysis.summary.kCoreOf", values))
+                    (marked_subgraph(&graph, topo, &keep, &key, core), summary("analysis.summary.kCoreOf", values))
                 }
             };
             (g(out), s)
         }
         (StepKind::Triangles { name: n, clustering, .. }, Outcome::Triangles(t, c)) => {
-            let first = with_node_values(graph, &name(n, "triangles"), |i| Some(json!(t[i])));
-            let out = with_node_values(&first, &name(clustering, "clustering"), |i| Some(number(c[i])));
             let triangles = t.iter().sum::<u64>() / 3;
             let average = if c.is_empty() { 0.0 } else { c.iter().sum::<f64>() / c.len() as f64 };
             let s = summary(
                 "analysis.summary.triangles",
                 json!({ "triangles": triangles, "averageClustering": number(average) }),
             );
+            let mut out = graph.into_owned();
+            set_node_values(
+                &mut out,
+                &[
+                    (&name(n, "triangles"), &|i: usize| Some(json!(t[i]))),
+                    (&name(clustering, "clustering"), &|i: usize| Some(number(c[i]))),
+                ],
+            );
             (g(out), s)
         }
         (StepKind::Similarity { name: n, min_score, .. }, Outcome::Pairs(pairs)) => {
             let pairs = unordered(pairs);
             let mut values = json!({ "pairs": pairs.len(), "measure": measure_text(kind), "minScore": number(min_score.unwrap_or(0.0)) });
-            best_pair(graph, &pairs, &mut values);
+            best_pair(&graph, &pairs, &mut values);
             let s = summary("analysis.summary.similarity", values);
             match similarity_output(kind) {
-                SimilarityOutput::Table => (GraphOut::Frame(pair_table(graph, &pairs)), s),
+                SimilarityOutput::Table => (GraphOut::Frame(pair_table(&graph, &pairs)), s),
                 SimilarityOutput::Edges => {
-                    let mut out = graph.clone();
-                    out.edges.extend(pair_edges(graph, &name(n, "SIMILAR"), &pairs, false));
+                    let edges = pair_edges(&graph, &name(n, "SIMILAR"), &pairs, false);
+                    let mut out = graph.into_owned();
+                    out.edges.extend(edges);
                     out.schema = schema_of(&out.nodes, &out.edges);
                     (g(out), s)
                 }
@@ -830,16 +996,19 @@ pub fn finish(
         }
         (StepKind::LinkPrediction { name: n, .. }, Outcome::Pairs(pairs)) => {
             let pairs = unordered(pairs);
-            let mut out = graph.clone();
             let mut values = json!({ "pairs": pairs.len(), "measure": measure_text(kind) });
-            best_pair(graph, &pairs, &mut values);
-            out.suggested = Some(pair_edges(graph, &name(n, "SUGGESTED"), &pairs, true));
+            best_pair(&graph, &pairs, &mut values);
+            let suggested = pair_edges(&graph, &name(n, "SUGGESTED"), &pairs, true);
+            let mut out = graph.into_owned();
+            out.suggested = Some(suggested);
             (g(out), summary("analysis.summary.linkPrediction", values))
         }
         (StepKind::Paths { name: n, keep_all, .. }, Outcome::PathsTooLong { edges }) => {
-            let max =
-                bounds(kind, &AlgoLimits { max_results: u32::MAX, max_length: u32::MAX, ..AlgoLimits::default() })?
-                    .max_length;
+            let limits = AlgoLimits { max_results: u32::MAX, max_length: u32::MAX, ..AlgoLimits::default() };
+            let max = match bounds(kind, &limits) {
+                Ok(b) => b.max_length,
+                Err(detail) => return Err((Box::new(graph), detail)),
+            };
             let (mut out, _) = paths::finish(graph, topo, &name(n, "path_order"), *keep_all, Vec::new(), None);
             out.notices.get_or_insert_with(Vec::new).push(notice(
                 "analysis.paths_too_long",
@@ -849,18 +1018,22 @@ pub fn finish(
             (g(out), summary("analysis.summary.noPathWithin", json!({ "maxLength": max, "edges": edges })))
         }
         (StepKind::Paths { name: n, keep_all, mode, from, to, weight, .. }, Outcome::Paths { paths, total }) => {
-            let (out, mut s) = paths::finish(graph, topo, &name(n, "path_order"), *keep_all, paths, total);
             let mode = match mode {
                 PathMode::Shortest => "shortest",
                 PathMode::AllShortest => "allShortest",
                 PathMode::Weighted => "weighted",
                 PathMode::KShortest => "kShortest",
             };
-            s.values.insert("mode".into(), json!(mode));
+            let mut ends = Vec::new();
             for (key, id) in [("from", from), ("to", to)] {
-                if let Ok(v) = node_place(graph, id) {
-                    s.values.insert(key.into(), json!(display(graph, v)));
+                if let Ok(v) = node_place(&graph, id) {
+                    ends.push((key, display(&graph, v)));
                 }
+            }
+            let (out, mut s) = paths::finish(graph, topo, &name(n, "path_order"), *keep_all, paths, total);
+            s.values.insert("mode".into(), json!(mode));
+            for (key, text) in ends {
+                s.values.insert(key.into(), json!(text));
             }
             if let Some(w) = weight {
                 s.values.insert("weight".into(), json!(w));
@@ -871,48 +1044,45 @@ pub fn finish(
             let keep: Vec<bool> = reached.iter().map(Option::is_some).collect();
             let kept = keep.iter().filter(|k| **k).count();
             let starts = reached.iter().filter(|d| **d == Some(0)).count();
-            let marked = with_node_values(graph, &name(n, "distance"), |i| reached[i].map(|d| json!(d)));
-            let out = subgraph(&marked, topo, &keep);
             let mut values = json!({
                 "nodes": kept - starts, "of": graph.nodes.len() - starts,
                 "maxHops": max_hops.unwrap_or(DEFAULT_HOPS), "starts": from.len()
             });
             if let [one] = from.as_slice()
-                && let Ok(v) = node_place(graph, one)
+                && let Ok(v) = node_place(&graph, one)
             {
-                values["from"] = json!(display(graph, v));
+                values["from"] = json!(display(&graph, v));
             }
+            let out = marked_subgraph(&graph, topo, &keep, &name(n, "distance"), |i| reached[i].map(|d| json!(d)));
             (g(out), summary("analysis.summary.reachable", values))
         }
         (StepKind::Bridges { name: n, .. }, Outcome::EdgeFlags(flags)) => {
             let key = name(n, "bridge");
-            let mut out = graph.clone();
-            let mut flag_at: HashMap<usize, bool> = HashMap::new();
-            for (k, at) in topo.edge_at.iter().enumerate() {
-                flag_at.insert(*at, flags[k]);
-            }
-            for (at, e) in out.edges.iter_mut().enumerate() {
-                match flag_at.get(&at) {
-                    Some(f) => e.properties.insert(key.clone(), json!(f)),
-                    None => e.properties.remove(&key),
-                };
-            }
             let count = flags.iter().filter(|f| **f).count();
             let mut values = json!({ "count": count });
             if let Some(k) = flags.iter().position(|f| *f) {
                 let (a, b) = topo.ends[k];
-                values["a"] = json!(display(graph, a));
-                values["b"] = json!(display(graph, b));
+                values["a"] = json!(display(&graph, a));
+                values["b"] = json!(display(&graph, b));
+            }
+            let mut out = graph.into_owned();
+            let mut flag_at: Vec<Option<bool>> = vec![None; out.edges.len()];
+            for (k, at) in topo.edge_at.iter().enumerate() {
+                flag_at[*at] = Some(flags[k]);
+            }
+            for (e, flag) in out.edges.iter_mut().zip(flag_at) {
+                set_property(&mut e.properties, &key, flag.map(Value::Bool));
             }
             (g(out), summary("analysis.summary.bridges", values))
         }
         (StepKind::ArticulationPoints { name: n, .. }, Outcome::NodeFlags(flags)) => {
-            let out = with_node_values(graph, &name(n, "articulation"), |i| Some(json!(flags[i])));
             let count = flags.iter().filter(|f| **f).count();
             let mut values = json!({ "count": count });
             if let Some(v) = flags.iter().position(|f| *f) {
-                values["first"] = json!(display(graph, v));
+                values["first"] = json!(display(&graph, v));
             }
+            let mut out = graph.into_owned();
+            set_node_values(&mut out, &[(&name(n, "articulation"), &|i: usize| Some(json!(flags[i])))]);
             (g(out), summary("analysis.summary.articulationPoints", values))
         }
         (StepKind::Cycles { name: n, max_count, max_length, .. }, Outcome::Cycles { cycles, cut }) => {
@@ -924,8 +1094,10 @@ pub fn finish(
             }
             let max_count = max_count.unwrap_or(DEFAULT_RESULTS);
             let max_length = max_length.unwrap_or(DEFAULT_CYCLE_LENGTH);
-            let mut out = with_node_values(graph, &name(n, "in_cycle"), |i| Some(json!(on[i])));
-            out.paths = Some(cycles.iter().map(|(nodes, edges)| path_of(graph, topo, nodes, edges)).collect());
+            let listed = cycles.iter().map(|(nodes, edges)| path_of(&graph, topo, nodes, edges)).collect();
+            let mut out = graph.into_owned();
+            set_node_values(&mut out, &[(&name(n, "in_cycle"), &|i: usize| Some(json!(on[i])))]);
+            out.paths = Some(listed);
             if cut {
                 out.notices.get_or_insert_with(Vec::new).push(notice(
                     "analysis.cycles_cut",
@@ -939,13 +1111,18 @@ pub fn finish(
             );
             (g(out), s)
         }
-        (_, outcome) => {
-            return Err(Detail::new(
-                "steps.algorithm_answer",
-                format!("the algorithm answered in a form the step does not take: {outcome:?}"),
-            ));
-        }
+        // `takes` let only the forms above through; a form it lets through by mistake is refused
+        // like any other, not a panic.
+        (_, outcome) => return Err((Box::new(graph), wrong_answer(&outcome))),
     })
+}
+
+/// The refusal of an algorithm's answer in a form the step does not take.
+fn wrong_answer(outcome: &Outcome) -> Detail {
+    Detail::new(
+        "steps.algorithm_answer",
+        format!("the algorithm answered in a form the step does not take: {outcome:?}"),
+    )
 }
 
 /// Each unordered pair once, with its highest score.
@@ -1019,27 +1196,6 @@ pub(crate) fn path_of(graph: &GraphSet, topo: &Topo, nodes: &[usize], edges: &[u
         nodes.iter().map(|v| graph.nodes[*v].id.clone()).collect(),
         edges.iter().map(|k| graph.edges[topo.edge_at[*k]].id.clone()).collect(),
     )
-}
-
-/// The nodes marked in `keep` and the edges between them.
-fn subgraph(graph: &GraphSet, topo: &Topo, keep: &[bool]) -> GraphSet {
-    let nodes: Vec<_> = graph.nodes.iter().enumerate().filter(|(i, _)| keep[*i]).map(|(_, n)| n.clone()).collect();
-    let edges: Vec<_> = topo
-        .ends
-        .iter()
-        .enumerate()
-        .filter(|(_, (a, b))| keep[*a] && keep[*b])
-        .map(|(k, _)| graph.edges[topo.edge_at[k]].clone())
-        .collect();
-    GraphSet {
-        schema: schema_of(&nodes, &edges),
-        nodes,
-        edges,
-        paths: None,
-        truncated: graph.truncated.clone(),
-        notices: graph.notices.clone(),
-        suggested: None,
-    }
 }
 
 #[cfg(test)]
@@ -1309,6 +1465,107 @@ mod tests {
             let _ = apply(&step(&case["step"]), &g, &Control::unbounded());
             assert_eq!(g, before, "{}", case["name"]);
         }
+    }
+
+    /// A step on a graph it may keep (`apply_owned`, what the query route does) answers exactly
+    /// what it answers on a borrowed one, and a failed step gives the graph back unchanged.
+    #[test]
+    fn owned_and_borrowed_graphs_answer_the_same() {
+        for case in cases()["algorithms"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let kind = step(&case["step"]);
+            let g = graph(case["graph"].as_str().unwrap());
+            let borrowed = apply(&kind, &g, &Control::unbounded());
+            match (borrowed, apply_owned(&kind, g.clone(), &Control::unbounded())) {
+                (Ok(a), Ok(b)) => assert_eq!(a, b, "{name}"),
+                (Err(a), Err((back, b))) => {
+                    assert_eq!((a.reason, a.params), (b.reason, b.params), "{name}");
+                    assert_eq!(*back, g, "{name}: the graph comes back as it was");
+                }
+                (a, b) => panic!("{name}: {a:?} / {b:?}"),
+            }
+        }
+    }
+
+    /// A step whose answer has the name of a property its summary reads (`name`) writes it only
+    /// after the summary read the graph as it came, owned or borrowed; a step that keeps part of
+    /// the graph keeps the same part either way.
+    #[test]
+    fn summaries_read_the_graph_as_it_came() {
+        let mut g = graph("diamond");
+        for n in &mut g.nodes {
+            n.properties.insert("name".into(), json!(format!("Node {}", n.id)));
+        }
+        let names: Vec<String> = (0..g.nodes.len()).map(|v| display(&g, v)).collect();
+        let mut read = 0;
+        let cases = [
+            json!({ "type": "centrality", "measure": "pageRank", "name": "name" }),
+            json!({ "type": "articulationPoints", "name": "name" }),
+            json!({ "type": "reachable", "from": [g.nodes[0].id], "maxHops": 1, "name": "name" }),
+            json!({ "type": "paths", "mode": "shortest", "from": g.nodes[0].id, "to": g.nodes[g.nodes.len() - 1].id, "name": "name" }),
+            json!({ "type": "kCore", "k": 2, "name": "name" }),
+        ];
+        for v in cases {
+            let kind = step(&v);
+            let (out, s) = apply(&kind, &g, &Control::unbounded()).unwrap();
+            assert_eq!((out.clone(), s.clone()), apply_owned(&kind, g.clone(), &Control::unbounded()).unwrap(), "{v}");
+            for key in ["top", "first", "from", "to"] {
+                if let Some(text) = s.values.get(key).and_then(Value::as_str) {
+                    assert!(names.iter().any(|n| n == text), "{v}: {key} {text} is a name of the graph as it came");
+                    read += 1;
+                }
+            }
+        }
+        assert!(read >= 4, "the summaries name nodes: {read}");
+    }
+
+    /// The schema of an answer: labels, edge types and the property keys per label, each once and
+    /// sorted, however the nodes and edges come.
+    #[test]
+    fn schema_lists_each_name_once_in_order() {
+        let g: GraphSet = serde_json::from_value(json!({
+            "nodes": [{ "id": "1", "labels": ["P", "C"], "properties": { "z": 1, "a": 2 } },
+                      { "id": "2", "labels": ["C"], "properties": { "m": 1 } },
+                      { "id": "3", "labels": [], "properties": { "q": 1 } }],
+            "edges": [{ "id": "e1", "type": "B", "from": "1", "to": "2", "properties": {} },
+                      { "id": "e2", "type": "A", "from": "1", "to": "2", "properties": {} },
+                      { "id": "e3", "type": "B", "from": "2", "to": "1", "properties": {} },
+                      { "id": "e4", "type": "B", "from": "2", "to": "1", "properties": {} }],
+            "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} }
+        }))
+        .unwrap();
+        let schema = schema_of(&g.nodes, &g.edges);
+        assert_eq!(schema.labels, ["C", "P"]);
+        assert_eq!(schema.edge_types, ["A", "B"]);
+        assert_eq!(schema.property_keys["C"], ["a", "m", "z"]);
+        assert_eq!(schema.property_keys["P"], ["a", "z"]);
+        assert_eq!(schema.property_keys.len(), 2);
+    }
+
+    /// The topology lists each node's neighbours in the order of the edges, along and against
+    /// them, with nodes without edges and edges to unknown nodes left out.
+    #[test]
+    fn topology_keeps_the_order_of_the_edges() {
+        let g: GraphSet = serde_json::from_value(json!({
+            "nodes": [{ "id": "a", "labels": [], "properties": {} }, { "id": "b", "labels": [], "properties": {} },
+                      { "id": "c", "labels": [], "properties": {} }, { "id": "d", "labels": [], "properties": {} }],
+            "edges": [{ "id": "e1", "type": "T", "from": "b", "to": "a", "properties": {} },
+                      { "id": "e2", "type": "T", "from": "a", "to": "c", "properties": {} },
+                      { "id": "e3", "type": "T", "from": "a", "to": "x", "properties": {} },
+                      { "id": "e4", "type": "T", "from": "a", "to": "b", "properties": {} },
+                      { "id": "e5", "type": "T", "from": "c", "to": "c", "properties": {} }],
+            "schema": { "labels": [], "edgeTypes": [], "propertyKeys": {} }
+        }))
+        .unwrap();
+        let topo = Topo::build(&g, None, &[]).unwrap();
+        assert_eq!(topo.edge_at, [0, 1, 3, 4]);
+        assert_eq!(&topo.out[0], &[(2, 1), (1, 2)]);
+        assert_eq!(&topo.inn[0], &[(1, 0)]);
+        assert_eq!(&topo.out[1], &[(0, 0)]);
+        assert_eq!(&topo.inn[2], &[(0, 1), (2, 3)]);
+        assert!(topo.out[3].is_empty() && topo.inn[3].is_empty());
+        let both: Vec<_> = topo.around(2, Direction::Both).collect();
+        assert_eq!(both, [(2, 3), (0, 1), (2, 3)], "a loop twice for both directions");
     }
 
     /// A chain of light edges and one heavy shortcut: within fewer edges the shortcut is the

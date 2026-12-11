@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 
-use super::graph_results::blocking;
+use super::graph_results::{Lane, blocking_in};
 use super::support::QueryParams;
 use super::table::{RouteDef, route};
 use crate::app::AppState;
@@ -630,7 +630,7 @@ impl Driver {
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
         self.extras(ref_id, &held).await;
-        let summary = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await;
+        let summary = summary_of(&held).await;
         match summary {
             Ok(summary) => {
                 self.send(&summary_line(ref_id, false, &summary)).await;
@@ -672,6 +672,14 @@ fn extra_lines(ref_id: &str, held: &Held) -> Vec<Value> {
         lines.push(json!({ "type": "suggested", "refId": ref_id, "items": suggested }));
     }
     lines
+}
+
+/// The overview by label of `held`, in the turns of whom it is held for: a public link's in the
+/// visitors' (`graph_results::Lane`).
+async fn summary_of(held: &Arc<Held>) -> crate::error::ApiResult<groups::GraphSummary> {
+    let lane = if matches!(held.owner, Owner::Link { .. }) { Lane::Visitors } else { Lane::Members };
+    let held = held.clone();
+    blocking_in(lane, move || groups::summary(&held, &Default::default())).await
 }
 
 /// A `summary` line: the groups of a query's result, `partial` while it is still being read.
@@ -721,7 +729,7 @@ async fn replay_lines(state: &AppState, helds: Vec<Arc<Held>>) -> Vec<Bytes> {
         if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
             end["truncated"] = t;
         }
-        if let Ok(summary) = blocking(held.clone(), |h| groups::summary(h, &Default::default())).await {
+        if let Ok(summary) = summary_of(&held).await {
             lines.push(line(&summary_line(&ref_id, false, &summary)));
         }
         lines.push(line(&end));

@@ -860,7 +860,14 @@ variables?: Record<string, unknown>, expiresAt?: number,
 /**
  * A public snapshot gets a token; it needs `dashboards:public`. Default `false`.
  */
-public?: boolean, };
+public?: boolean, 
+/**
+ * What the canvas of a network or hierarchy panel with a held graph result draws, by panel
+ * id (board Graph087, D19): its levels, divided and open groups and pulled-out nodes. The
+ * snapshot keeps that view of the result, not the whole result; a large result of a panel
+ * without one keeps its overview by label.
+ */
+graphViews?: Record<string, unknown>, };
 
 export type CreatedSnapshot = { snapshot: SnapshotSummary, 
 /**

@@ -54,6 +54,22 @@ export interface LabelRoomSource {
 /** At most this many labels are checked per frame, the best ranked first; the rest wait. */
 export const MAX_CHECKED_LABELS = 400;
 
+/**
+ * Reads the renderer's display data of nodes without copying it. `getNodeDisplayData` returns a
+ * copy of every field (some 25 per node), which for checks over every node of a large graph on
+ * each frame cost more than the check itself; the data is only read here, never changed. Falls
+ * back to the copy when Sigma no longer keeps its cache where this expects (an upgrade).
+ */
+export function displayDataOf(renderer: Sigma): (key: string) => NodeDisplayData | undefined {
+  const cache = (
+    renderer as unknown as { internals?: { nodeDataCache?: Record<string, NodeDisplayData> } }
+  ).internals?.nodeDataCache;
+  if (cache === undefined || cache === null || typeof cache !== "object") {
+    return (key) => renderer.getNodeDisplayData(key);
+  }
+  return (key) => cache[key];
+}
+
 /** A box in the renderer's viewport around a drawn label, from Sigma's own label box. */
 function viewportBox(x: number, y: number, box: Box): Box {
   return { minX: x + box.minX, maxX: x + box.maxX, minY: y + box.minY, maxY: y + box.maxY };
@@ -72,11 +88,12 @@ export function collidingLabels(
   source: LabelRoomSource,
 ): number[] {
   const { width, height } = renderer.getDimensions();
+  const displayData = displayDataOf(renderer);
   // The wanted labels first, best ranked first; beyond MAX_CHECKED_LABELS they wait.
   const wanted: (WantedLabel & { rank: number })[] = [];
   for (const key of displayed) {
     const index = Number(key);
-    const data = renderer.getNodeDisplayData(key);
+    const data = displayData(key);
     if (data === undefined) continue;
     const point = renderer.framedGraphToViewport(data);
     const box = labelBox(data, renderer.scaleSize(data.size));
@@ -95,7 +112,7 @@ export function collidingLabels(
   for (const label of labels) near.add(label.box, true);
   const nodes: DrawnNode[] = [];
   for (const key of renderer.getGraph().nodes()) {
-    const data = renderer.getNodeDisplayData(key);
+    const data = displayData(key);
     if (data === undefined || data.visibility === "hidden") continue;
     const point = renderer.framedGraphToViewport(data);
     const radius = renderer.scaleSize(data.size);

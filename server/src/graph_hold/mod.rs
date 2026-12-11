@@ -21,6 +21,7 @@
 //! load balancer, a request for a result that another server (or an earlier run of this one)
 //! holds answers `graph.result_gone` with `cause: elsewhere`, and the UI reads again (D22).
 
+pub mod frozen;
 pub mod groups;
 pub mod rows;
 pub mod saved;

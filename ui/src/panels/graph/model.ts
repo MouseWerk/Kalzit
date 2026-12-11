@@ -1,5 +1,6 @@
 import type { GraphPath, GraphSet, Notice } from "../../api/generated/shapes";
 import { graphExtras, nodeCaption, normalizeGraph, readNumber, readTime } from "./adapter";
+import { IdTable } from "./idTable";
 
 /** Node colors cycle through this many palette entries (`--chart-1` ... `--chart-8`). */
 export const GRAPH_COLORS = 8;
@@ -98,7 +99,10 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
   // Results reach 100,000 nodes and 500,000 edges, of which the panel keeps a part: nodes and
   // edges are gathered by position (a node's place in `nodeIdList`), each id looked up once, and a
   // node's labels and properties are the result's own until a later result adds to them.
-  const nodeAt = new Map<string, number>();
+  // Node positions by id: the ends of every edge are looked up here (idTable.ts says how).
+  const nodeAt = new IdTable(
+    sets.flatMap((raw) => (Array.isArray(raw.nodes) ? raw.nodes.map((node) => node.id) : [])),
+  );
   const nodeIdList: string[] = [];
   const nodeLabels: string[][] = [];
   const nodeProps: Record<string, unknown>[] = [];
@@ -221,10 +225,31 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
   const keptAt = new Int32Array(count);
   let keptCount = count;
   if (count > limit) {
-    const order = Uint32Array.from({ length: count }, (_, i) => i);
-    order.sort((a, b) => (fullDegree[b] as number) - (fullDegree[a] as number) || a - b);
+    // The `limit` best connected, ties in the order of the result, without sorting: every node
+    // above the degree where the limit falls, and those at that degree in order until it is full.
+    let top = 0;
+    for (let i = 0; i < count; i++) top = Math.max(top, fullDegree[i] as number);
+    const atDegree = new Uint32Array(top + 1);
+    for (let i = 0; i < count; i++) {
+      const d = fullDegree[i] as number;
+      atDegree[d] = (atDegree[d] as number) + 1;
+    }
+    let cutDegree = top;
+    let above = 0;
+    while (cutDegree > 0 && above + (atDegree[cutDegree] as number) < limit) {
+      above += atDegree[cutDegree] as number;
+      cutDegree--;
+    }
+    let room = limit - above;
     keptAt.fill(-1);
-    for (let i = 0; i < limit; i++) keptAt[order[i] as number] = 0;
+    for (let i = 0; i < count; i++) {
+      const d = fullDegree[i] as number;
+      if (d > cutDegree) keptAt[i] = 0;
+      else if (d === cutDegree && room > 0) {
+        keptAt[i] = 0;
+        room--;
+      }
+    }
     keptCount = limit;
   }
   let next = 0;
@@ -257,14 +282,19 @@ export function buildGraphModel(sets: readonly GraphSet[], options: ModelOptions
   }
 
   // The kept edges, a repeated id as the later edge in the place of the first.
-  const keptEdges: number[] = [];
-  const keptEdgeAt = new Map<string, number>();
+  const candidates: number[] = [];
   for (let e = 0; e < edgeList.length; e++) {
     const sourceAt = from[e] as number;
     const targetAt = to[e] as number;
-    if (sourceAt < 0 || targetAt < 0 || keptAt[sourceAt] === -1 || keptAt[targetAt] === -1) {
-      continue;
+    if (sourceAt >= 0 && targetAt >= 0 && keptAt[sourceAt] !== -1 && keptAt[targetAt] !== -1) {
+      candidates.push(e);
     }
+  }
+  const keptEdges: number[] = [];
+  const keptEdgeAt = new IdTable(
+    candidates.map((e) => (edgeList[e] as GraphSet["edges"][number]).id),
+  );
+  for (const e of candidates) {
     const id = (edgeList[e] as GraphSet["edges"][number]).id;
     const at = keptEdgeAt.get(id);
     if (at === undefined) {

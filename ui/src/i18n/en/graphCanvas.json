@@ -803,6 +803,8 @@
   "graphCanvas.held.notYet": "Filters and the time bar are not available for held results yet.",
   "graphCanvas.held.moreHeld": "Kalzit does not draw this panel’s other large results ({count}) here, only the first.",
   "graphCanvas.held.reread": "Read again",
+  "graphCanvas.held.frozenClosed": "{name} was closed when the snapshot was made. The snapshot holds the overview and {count} shown nodes. To open {name}, open the dashboard.",
+  "graphCanvas.held.toDashboard": "To the dashboard",
   "graphCanvas.held.announce.opened": "{name} opened: {nodes} nodes. {taken} of {limit} places taken.",
   "graphCanvas.held.announce.divided": "{name} ({nodes} nodes) shows its next level.",
   "graphCanvas.held.announce.closed": "{name} closed.",

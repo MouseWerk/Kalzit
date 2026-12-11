@@ -13,7 +13,7 @@
 //! dashboard or page, no library panel or saved analysis id. Answers lose the executed statement,
 //! paging cursors and error details.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::locks::MutexExt;
 
@@ -426,6 +426,11 @@ impl Sharing {
             Err(_) => Err(busy()),
         }
     }
+    /// How long a visitor's request waits for a slot (`PUBLIC_SLOT_WAIT`).
+    pub fn public_wait(&self) -> std::time::Duration {
+        *self.public_wait.lock_or_recover()
+    }
+
     /// Takes every public slot of `org_id`, and makes a request wait `public_wait` for one: for
     /// tests of a busy organization.
     #[doc(hidden)]
@@ -504,7 +509,8 @@ impl Drop for Waiter {
     }
 }
 
-fn busy() -> ApiError {
+/// `sharing.busy`: the organization's slots for visitors stayed busy.
+pub fn busy() -> ApiError {
     ApiError::rate_limited("shared dashboards of this organization are busy; try again in a moment", RETRY_BUSY)
         .because("sharing.busy")
 }
@@ -1067,7 +1073,7 @@ const MAP_GEOHASH_ALPHABET: &str = "0123456789bcdefghjkmnpqrstuvwxyz";
 const MAP_MAX_DEPTH: usize = 8;
 
 /// Sets the flag when the request that runs steps goes away, so the blocking run stops.
-struct CancelOnDrop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+pub(crate) struct CancelOnDrop(pub(crate) std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
@@ -1092,6 +1098,29 @@ pub async fn shown_response(
     panel: &model::Panel,
     response: QueryResponse,
 ) -> ApiResult<(QueryResponse, bool)> {
+    shown_response_as(state, panel, response, Drawn::Nodes).await
+}
+
+/// How a graph panel draws an answer, for what of it a shared page may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// Node by node, up to its node limit: only the nodes it draws go out.
+    Nodes,
+    /// As a held result's groups when a graph is larger than the server sends whole
+    /// (`graph_hold::HOLD_FROM_NODES`; board Graph087, D18 and D19): visitors and snapshot
+    /// readers see the overview of all nodes and may open its groups, so no node is cut for the
+    /// node limit. Hidden queries, steps and properties are trimmed as for `Nodes`.
+    Groups,
+}
+
+/// `shown_response` for a panel that draws its answer as `drawn` says: public streams and
+/// snapshots of graph panels, whose large results are held and grouped.
+pub async fn shown_response_as(
+    state: &AppState,
+    panel: &model::Panel,
+    response: QueryResponse,
+    drawn: Drawn,
+) -> ApiResult<(QueryResponse, bool)> {
     let timeout = crate::settings::get(state, "datasources.query_timeout_secs").await?.as_u64().unwrap_or(30);
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let keepable = |r: QueryResponse| {
@@ -1105,11 +1134,11 @@ pub async fn shown_response(
     if !has_steps {
         // Trimming a large graph still takes its time, off the request threads.
         if graph_items(&response) <= BLOCKING_GRAPH_ITEMS {
-            return Ok(keepable(shown(panel, response, timeout, cancelled)));
+            return Ok(keepable(shown_as(panel, response, timeout, cancelled, drawn)));
         }
         let panel = panel.clone();
         let _cancel = CancelOnDrop(cancelled.clone());
-        return tokio::task::spawn_blocking(move || keepable(shown(&panel, response, timeout, cancelled)))
+        return tokio::task::spawn_blocking(move || keepable(shown_as(&panel, response, timeout, cancelled, drawn)))
             .await
             .map_err(|e| ApiError::internal("sharing", e));
     }
@@ -1123,7 +1152,7 @@ pub async fn shown_response(
     let _cancel = CancelOnDrop(cancelled.clone());
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
-        keepable(shown(&panel, response, timeout, cancelled))
+        keepable(shown_as(&panel, response, timeout, cancelled, drawn))
     })
     .await
     .map_err(|e| ApiError::internal("sharing", e))
@@ -1163,11 +1192,23 @@ fn neutral_failure() -> QueryOutcome {
     }
 }
 
+/// `shown_as` for a panel that draws node by node.
+#[cfg(test)]
 fn shown(
+    panel: &model::Panel,
+    response: QueryResponse,
+    timeout_secs: u64,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> QueryResponse {
+    shown_as(panel, response, timeout_secs, cancelled, Drawn::Nodes)
+}
+
+fn shown_as(
     panel: &model::Panel,
     mut response: QueryResponse,
     timeout_secs: u64,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    drawn: Drawn,
 ) -> QueryResponse {
     use crate::analysis::steps::{self, Control, Input};
     let hidden: BTreeSet<&str> = panel.targets.iter().filter(|t| t.hide).map(|t| t.ref_id.as_str()).collect();
@@ -1223,13 +1264,7 @@ fn shown(
     if GRAPH_PANELS.contains(&panel.kind.as_str()) {
         // The nodes the panel draws, as the page puts them together (`buildGraphModel`): only
         // they and the edges between them go out.
-        // A path panel has no node limit of its own and draws up to `MAX_NODE_LIMIT`
-        // (`ui/src/panels/path/PathPanel.tsx`).
-        let limit = if panel.kind == PATH_PANEL {
-            u64::from(crate::dashboards::panel_options::MAX_NODE_LIMIT)
-        } else {
-            panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT)
-        };
+        let limit = node_limit(panel);
         let order: Vec<&str> = panel
             .targets
             .iter()
@@ -1249,7 +1284,13 @@ fn shown(
                     _ => None,
                 })
                 .collect();
-            drawn_nodes(&graphs, usize::try_from(limit).unwrap_or(usize::MAX))
+            // A graph the page draws as groups shows all its nodes (`Drawn::Groups`); the panel's
+            // other graphs are cut as the canvas cuts them.
+            if drawn == Drawn::Groups && panel.kind != PATH_PANEL {
+                held_drawing(&graphs, limit)
+            } else {
+                drawn_nodes(&graphs, Some(limit), &vec![false; graphs.len()])
+            }
         };
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
@@ -1468,6 +1509,20 @@ impl Cut {
         Self { nodes, edges, paths: Some(kept) }
     }
 
+    /// The nodes and edges of the result at `index` that go out (`apply`), without changing it.
+    fn counts(&self, graph: &crate::shapes::GraphSet, index: usize) -> (usize, usize) {
+        let nodes = graph.nodes.iter().filter(|node| self.nodes.contains(&node.id)).count();
+        let edges = graph
+            .edges
+            .iter()
+            .enumerate()
+            .filter(|(position, edge)| {
+                self.edges.get(&edge.id).is_some_and(|slot| slot.out && slot.first == (index, *position))
+            })
+            .count();
+        (nodes, edges)
+    }
+
     /// Leaves out of the result at `index` what the page does not show: other nodes, the copies
     /// of an edge but the one in its first place (holding its last content), suggested edges
     /// (no panel draws them), and on a path panel the paths after the shown ones, which stay as
@@ -1636,16 +1691,24 @@ struct DrawnNode {
 /// The properties of the nodes a graph panel draws, as `buildGraphModel` in
 /// `ui/src/panels/graph/model.ts` puts them together: the results in the order of the panel's
 /// queries, a node repeated by id taking the later properties over the earlier ones, then cut to
-/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken within
-/// 1 and `MAX_NODE_LIMIT`, as the panel takes it.
-fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNode> {
+/// the `limit` best connected nodes (ties keep the order of the results); `limit` is taken up to
+/// `MAX_NODE_LIMIT`, as the panel takes it.
+fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: Option<usize>, held: &[bool]) -> Vec<DrawnNode> {
     let max = usize::try_from(crate::dashboards::panel_options::MAX_NODE_LIMIT).unwrap_or(usize::MAX);
-    let limit = limit.clamp(1, max);
+    // `None`: every node (a graph drawn as groups). `Some(0)`: none but the held graphs' (their
+    // overview takes every place); a panel's own limit is at least 1 (`node_limit`).
+    let limit = limit.map_or(usize::MAX, |l| l.min(max));
     let mut order: Vec<&str> = Vec::new();
     let mut nodes: HashMap<&str, DrawnNode> = HashMap::new();
     let mut edges: HashMap<&str, (&str, &str)> = HashMap::new();
+    // The nodes of held graphs (`held`): all of them go out, the limit counts the others.
+    let mut pinned: HashSet<&str> = HashSet::new();
     for (index, graph) in graphs.iter().enumerate() {
+        let whole = held.get(index).copied().unwrap_or(false);
         for node in &graph.nodes {
+            if whole {
+                pinned.insert(node.id.as_str());
+            }
             let drawn = nodes.entry(node.id.as_str()).or_insert_with(|| {
                 order.push(node.id.as_str());
                 DrawnNode { id: node.id.clone(), properties: BTreeMap::new(), last: BTreeMap::new() }
@@ -1659,8 +1722,9 @@ fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNo
             edges.insert(edge.id.as_str(), (edge.from.as_str(), edge.to.as_str()));
         }
     }
-    let mut kept: Vec<usize> = (0..order.len()).collect();
-    if order.len() > limit {
+    let (mut kept, free): (Vec<usize>, Vec<usize>) = (0..order.len()).partition(|i| pinned.contains(order[*i]));
+    let mut free = free;
+    if free.len() > limit {
         let position: HashMap<&str, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         let mut degree = vec![0u32; order.len()];
         for (from, to) in edges.values() {
@@ -1669,11 +1733,74 @@ fn drawn_nodes(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNo
                 degree[t] += 1;
             }
         }
-        kept.sort_by(|a, b| degree[*b].cmp(&degree[*a]).then(a.cmp(b)));
-        kept.truncate(limit);
-        kept.sort_unstable();
+        free.sort_by(|a, b| degree[*b].cmp(&degree[*a]).then(a.cmp(b)));
+        free.truncate(limit);
     }
+    kept.extend(free);
+    kept.sort_unstable();
     kept.into_iter().filter_map(|i| nodes.remove(order[i])).collect()
+}
+
+/// The nodes a panel draws whose page draws large graphs as groups (`Drawn::Groups`): a graph
+/// that goes out held (more than `HOLD_FROM_NODES` nodes or `HOLD_FROM_EDGES` edges once trimmed,
+/// as `routes::graph_stream` decides on what goes out) keeps all its nodes; the others are cut
+/// to the panel's `limit` as the canvas cuts them, less the places the held graphs' overview
+/// takes (one per label group, `placesTaken` in `ui/src/panels/graph/held/heldView.ts`). A graph
+/// that is large only by edges the cut leaves out is not held, and is cut too.
+fn held_drawing(graphs: &[&crate::shapes::GraphSet], limit: usize) -> Vec<DrawnNode> {
+    let large = |cut: &Cut, held: &[bool]| -> Vec<bool> {
+        graphs
+            .iter()
+            .enumerate()
+            .map(|(index, graph)| {
+                held[index] && {
+                    let (nodes, edges) = cut.counts(graph, index);
+                    nodes > crate::graph_hold::HOLD_FROM_NODES || edges > crate::graph_hold::HOLD_FROM_EDGES
+                }
+            })
+            .collect()
+    };
+    let ids = |drawn: &[DrawnNode]| drawn.iter().map(|node| node.id.clone()).collect::<BTreeSet<String>>();
+    // What would go out uncut decides which graphs may be held at all.
+    let everything = drawn_nodes(graphs, None, &vec![false; graphs.len()]);
+    let mut held = large(&Cut::of(graphs, ids(&everything), false), &vec![true; graphs.len()]);
+    // Cutting the others can leave a held graph's edges to them out: until nothing changes.
+    while held.iter().any(|h| *h) {
+        let places = overview_places(graphs, &held);
+        // No place left beside the overview: none of the other graphs' nodes (the canvas draws none).
+        let drawn = drawn_nodes(graphs, Some(limit.saturating_sub(places)), &held);
+        let still = large(&Cut::of(graphs, ids(&drawn), false), &held);
+        if still == held {
+            return drawn;
+        }
+        held = still;
+    }
+    drawn_nodes(graphs, Some(limit), &held)
+}
+
+/// The places the overview of the held graphs takes on the canvas at first: one per label group
+/// (the first label of a node, or none).
+fn overview_places(graphs: &[&crate::shapes::GraphSet], held: &[bool]) -> usize {
+    let mut labels: HashSet<Option<&str>> = HashSet::new();
+    for (graph, held) in graphs.iter().zip(held) {
+        if *held {
+            labels.extend(graph.nodes.iter().map(|n| n.labels.first().map(String::as_str)));
+        }
+    }
+    labels.len()
+}
+
+/// The places a graph panel draws: its node limit, between 1 and `MAX_NODE_LIMIT` (the
+/// browser's `parseGraphOptions`). A path panel has no node limit of its own and draws up to
+/// `MAX_NODE_LIMIT` (`ui/src/panels/path/PathPanel.tsx`).
+pub fn node_limit(panel: &model::Panel) -> usize {
+    let max = u64::from(crate::dashboards::panel_options::MAX_NODE_LIMIT);
+    let limit = if panel.kind == PATH_PANEL {
+        max
+    } else {
+        panel.options.get("nodeLimit").and_then(Value::as_u64).unwrap_or(DEFAULT_NODE_LIMIT).clamp(1, max)
+    };
+    usize::try_from(limit).unwrap_or(usize::MAX)
 }
 
 /// A `point` value as its two coordinates (`readPoint` in the UI).
@@ -3724,5 +3851,61 @@ mod tests {
         assert_eq!((r.from, r.to), (1_800_000_060_000, 1_800_000_060_000));
         let r = round_range(TimeRange { from: 1_800_000_000_000, to: 1_800_000_120_001 });
         assert_eq!((r.from, r.to), (1_800_000_000_000, 1_800_000_180_000));
+    }
+
+    fn set_of(
+        prefix: &str,
+        label: &str,
+        nodes: usize,
+        edges: impl Iterator<Item = (String, String)>,
+    ) -> crate::shapes::GraphSet {
+        crate::shapes::GraphSet {
+            nodes: (0..nodes)
+                .map(|i| crate::shapes::Node {
+                    id: format!("{prefix}{i}"),
+                    labels: vec![label.to_string()],
+                    properties: BTreeMap::new(),
+                })
+                .collect(),
+            edges: edges
+                .enumerate()
+                .map(|(j, (from, to))| crate::shapes::Edge {
+                    id: format!("{prefix}e{j}"),
+                    edge_type: "K".into(),
+                    from,
+                    to,
+                    properties: BTreeMap::new(),
+                })
+                .collect(),
+            ..crate::shapes::GraphSet::default()
+        }
+    }
+
+    #[test]
+    fn only_a_graph_held_once_trimmed_keeps_all_its_nodes_and_the_others_are_cut() {
+        let chain = |prefix: &'static str, n: usize| {
+            (1..n).map(move |i| (format!("{prefix}{}", i - 1), format!("{prefix}{i}")))
+        };
+        let large = set_of("L", "Kunde", crate::graph_hold::HOLD_FROM_NODES + 1, std::iter::empty());
+        let small = set_of("S", "Klein", 300, chain("S", 300));
+        let drawn = held_drawing(&[&large, &small], 100);
+        let count = |prefix: &str| drawn.iter().filter(|n| n.id.starts_with(prefix)).count();
+        assert_eq!(count("L"), crate::graph_hold::HOLD_FROM_NODES + 1);
+        // The overview of the held graph takes one place (one label).
+        assert_eq!(count("S"), 99);
+        // Its overview takes every place: no node of the other graph goes out, not even one.
+        let drawn = held_drawing(&[&large, &small], 1);
+        assert_eq!(drawn.iter().filter(|n| n.id.starts_with('S')).count(), 0);
+        assert_eq!(drawn.len(), crate::graph_hold::HOLD_FROM_NODES + 1);
+
+        // Large only by edges to nodes no result holds: not held, so cut with the others.
+        let dangling = set_of(
+            "D",
+            "Kunde",
+            10,
+            (0..=crate::graph_hold::HOLD_FROM_EDGES).map(|j| ("D0".to_string(), format!("X{j}"))),
+        );
+        let drawn = held_drawing(&[&dangling, &small], 5);
+        assert_eq!(drawn.len(), 5);
     }
 }

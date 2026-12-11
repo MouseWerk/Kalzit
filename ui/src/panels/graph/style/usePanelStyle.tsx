@@ -47,8 +47,18 @@ export function usePanelStyle({
   const style = own ?? options.style;
   const drawn = readableStyle(style);
   const { evaluation, styled } = useGraphStyle(model, view, drawn);
-  const items = useMemo(() => ({ nodes: nodeItems(model), edges: edgeItems(model) }), [model]);
-  const vocabulary = useMemo(() => vocabularyOf(model), [model]);
+  // What the sheet offers, read from every node and edge: only while it is open, so a large
+  // graph's first drawing does not wait for it.
+  const offered = useMemo(
+    () =>
+      open
+        ? {
+            items: { nodes: nodeItems(model), edges: edgeItems(model) },
+            vocabulary: vocabularyOf(model),
+          }
+        : null,
+    [open, model],
+  );
   const saves = host.editOptions !== undefined;
 
   // The newest rules and options and the way to apply rules, for the steps of the history,
@@ -79,19 +89,20 @@ export function usePanelStyle({
     );
   };
 
-  const sheet: ReactNode = open ? (
-    <StyleSheet
-      saves={saves}
-      changed={own !== null}
-      onReset={() => setOwn(null)}
-      onClose={() => setOpen(false)}
-      rules={style}
-      onChange={change}
-      items={items}
-      vocabulary={vocabulary}
-      basis={basisText(t, options)}
-    />
-  ) : null;
+  const sheet: ReactNode =
+    offered !== null ? (
+      <StyleSheet
+        saves={saves}
+        changed={own !== null}
+        onReset={() => setOwn(null)}
+        onClose={() => setOpen(false)}
+        rules={style}
+        onChange={change}
+        items={offered.items}
+        vocabulary={offered.vocabulary}
+        basis={basisText(t, options)}
+      />
+    ) : null;
 
   const legend: ReactNode =
     evaluation === null ? null : (

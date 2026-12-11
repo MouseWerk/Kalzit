@@ -7,6 +7,7 @@ import { buttonClass } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n/i18n";
+import { withBase } from "../../lib/basePath";
 import { useCurrentOrg } from "../../org/useOrg";
 import { LoadState } from "../admin/components/Section";
 import { snapshotQuery } from "./api";
@@ -123,7 +124,12 @@ export function SnapshotPage() {
           )}
         </span>
       </p>
-      <FrozenBoard dashboard={dashboard} results={results} range={snapshot.timeRange} />
+      <FrozenBoard
+        dashboard={dashboard}
+        results={results}
+        range={snapshot.timeRange}
+        dashboardHref={withBase(`/dashboards/${encodeURIComponent(snapshot.dashboardId)}`)}
+      />
     </div>
   );
 }
