@@ -75,6 +75,21 @@ impl HeldView {
         Ok(())
     }
 
+    /// Drops the ids Kalzit would not keep (empty, too long, with a control character, a group id
+    /// without `g:`, or named twice), so one bad id, from a crafted link for instance, costs only
+    /// itself and not the rest of a person's kept state. Levels and list lengths stay for `check`.
+    pub fn tidy(&mut self) {
+        let keep = |list: &mut Vec<String>, groups: bool| {
+            let mut seen = std::collections::HashSet::new();
+            list.retain(|id| {
+                plain("", id, MAX_ID_CHARS).is_ok() && (!groups || id.starts_with("g:")) && seen.insert(id.clone())
+            });
+        };
+        keep(&mut self.open, true);
+        keep(&mut self.expand, true);
+        keep(&mut self.pulled, false);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.levels.is_empty() && self.open.is_empty() && self.expand.is_empty() && self.pulled.is_empty()
     }
@@ -105,5 +120,23 @@ mod tests {
         assert!(bad(json!({ "values": [] })).is_err(), "nothing else is kept");
         let many: Vec<String> = (0..=MAX_GROUPS).map(|i| format!("g:{i}")).collect();
         assert!(matches!(bad(json!({ "expand": many })), Ok(Err(_))));
+    }
+
+    #[test]
+    fn tidy_drops_only_the_ids_it_would_not_keep() {
+        let mut view: HeldView = serde_json::from_value(json!({
+            "levels": [{ "by": "label" }],
+            "open": ["g:Produkt", "g:A\u{7f}", "Produkt", "g:Produkt"],
+            "expand": ["g:B\u{85}", "g:Kunde"],
+            "pulled": ["4:abc:12", "4:\u{9f}", "", "4:abc:12"],
+        }))
+        .unwrap();
+        assert!(view.check("held").is_err(), "refused as it came");
+        view.tidy();
+        assert_eq!(view.open, vec!["g:Produkt".to_string()]);
+        assert_eq!(view.expand, vec!["g:Kunde".to_string()]);
+        assert_eq!(view.pulled, vec!["4:abc:12".to_string()]);
+        assert_eq!(view.levels.len(), 1, "the rest of the state stays");
+        assert_eq!(view.check("held"), Ok(()));
     }
 }

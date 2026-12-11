@@ -700,6 +700,7 @@ export async function readGraphs(
   const client = clientOf.get(owner);
   // Results another entry shows too (a panel sharing them) are neither replaced nor released.
   const own = (before?.ids ?? []).filter((id) => !claimed(id, owner));
+  const shared = (before?.ids ?? []).filter((id) => !own.includes(id));
   const [replaces, ...others] = own;
   try {
     const response = await run({
@@ -719,13 +720,23 @@ export async function readGraphs(
     const unowned =
       signal?.aborted === true ||
       (client !== undefined && client.getQueryCache().get(owner) === undefined);
+    // Whether this entry's state is still the one the read started from (`releaseOwner` may
+    // have taken it meanwhile, and released what it held).
+    const ours = lastHeld.get(owner) === before;
     if (unowned) {
       // Results another panel shows too stay held for it.
       const free = held.filter((id) => !claimed(id, owner));
       if (free.length > 0) releaseHeld(orgId, free, 1);
-      if (lastHeld.get(owner) === before) lastHeld.delete(owner);
+      if (ours) lastHeld.delete(owner);
     } else if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
     else lastHeld.delete(owner);
+    // A result this entry shared with another one was neither replaced nor released above. When
+    // panels sharing it read again together, each saw the other still holding it; the last one
+    // to finish finds nobody holding it any more and releases it.
+    if (before !== undefined && ours) {
+      const left = shared.filter((id) => !held.includes(id) && !claimed(id));
+      if (left.length > 0) releaseHeld(before.orgId, left, 1);
+    }
     return response;
   } finally {
     reading.finish();

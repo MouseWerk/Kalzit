@@ -499,6 +499,50 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     ]);
   });
 
+  it("releases a shared result once when the panels sharing it read again together", async () => {
+    const requests: { path: string; method: string }[] = [];
+    let answer: Record<string, string> = { A: "r_shared" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({ path: String(input), method: init?.method ?? "GET" });
+        if (init?.method === "DELETE") return new Response(null, { status: 204 });
+        return heldLines(answer);
+      }),
+    );
+    const panel = (id: string) => (options: Parameters<typeof runPanelQueryStreamed>[4]) =>
+      runPanelQueryStreamed(
+        "o1",
+        "d1",
+        id,
+        { timeRange: body.timeRange, variables: {}, cursors: {} },
+        { ...options, share: "page:4" },
+      );
+    await readGraphs("card-1", "both-1", "o1", panel("p1"), undefined);
+    await readGraphs("card-2", "both-2", "o1", panel("p2"), undefined);
+    // A refresh: both read again at once, each seeing the other still holding the old result.
+    answer = { A: "r_again" };
+    const reads = [
+      readGraphs("card-1", "both-1", "o1", panel("p1"), undefined),
+      readGraphs("card-2", "both-2", "o1", panel("p2"), undefined),
+    ];
+    await Promise.all(reads);
+    await flush();
+    const posts = requests.filter((r) => r.method === "POST").map((r) => r.path);
+    expect(posts.some((path) => path.includes("replaces="))).toBe(false);
+    // The old result is released once, by the last one to finish; the new one stays held.
+    expect(requests.filter((r) => r.method === "DELETE").map((r) => r.path)).toEqual([
+      "/api/orgs/o1/graph/results/r_shared",
+    ]);
+    releaseOwner("both-1");
+    releaseOwner("both-2");
+    await flush();
+    expect(requests.filter((r) => r.method === "DELETE").map((r) => r.path)).toEqual([
+      "/api/orgs/o1/graph/results/r_shared",
+      "/api/orgs/o1/graph/results/r_again",
+    ]);
+  });
+
   it("releases the replaced result after a stop, since what the stop kept takes its place", async () => {
     const requests: string[] = [];
     let next: "held" | "open" = "held";

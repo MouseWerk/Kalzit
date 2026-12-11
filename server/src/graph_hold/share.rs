@@ -6,7 +6,8 @@
 //! changes), share one read and one held result. The first panel reads; a panel that asks while
 //! that read is under way follows its counts and gets the same held results once it ends; a
 //! panel that asks later gets them at once. When the read does not end with every query held
-//! (an error, a small answer that went whole, a cancel), the others read for themselves.
+//! (an error, a small answer that went whole, a cancel), the others read for themselves: each
+//! follower then reads on its own, at the same time, without electing a new leader among them.
 //!
 //! The key is a hash of the person, the organization, the dashboard, the token and what decides
 //! the answer: the panel's stored queries, steps and query options, and the request's range,

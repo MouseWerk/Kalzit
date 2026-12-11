@@ -212,8 +212,15 @@ async fn put_state(
     State(state): State<AppState>,
     Extension(ctx): Extension<OrgCtx>,
     Path((_, dashboard_id, panel_id)): Path<(String, String, String)>,
-    JsonBody(body): JsonBody<ViewState>,
+    JsonBody(mut body): JsonBody<ViewState>,
 ) -> ApiResult<Json<ViewState>> {
+    // An id of the held view Kalzit would not keep goes alone; the rest of the state is kept.
+    if let Some(held) = &mut body.held {
+        held.tidy();
+        if held.is_empty() {
+            body.held = None;
+        }
+    }
     body.check(Limits::CEILING)?;
     check_panel(&state, &ctx, &dashboard_id, &panel_id).await?;
     // The organization's limits hold for new or changed filters; the same filters kept before an

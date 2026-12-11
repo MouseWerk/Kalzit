@@ -236,6 +236,10 @@ async fn panel(
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
     let replaces = replaced(&state, &owner, params.replaces.as_deref());
     let found = share.as_deref().and_then(|key| state.graph_results.shares.find(key));
+    // A panel answered from another panel's read counts as a run of its own, with the counts it
+    // shows, so a dashboard's usage does not depend on which panel led.
+    let usage =
+        PanelUsage { org_id: ctx.org_id.clone(), dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
     if let (Some(Found::Held(ids)), Some(key)) = (&found, &share) {
         match shared_results(&state, &owner, ids) {
             Some(helds) => {
@@ -243,6 +247,7 @@ async fn panel(
                     h.add_view(&panel_id);
                 }
                 release_shown(&state, replaces.as_deref(), ids);
+                usage.record(&state, &helds, 0).await;
                 return Ok(replay_all(&state, helds).await);
             }
             None => state.graph_results.shares.forget(key),
@@ -266,7 +271,7 @@ async fn panel(
     // The panel's steps and its trimming for readers run on complete answers only (M4).
     let hold = Hold { owner, origins, limits, keep_partial: false, quiet: false, share, replaces };
     if let Some(Found::Reading { tap, done }) = found {
-        return Ok(follow(state, hold, job, tap, done, viewer));
+        return Ok(follow(state, hold, job, tap, done, viewer, usage));
     }
     check_room(&state, &limits, hold.replaces.as_deref())?;
     Ok(respond(state, hold, job))
@@ -277,6 +282,28 @@ async fn panel(
 fn release_shown(state: &AppState, replaces: Option<&str>, shown: &[String]) {
     if let Some(id) = replaces.filter(|id| !shown.iter().any(|s| s == id)) {
         state.graph_results.remove(id);
+    }
+}
+
+/// The panel a shared read answers, for its usage.
+struct PanelUsage {
+    org_id: String,
+    dashboard_id: String,
+    panel_id: String,
+}
+
+impl PanelUsage {
+    /// Records a run of the panel answered from shared held results: their nodes and edges, as
+    /// a run that read them would count them; `ms` is how long the panel waited for them.
+    async fn record(&self, state: &AppState, helds: &[Arc<Held>], ms: i64) {
+        let count = helds.iter().map(|h| h.graph.nodes.len() + h.graph.edges.len()).sum::<usize>();
+        let run = crate::usage::PanelRun {
+            duration_ms: ms,
+            rows: i64::try_from(count).unwrap_or(i64::MAX),
+            error: false,
+            cache: crate::usage::Cache::NotUsed,
+        };
+        crate::usage::record_panel(state, &self.org_id, &self.dashboard_id, &self.panel_id, run).await;
     }
 }
 
@@ -296,6 +323,7 @@ fn follow(
     tap: Arc<StreamTap>,
     mut done: watch::Receiver<Done>,
     panel_id: String,
+    usage: PanelUsage,
 ) -> Response {
     let (tx, rx) = mpsc::channel::<Bytes>(QUEUED_LINES);
     tokio::spawn(crate::audit::carry(async move {
@@ -340,6 +368,8 @@ fn follow(
                 h.add_view(&panel_id);
             }
             release_shown(&state, hold.replaces.as_deref(), &ids);
+            let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            usage.record(&state, &helds, ms).await;
             for l in replay_lines(&state, helds).await {
                 if tx.send(l).await.is_err() {
                     return;

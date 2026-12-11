@@ -224,10 +224,33 @@ async fn a_viewer_keeps_what_they_opened_in_their_own_view_state() {
     assert!(r.status.is_success(), "{}", r.text());
     assert_eq!(t.get(&path, &viewer).await.json()["held"], held);
     assert!(t.get(&path, &t.owner).await.json().get("held").is_none(), "it is the viewer's alone");
-    let bad = json!({ "pinned": [], "selected": [], "held": { "open": ["Produkt"] } });
+    // An id Kalzit would not keep (a crafted link's, say) goes alone; the rest is kept.
+    let crafted = json!({ "pinned": ["n1"], "selected": [], "held": {
+        "open": ["Produkt", "g:Produkt", "g:A\u{85}"], "pulled": ["n42", "n\u{7f}"] } });
+    let r = t.send(Method::PUT, &path, Some(crafted), Some(&viewer)).await;
+    assert!(r.status.is_success(), "{}", r.text());
+    let kept = t.get(&path, &viewer).await.json();
+    assert_eq!(kept["held"], json!({ "open": ["g:Produkt"], "pulled": ["n42"] }));
+    assert_eq!(kept["pinned"], json!(["n1"]));
+    // A state that is wrong as a whole is still refused.
+    let bad =
+        json!({ "pinned": [], "selected": [], "held": { "levels": [{ "by": "property", "key": "x", "label": "A" }] } });
     let r = t.send(Method::PUT, &path, Some(bad), Some(&viewer)).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
     t.finish().await;
+}
+
+/// The panel runs recorded for usage so far, by panel id: (runs, rows).
+fn panel_runs(t: &T) -> std::collections::HashMap<String, (i64, i64)> {
+    let mut runs = std::collections::HashMap::new();
+    for (key, counts) in t.state.usage.take() {
+        if let crate::usage::Key::Panel { panel_id, .. } = key {
+            let entry = runs.entry(panel_id).or_insert((0, 0));
+            entry.0 += counts.count;
+            entry.1 += counts.rows;
+        }
+    }
+    runs
 }
 
 #[tokio::test]
@@ -250,6 +273,10 @@ async fn panels_with_the_same_query_share_one_held_result() {
     assert_eq!(result_id(&second.lines()), id, "the second panel shows the same result");
     assert_eq!(of_type(&second.lines(), "end")[0]["nodes"], 6_000);
     assert_eq!(t.state.graph_results.usage().1, 1, "one hold for both panels");
+    // Each panel counts a run in the usage, the one answered from the shared read too.
+    let runs = panel_runs(&t);
+    assert_eq!(runs.get("g1").map(|r| r.0), Some(1));
+    assert_eq!(runs.get("g2"), Some(&(1, 6_010)));
 
     // Another run of the dashboard (a refresh) reads again; another person reads their own.
     let third = stream("g2", "page-1:1", &viewer).await;
@@ -301,6 +328,9 @@ async fn a_panel_asking_while_the_same_read_runs_follows_it() {
     assert!(!of_type(&b, "progress").is_empty(), "the follower shows the read's counts");
     assert_eq!(b.last().unwrap()["type"], "done");
     assert_eq!(t.state.graph_results.usage().1, 1);
+    let runs = panel_runs(&t);
+    assert_eq!(runs.get("g1").map(|r| r.0), Some(1));
+    assert_eq!(runs.get("g2"), Some(&(1, 8_000)), "the follower counts its run");
     t.finish().await;
 }
 

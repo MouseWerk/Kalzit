@@ -51,13 +51,22 @@ export function levelTooLong(level: GroupLevel): boolean {
   return long(level.key) || long(level.label);
 }
 
-function hasControl(text: string): boolean {
-  return [...text].some((c) => (c.codePointAt(0) ?? 0) < 0x20);
+/** A control character (Unicode Cc, as the server's `char::is_control`): U+0000-001F, U+007F-009F. */
+export function hasControl(text: string): boolean {
+  return [...text].some((c) => {
+    const code = c.codePointAt(0) ?? 0;
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+  });
 }
 
 /** Group ids as the server keeps them: `g:`, no control characters. */
 function groupIds(value: unknown): string[] {
   return ids(value).filter((id) => id.startsWith("g:") && !hasControl(id));
+}
+
+/** Pulled-out node ids as the server keeps them: no control characters. */
+function nodeIds(value: readonly unknown[]): string[] {
+  return keepable(value.filter((id) => typeof id !== "string" || !hasControl(id)));
 }
 
 function readLevel(value: unknown): GroupLevel | null {
@@ -94,7 +103,7 @@ export function readSavedHeld(value: unknown): SavedHeld | null {
     levels: readLevels(value.levels),
     open: groupIds(value.open),
     expand: groupIds(value.expand),
-    pulled: ids(value.pulled),
+    pulled: Array.isArray(value.pulled) ? nodeIds(value.pulled) : [],
   };
 }
 
@@ -106,7 +115,7 @@ export function writeSavedHeld(held: SavedHeld): Record<string, unknown> {
     const list = groupIds(held[name]);
     if (list.length > 0) body[name] = list;
   }
-  const pulled = keepable(held.pulled);
+  const pulled = nodeIds(held.pulled);
   if (pulled.length > 0) body.pulled = pulled;
   return body;
 }

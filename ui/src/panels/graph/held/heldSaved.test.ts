@@ -50,6 +50,24 @@ describe("what a person opened (frames 15 and 16)", () => {
     expect(readViewState({ held: { open: ["Produkt", "g:A"] } }).held?.open).toEqual(["g:A"]);
   });
 
+  it("leaves out ids with a control character, as the server does, and keeps the rest", () => {
+    // U+007F to U+009F are control characters too (Unicode Cc), not only those below U+0020.
+    const crafted = {
+      levels: [...levels],
+      open: ["g:Produkt", "g:A\u007f", "g:B\u0085"],
+      expand: ["g:Kunde", "g:C\u009f"],
+      pulled: ["n42", "n\u0080", "n\u0001"],
+    };
+    const body = writeViewState({ ...EMPTY_VIEW_STATE, held: crafted });
+    expect(body.held).toEqual(held);
+    expect(readViewState({ held: crafted }).held).toEqual(held);
+    // A crafted link parameter loses only its bad ids.
+    const link = `?graph-p1=${encodeURIComponent(JSON.stringify(crafted))}`;
+    expect(heldFromLink(link, "p1")).toEqual(held);
+    // Characters above the control range stay.
+    expect(readViewState({ held: { pulled: ["n\u00a0"] } }).held?.pulled).toEqual(["n\u00a0"]);
+  });
+
   it("carries it in a link of the organization, per panel", () => {
     showHeld("d1", "p1", held);
     showHeld("d1", "p2", { levels: [], open: ["g:A"], expand: [], pulled: [] });
