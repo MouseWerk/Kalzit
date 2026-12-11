@@ -259,6 +259,42 @@ the server on PostgreSQL needs the same key. A key file in the data folder keeps
 server with that data folder; more servers need the key from `KALZIT_SECRETS_KEY` or a systemd
 credential ("What every server needs").
 
+## Firewalls and idle connections
+
+Firewalls, NAT routers and load balancers between Kalzit and PostgreSQL often drop a TCP
+connection that was idle for a few minutes, without telling either end. This holds for one server
+on PostgreSQL as much as for several. Kalzit keeps its connections alive:
+
+- **Keepalive.** Every connection to Kalzit's own PostgreSQL asks the database to send TCP
+  keepalive probes after 60 idle seconds, then every 10 seconds (`tcp_keepalives_idle` and
+  `tcp_keepalives_interval` for that connection). The probes and their answers pass the firewall
+  and keep the connection known there. A database or pooler that refuses this leaves the
+  connection as it was. Behind a pooler such as PgBouncer in transaction mode, the setting
+  reaches the pooler's own connection to the database; the link from Kalzit to the pooler is
+  kept alive by the pooler's keepalive settings (PgBouncer: `tcp_keepalive`, `tcp_keepidle`).
+- **Idle connections close.** The pool closes a connection that was not used for 180 seconds, uses
+  one connection for 30 minutes at most, and tests a connection before it hands it out.
+- **The notification connection** (`LISTEN`) is replaced at once when it ends; meanwhile the
+  server reads the changes every second, and after the reconnect it reads what came in while it
+  was down, so no change is missed. A connection that ends and comes back is one INFO line ("the
+  notification connection to the database was closed ...; connected again"). Only three failed
+  tries in a row are a warning, and the line after them says when it works again.
+
+Both values can be set in `kalzit.toml` or the environment; SQLite ignores them:
+
+```toml
+[database]
+keepalive_secs = 60       # KALZIT_DATABASE_KEEPALIVE_SECS; 0 keeps the database's own setting, else 10 to 7200
+idle_timeout_secs = 180   # KALZIT_DATABASE_IDLE_TIMEOUT_SECS; 10 to 86400
+```
+
+If the log still shows the notification connection closed at a steady interval, lower
+`keepalive_secs` below the firewall's idle limit, or raise that limit.
+
+Slow statements on Kalzit's own database (2 seconds or more) are a warning with the statement's
+text, never its values. The statements of data sources are people's queries, where slow is
+normal: they are logged at DEBUG only, and their text never at INFO or above.
+
 ## Troubleshooting
 
 | What you see | What to check |
@@ -266,6 +302,7 @@ credential ("What every server needs").
 | "another Kalzit server is already running on the SQLite database" | A second server on one SQLite file: stop it, or move to PostgreSQL |
 | Instances shows "No heartbeat" for a server | The process hangs or cannot reach the database; its lease passes after 15 s and another server leads |
 | "Changes arrive: By polling" | The notification connection is down or a pooler blocks `LISTEN`; changes still arrive within a second |
+| "the notification connection to the database was closed" at a steady interval | A firewall drops idle connections; see "Firewalls and idle connections" |
 | A plugin runs on one server only | The log line "the plugin's package is refused" on that server (and `plugins.package_refused` in the audit log) names why; install the plugin again |
 | Data sources fail on one server with "not loaded" keys | That server has another secrets key |
 | `kalzit db copy` says "the stored secrets are encrypted with keys ..." | Run it with the secrets key of the server that wrote the SQLite database |

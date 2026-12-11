@@ -3879,7 +3879,6 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
 | `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
-| `graph.cancelled` | | not sent by the server: the browser's own answer for a streamed query the person stopped and the server kept nothing of (a panel's queries, queries with steps); read again for the result |
 | `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
 | `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
 | `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |

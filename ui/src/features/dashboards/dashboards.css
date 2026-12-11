@@ -609,6 +609,12 @@
     gap: var(--space-4);
   }
 
+  /* A panel shown alone: a column whose panel takes the rest of the height (dashboardTools.css). */
+  .dashboard--alone {
+    display: flex;
+    flex-direction: column;
+  }
+
   .dashboard__bar {
     display: flex;
     flex-wrap: wrap;
