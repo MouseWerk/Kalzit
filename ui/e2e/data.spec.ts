@@ -3,7 +3,7 @@ import { fixturesDir, SQL, unique } from "./support/api";
 import { pattern, t } from "./support/i18n";
 import { expectSelectValue, selectOption, selectOptionsOf } from "./support/select";
 import { expect, signInOwner, test } from "./support/test";
-import { fillQuery, panelAction } from "./support/ui";
+import { fillQuery, panelAction, preferExploreSource } from "./support/ui";
 
 test("the owner connects SQLite, explores a time series and builds a dashboard with a variable", {
   tag: "@smoke",
@@ -29,8 +29,12 @@ test("the owner connects SQLite, explores a time series and builds a dashboard w
   const health = page.locator(".ds-health-region");
   await expect(health).toContainText(pattern("datasources.health.ok"));
   await expect(health).toContainText(pattern("datasources.reason.health.connected_read_only"));
+  const sourceId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  expect(sourceId).not.toBe("new");
 
-  // Explore: a time series from the fixture, in the last hour.
+  // Explore: a time series from the fixture, in the last hour, reached through the navigation
+  // and opening on this source.
+  await preferExploreSource(page, sourceId);
   await page
     .getByRole("navigation", { name: t("nav.label") })
     .getByRole("link", {
