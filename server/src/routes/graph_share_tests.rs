@@ -568,11 +568,16 @@ fn kunde_de(trivial: usize) -> Value {
 
 /// A network panel over 6,000 nodes with the stored filters `filters`.
 async fn filtered_dashboard(t: &T, source: &str, filters: Value) -> String {
+    filtered_dashboard_of(t, source, filters, json!({ "nodes": 6_000, "edges": 50 })).await
+}
+
+/// A network panel with the stored filters `filters` over the source's answer to `query`.
+async fn filtered_dashboard_of(t: &T, source: &str, filters: Value, query: Value) -> String {
     dashboard_of(
         t,
         json!({ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
                 "options": { "clickDetails": false, "caption": "name", "filters": filters },
-                "targets": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 50 } }] }),
+                "targets": [{ "refId": "A", "datasourceId": source, "query": query }] }),
     )
     .await
 }
@@ -978,5 +983,109 @@ async fn a_snapshot_keeps_components_read_with_the_same_variable_values() {
     let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), snapshot("1m"), &t.owner).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
     assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_GONE, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_stream_sends_no_paths_or_suggested_edges_and_full_counts_only_when_nothing_is_hidden() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let query = json!({ "nodes": 6_000, "edges": 50, "extras": true });
+    // As members see it: the source's path and suggested edge.
+    let own = t.stream(&source, query.clone(), &t.owner).await;
+    let lines = own.lines();
+    assert_eq!((of_type(&lines, "paths").len(), of_type(&lines, "suggested").len()), (1, 1), "{}", own.text());
+
+    // Hidden by the panel: neither goes to visitors (they may run through what is hidden), and
+    // the status holds no memory and no notices that grow with or name the hidden part.
+    let dashboard = filtered_dashboard_of(&t, &source, kunde_de(0), query.clone()).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        assert!(of_type(&lines, "paths").is_empty() && of_type(&lines, "suggested").is_empty(), "{}", r.text());
+        assert!(!r.text().contains("AEHNLICH"), "{}", r.text().chars().take(600).collect::<String>());
+        assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        let status = status.json();
+        assert_eq!(status["nodes"], 4_000, "{status}");
+        assert!(status.get("bytes").is_none(), "{status}");
+        assert!(!status.to_string().contains("AEHNLICH"), "{status}");
+    }
+
+    // Dimmed by the panel: nothing leaves the drawing, so the full counts and the memory go as
+    // they are. Paths and suggested edges do not: a network panel draws neither, and visitors
+    // get only what the panel shows (D2), whether its filters hide or dim.
+    let mut dim = kunde_de(0);
+    dim["mode"] = json!("dim");
+    let dashboard = filtered_dashboard_of(&t, &source, dim, query).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        let lines = r.lines();
+        assert_eq!(summary_groups(&lines)["g:Kunde"], 3_000, "{}", r.text());
+        assert!(of_type(&lines, "paths").is_empty() && of_type(&lines, "suggested").is_empty(), "{}", r.text());
+        assert!(!r.text().contains("AEHNLICH"), "{}", r.text().chars().take(600).collect::<String>());
+        assert_eq!(of_type(&lines, "end")[0]["nodes"], 6_000);
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        let status = status.json();
+        assert_eq!(status["nodes"], 6_000, "{status}");
+        assert!(status["bytes"].as_u64().is_some_and(|b| b > 0), "{status}");
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_stream_whose_hiding_work_fails_sends_nothing_of_the_result() {
+    use crate::routes::graph_results::{Lane, lane_tests::ONE_AT_A_TIME};
+    // The visitors' lane is the server's own: no other test fills it meanwhile.
+    let _one = ONE_AT_A_TIME.lock().await;
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let hiding = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    let mut dim = kunde_de(0);
+    dim["mode"] = json!("dim");
+    let dimmed = filtered_dashboard(&t, &source, dim).await;
+    let mut bases = Vec::new();
+    for dashboard in [&hiding, &dimmed] {
+        let token = public_link(&t, dashboard, &t.owner).await;
+        let base = format!("/api/public/dashboards/{token}");
+        // Read once, so the next request is served from the held result.
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert!(of_type(&r.lines(), "end")[0]["nodes"].as_u64().is_some(), "{}", r.text());
+        bases.push(base);
+    }
+
+    // A full visitor lane: the work on the hiding set waits only the public wait and fails.
+    drop(t.state.sharing.take_all_public_runs(&t.org, std::time::Duration::from_millis(50)));
+    let lane = Lane::Visitors;
+    let taken = lane.turns().clone().acquire_many_owned(u32::try_from(lane.size()).unwrap()).await.unwrap();
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[0]), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "summary").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "error")[0]["error"]["reason"], "sharing.busy", "{}", r.text());
+    let end = of_type(&lines, "end")[0];
+    assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+    assert_eq!((end["schema"]["labels"].clone(), end["schema"]["edgeTypes"].clone()), (json!([]), json!([])), "{end}");
+    // A dimming panel hides nothing: its counts may go without an overview.
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[1]), Some(range()), None).await;
+    let lines = r.lines();
+    assert!(of_type(&lines, "summary").is_empty() && of_type(&lines, "error").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "end")[0]["nodes"], 6_000, "{}", r.text());
+    drop(taken);
+
+    // The lane free again: the overview within the hiding set.
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[0]), Some(range()), None).await;
+    let lines = r.lines();
+    assert_eq!(summary_groups(&lines)["g:Kunde"], 1_000, "{}", r.text());
+    assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
     t.finish().await;
 }

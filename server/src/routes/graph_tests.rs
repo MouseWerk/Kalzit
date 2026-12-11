@@ -171,7 +171,25 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
             }
             row().await;
         }
-        Ok(crate::shapes::QueryResult::Graph { graph: g.finish() })
+        let mut graph = g.finish();
+        // `"extras": true`: a path over the first edge and a suggested edge `AEHNLICH`, as a path
+        // step and a source's suggestions give them.
+        if req.query["extras"].as_bool() == Some(true) && n > 2 && m > 0 {
+            let (from, to) = (format!("{prefix}n0"), format!("{prefix}n{}", 1 % n));
+            graph.paths = Some(vec![crate::shapes::GraphPath {
+                nodes: vec![from.clone(), to],
+                edges: vec![format!("{prefix}e0")],
+                values: None,
+            }]);
+            graph.suggested = Some(vec![Edge {
+                id: format!("{prefix}s0"),
+                edge_type: "AEHNLICH".into(),
+                from,
+                to: format!("{prefix}n2"),
+                properties: BTreeMap::new(),
+            }]);
+        }
+        Ok(crate::shapes::QueryResult::Graph { graph })
     }
 }
 

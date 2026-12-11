@@ -818,3 +818,36 @@ fn a_changed_memory_limit_keeps_counting_what_running_reads_took() {
     assert!(!after.take(401), "never more than the lowered limit");
     assert!(after.take(400));
 }
+
+#[test]
+fn a_request_key_changes_with_what_the_panel_reads() {
+    let panel: crate::dashboards::model::Panel = serde_json::from_value(json!({
+        "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+        "targets": [{ "refId": "A", "datasourceId": "q", "query": { "nodes": 10 } }]
+    }))
+    .unwrap();
+    let range = crate::shapes::TimeRange { from: 1_000, to: 2_000 };
+    let variables = BTreeMap::from([("schritt".to_string(), json!("5m"))]);
+    let key = request_key(&panel, &range, &variables);
+    assert_eq!(key, request_key(&panel.clone(), &range, &variables));
+    let mut other = panel.clone();
+    other.title = "Anders".into();
+    assert_eq!(request_key(&other, &range, &variables), key, "the title reads nothing");
+
+    type Change = Box<dyn Fn(&mut crate::dashboards::model::Panel)>;
+    let changes: Vec<(&str, Change)> = vec![
+        ("kind", Box::new(|p| p.kind = "table".into())),
+        ("targets", Box::new(|p| p.targets[0].query = json!({ "nodes": 11 }))),
+        ("steps", Box::new(|p| p.transformations = vec![json!({ "id": "limit", "options": { "limit": 5 } })])),
+        ("timeFrom", Box::new(|p| p.time_from = Some("1h".into()))),
+        ("timeShift", Box::new(|p| p.time_shift = Some("1d".into()))),
+    ];
+    for (what, change) in changes {
+        let mut other = panel.clone();
+        change(&mut other);
+        assert_ne!(request_key(&other, &range, &variables), key, "{what}");
+    }
+    assert_ne!(request_key(&panel, &crate::shapes::TimeRange { from: 1_000, to: 3_000 }, &variables), key);
+    let five = BTreeMap::from([("schritt".to_string(), json!("1m"))]);
+    assert_ne!(request_key(&panel, &range, &five), key);
+}

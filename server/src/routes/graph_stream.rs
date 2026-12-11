@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::graph_results::{Lane, blocking_in};
+use super::graph_results::{Lane, blocking_in, blocking_within};
 use super::support::QueryParams;
 use super::table::{RouteDef, route};
 use crate::app::AppState;
@@ -130,7 +130,8 @@ enum Overview {
         /// Whether its paths and suggested edges go too: not when filters hide part of it.
         extras: bool,
     },
-    /// The panel hides by a filter the held result does not take.
+    /// The panel hides by a filter the held result does not take, or the work on its hiding
+    /// filters failed: nothing of the result goes out.
     Refused(ApiError),
 }
 
@@ -146,28 +147,44 @@ pub(crate) fn unsupported_filter(at: usize) -> ApiError {
 }
 
 /// The overview of `held` and what goes with it, within `filters` (none for members).
-async fn overview_of(held: &Arc<Held>, filters: Option<&LinkFilters>) -> Overview {
+async fn overview_of(state: &AppState, held: &Arc<Held>, filters: Option<&LinkFilters>) -> Overview {
     let set = match filters {
         Some(Err(at)) => return Overview::Refused(unsupported_filter(*at)),
         Some(Ok(set)) => set.clone(),
         None => None,
     };
-    let lane = if matches!(held.owner, Owner::Link { .. }) { Lane::Visitors } else { Lane::Members };
+    let hiding = set.as_ref().is_some_and(|s| s.mode == crate::dashboards::graph_filters::FilterMode::Hide);
     let h = held.clone();
-    let worked = blocking_in(lane, move || {
+    let work = move || {
         let shown = match &set {
             Some(set) => groups::shown_of(&h, set)?,
             None => None,
         };
         let req = groups::SummaryRequest { filters: set, ..Default::default() };
         Ok((groups::summary(&h, &req), shown))
-    })
-    .await;
+    };
+    // A visitor waits for the visitors' lane only the public wait, as for every other answer.
+    let worked = if matches!(held.owner, Owner::Link { .. }) {
+        blocking_within(Lane::Visitors, state.sharing.public_wait(), crate::sharing::busy, work).await
+    } else {
+        blocking_in(Lane::Members, work).await
+    };
+    overview_from(worked, hiding)
+}
+
+/// The overview from the work on it. When that work fails and the panel hides part of the
+/// result, nothing of the result goes out: what the hiding set leaves is not known, so the raw
+/// counts and schema would show what it hides (D2). The failure goes out instead.
+fn overview_from(
+    worked: crate::error::ApiResult<(crate::error::ApiResult<groups::GraphSummary>, Option<groups::Shown>)>,
+    hiding: bool,
+) -> Overview {
     match worked {
         Ok((summary, shown)) => {
             let summary = summary.map_err(|e| tracing::warn!("the summary of a held graph result: {}", e.message)).ok();
             Overview::Shown { summary, extras: shown.is_none(), shown }
         }
+        Err(e) if hiding => Overview::Refused(e),
         Err(e) => {
             tracing::warn!("the overview of a held graph result: {}", e.message);
             Overview::Shown { summary: None, shown: None, extras: false }
@@ -175,7 +192,8 @@ async fn overview_of(held: &Arc<Held>, filters: Option<&LinkFilters>) -> Overvie
     }
 }
 
-/// Puts what a hiding set leaves of a result in its `end` line; a refused one leaves nothing.
+/// Puts what a hiding set leaves of a result in its `end` line; a refused one, or one whose work
+/// failed, leaves nothing.
 fn end_within(end: &mut Value, shown: Option<&groups::Shown>, refused: bool) {
     if refused {
         end["nodes"] = 0.into();
@@ -584,7 +602,7 @@ impl Driver {
         };
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
-        match overview_of(&held, self.hold.origins.link_filters()).await {
+        match overview_of(&self.state, &held, self.hold.origins.link_filters()).await {
             Overview::Refused(e) => {
                 let error = crate::datasources::api_error_body(e);
                 self.send(&json!({ "type": "error", "refId": ref_id, "error": error })).await;
@@ -657,7 +675,7 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>, filters: &LinkFilt
         line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })),
         line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })),
     ];
-    let overview = overview_of(&held, Some(filters)).await;
+    let overview = overview_of(state, &held, Some(filters)).await;
     let mut end = json!({
         "type": "end",
         "refId": ref_id,

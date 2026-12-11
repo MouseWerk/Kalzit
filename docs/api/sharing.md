@@ -221,7 +221,9 @@ Visitors work in such a graph with the panel's stored filters (`options.filters`
 server within the limits they were saved under: filters a visitor sends are ignored, so a filter
 that hides nodes leaves them out of every group, opening and search. A held result does not take
 lifetimes or values read as times: dimming ones are left aside, as the canvas does, and a hiding
-set with one answers `422 graph.filter_unsupported` for that panel.
+set with one answers `422 graph.filter_unsupported` for that panel. The stream's overview, counts
+and schema and the result's status keep to those filters too; when the work on a hiding set fails,
+the stream sends an error line and nothing of the result.
 A graph that is large only by edges whose ends the panel does not draw is not held and is cut
 like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of

@@ -77,8 +77,10 @@ pub(crate) struct ResultStatus {
     pub id: String,
     pub nodes: usize,
     pub edges: usize,
-    /// Its memory on the server, in bytes.
-    pub bytes: usize,
+    /// Its memory on the server, in bytes; not for visitors of a panel whose filters hide part of
+    /// it, as it grows with what is hidden.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<usize>,
     pub complete: bool,
     pub read_at: i64,
     pub read_ms: u64,
@@ -98,7 +100,7 @@ pub(crate) fn status_of(state: &AppState, held: &Held) -> ResultStatus {
         id: held.id.clone(),
         nodes: held.graph.nodes.len(),
         edges: held.graph.edges.len(),
-        bytes: held.bytes,
+        bytes: Some(held.bytes),
         complete: held.complete,
         read_at: held.read_at_ms,
         read_ms: held.read_ms,

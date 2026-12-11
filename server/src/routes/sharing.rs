@@ -296,6 +296,15 @@ async fn public_result_status(
             .await?;
             if let Some(shown) = shown {
                 (status.nodes, status.edges, status.schema) = (shown.nodes, shown.edges, shown.schema);
+                // Nothing that grows with or names what is hidden: no memory, and of the notices
+                // only that the read ended early.
+                status.bytes = None;
+                status.notices = status.notices.map(|all| {
+                    all.into_iter()
+                        .filter(|n| n.code == "graph.incomplete")
+                        .map(|n| crate::shapes::Notice { params: None, ..n })
+                        .collect()
+                });
             }
         }
         Ok::<_, ApiError>(Json(status))

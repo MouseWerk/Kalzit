@@ -76,10 +76,16 @@ export function HeldInspect({ held }: { held: HeldRef }) {
                 took: seconds.format(data.readMs / 1000),
               })}
             </dd>
-            <dt>{t("graphCanvas.held.inspect.heldIn")}</dt>
-            <dd>
-              {t("graphCanvas.held.inspect.heldValue", { size: bytesText(data.bytes, language) })}
-            </dd>
+            {data.bytes === undefined ? null : (
+              <>
+                <dt>{t("graphCanvas.held.inspect.heldIn")}</dt>
+                <dd>
+                  {t("graphCanvas.held.inspect.heldValue", {
+                    size: bytesText(data.bytes, language),
+                  })}
+                </dd>
+              </>
+            )}
             <dt>{t("graphCanvas.held.inspect.expires")}</dt>
             <dd>
               {t("graphCanvas.held.inspect.expiresValue", {

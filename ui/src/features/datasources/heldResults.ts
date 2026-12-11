@@ -354,8 +354,11 @@ export interface HeldStatus {
   id: string;
   nodes: number;
   edges: number;
-  /** Its memory on the server. */
-  bytes: number;
+  /**
+   * Its memory on the server; not for visitors of a panel whose filters hide part of it, as it
+   * grows with what is hidden.
+   */
+  bytes?: number;
   complete: boolean;
   /** When it was read (Unix ms) and how long that took. */
   readAt: number;
@@ -373,7 +376,11 @@ export const HELD_STATUS_KEY = "graph-held-status";
 
 export async function fetchHeldStatus(held: HeldRef, signal?: AbortSignal): Promise<HeldStatus> {
   const answer = await send("GET", resultPath(held), undefined, signal);
-  if (!isRecord(answer) || typeof answer.nodes !== "number" || typeof answer.bytes !== "number") {
+  if (
+    !isRecord(answer) ||
+    typeof answer.nodes !== "number" ||
+    (answer.bytes !== undefined && typeof answer.bytes !== "number")
+  ) {
     throw invalid("status");
   }
   return answer as unknown as HeldStatus;
