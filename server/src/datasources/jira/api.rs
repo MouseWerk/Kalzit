@@ -14,22 +14,26 @@
 //! cloud ID once (`/_edge/tenant_info`, no sign-in) and sends every request there. Headers are
 //! marked sensitive and the token is scrubbed from every error text.
 //!
-//! When Jira slows Kalzit down (`429`), the client waits as `Retry-After` says, within the
-//! query's time, and tries again.
+//! Every request to a source passes its gate (`Gate`): at most `GATE_SLOTS` requests in flight
+//! for all queries of the source together. When Jira slows Kalzit down (`429`), the gate holds
+//! back every query of the source until `Retry-After` (seconds or an HTTP date) has passed, within
+//! each query's time, and the request is tried again.
 
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, LOCATION, RETRY_AFTER};
 use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 
 use super::super::frame::Charge;
 use super::super::http_source::{self, Auth, Scrubber};
 use super::super::json_api::parse_base_url;
 use super::super::{Connection, Detail, SourceError};
 use crate::http::{HttpClient, HttpOptions};
+use crate::locks::MutexExt;
 
 /// The client's own limit; the query timeout around each request is usually shorter.
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(3600);
@@ -41,6 +45,8 @@ const MAX_ERROR_CHARS: usize = 300;
 const MAX_RATE_LIMIT_RETRIES: u32 = 5;
 /// A `429` without `Retry-After` waits this long.
 const DEFAULT_RETRY_AFTER: Duration = Duration::from_secs(5);
+/// Requests to one source in flight at the same time, from all its queries together.
+pub const GATE_SLOTS: usize = 4;
 /// Where API tokens with scopes are sent (Atlassian's API gateway).
 const GATEWAY: &str = "https://api.atlassian.com/ex/jira/";
 
@@ -170,7 +176,7 @@ impl Endpoint {
                 rest(&["issue", issue, "worklog"]),
                 vec![
                     ("startAt", start_at.to_string()),
-                    ("maxResults", "1000".into()),
+                    ("maxResults", "5000".into()),
                     ("startedAfter", after_ms.to_string()),
                     ("startedBefore", before_ms.to_string()),
                 ],
@@ -180,25 +186,94 @@ impl Endpoint {
 }
 
 /// What one query keeps while it runs: its response budget, the requests as "Show request"
-/// lists them, and how long Jira made it wait.
+/// lists them, and how long Jira made it wait. Shared by the requests of the query that run at
+/// the same time (pages, worklogs), so it counts through `&self`.
 pub struct Run<'a> {
-    pub charge: Charge,
+    charge: Mutex<Charge>,
     pub deadline: Instant,
-    pub executed: Vec<String>,
-    pub requests: usize,
-    pub waited: Duration,
+    executed: Mutex<Vec<String>>,
+    requests: AtomicUsize,
+    waited: Mutex<Duration>,
     pub budget: &'a super::super::frame::ResponseBudget,
 }
 
 impl<'a> Run<'a> {
     pub fn new(budget: &'a super::super::frame::ResponseBudget, timeout: Duration) -> Self {
         Self {
-            charge: budget.charge(),
+            charge: Mutex::new(budget.charge()),
             deadline: Instant::now() + timeout,
-            executed: Vec::new(),
-            requests: 0,
-            waited: Duration::ZERO,
+            executed: Mutex::new(Vec::new()),
+            requests: AtomicUsize::new(0),
+            waited: Mutex::new(Duration::ZERO),
             budget,
+        }
+    }
+
+    /// The requests as "Show request" lists them, in the order they were made.
+    pub fn executed(&self) -> Vec<String> {
+        self.executed.lock_or_recover().clone()
+    }
+
+    /// Requests sent to Jira, tries after a `429` included.
+    pub fn requests(&self) -> usize {
+        self.requests.load(Ordering::Relaxed)
+    }
+
+    /// How long the query waited for Jira's rate limit.
+    pub fn waited(&self) -> Duration {
+        *self.waited.lock_or_recover()
+    }
+
+    fn add_waited(&self, d: Duration) {
+        *self.waited.lock_or_recover() += d;
+    }
+}
+
+/// One per source: at most `GATE_SLOTS` requests in flight, and one "not before" instant that a
+/// `429` moves forward, so every query on the source waits out Jira's limit together instead of
+/// each running into it on its own (PERF-J3).
+pub struct Gate {
+    slots: Semaphore,
+    not_before: Mutex<Option<Instant>>,
+}
+
+impl Gate {
+    pub fn new(slots: usize) -> Self {
+        Self { slots: Semaphore::new(slots.max(1)), not_before: Mutex::new(None) }
+    }
+
+    /// When requests may go out again, if that is still ahead.
+    fn resume_at(&self) -> Option<Instant> {
+        self.not_before.lock_or_recover().filter(|at| *at > Instant::now())
+    }
+
+    /// Holds back every request of the source until `until`; never moves an earlier hold back.
+    pub fn back_off(&self, until: Instant) {
+        let mut at = self.not_before.lock_or_recover();
+        if at.is_none_or(|a| a < until) {
+            *at = Some(until);
+        }
+    }
+
+    /// Waits for the hold to end and for a free place. Answers the place and how long the hold
+    /// kept it waiting; `Err` with the hold's end, at once, when that lies past `deadline`.
+    pub async fn enter(&self, deadline: Instant) -> Result<(SemaphorePermit<'_>, Duration), Instant> {
+        let mut waited = Duration::ZERO;
+        loop {
+            if let Some(at) = self.resume_at() {
+                if at >= deadline {
+                    return Err(at);
+                }
+                let from = Instant::now();
+                tokio::time::sleep_until(at.into()).await;
+                waited += from.elapsed();
+            }
+            // The semaphore is never closed.
+            let Ok(permit) = self.slots.acquire().await else { return Err(Instant::now()) };
+            // A `429` may have come in while this request waited for its place.
+            if self.resume_at().is_none() {
+                return Ok((permit, waited));
+            }
         }
     }
 }
@@ -214,6 +289,8 @@ pub struct Client {
     base: OnceCell<Url>,
     /// Atlassian's API gateway for tokens with scopes; tests point it at a fake.
     gateway: Url,
+    /// Requests in flight and the shared back-off of the source.
+    gate: Gate,
 }
 
 /// What the settings say about where and how to connect.
@@ -266,6 +343,7 @@ impl Client {
             scrubber,
             base: OnceCell::new(),
             gateway: Url::parse(GATEWAY).map_err(|e| SourceError::failed("internal", e.to_string()))?,
+            gate: Gate::new(GATE_SLOTS),
         })
     }
 
@@ -293,7 +371,7 @@ impl Client {
         &self.site
     }
 
-    async fn base(&self, run: &mut Run<'_>) -> Result<Url, SourceError> {
+    async fn base(&self, run: &Run<'_>) -> Result<Url, SourceError> {
         if !self.scoped {
             return Ok(self.site.clone());
         }
@@ -319,7 +397,7 @@ impl Client {
     }
 
     /// The URL of an endpoint, for "Show request" (no token, no body).
-    pub async fn url_of(&self, e: &Endpoint, run: &mut Run<'_>) -> Result<Url, SourceError> {
+    pub async fn url_of(&self, e: &Endpoint, run: &Run<'_>) -> Result<Url, SourceError> {
         let (_, path, query) = e.request(self.deployment);
         let mut url = self.base(run).await?;
         {
@@ -346,7 +424,7 @@ impl Client {
         e: &Endpoint,
         body: Option<&Value>,
         max: usize,
-        run: &mut Run<'_>,
+        run: &Run<'_>,
     ) -> Result<Value, SourceError> {
         let (method, _, _) = e.request(self.deployment);
         if (method == Method::POST) != body.is_some() {
@@ -357,7 +435,7 @@ impl Client {
             Some(b) => format!("{method} {url}\n{}", serde_json::to_string_pretty(b).unwrap_or_default()),
             None => format!("{method} {url}"),
         };
-        run.executed.push(self.scrub(&shown));
+        run.executed.lock_or_recover().push(self.scrub(&shown));
         let a = self.send(method, url, body, true, max, run).await?;
         self.answer(e, a)
     }
@@ -426,7 +504,8 @@ impl Client {
         cut(&self.scrub(&text))
     }
 
-    /// One request; `429` waits and tries again while the run has time.
+    /// One request through the source's gate; a `429` holds back the whole source and the request
+    /// tries again while the run has time.
     async fn send(
         &self,
         method: Method,
@@ -434,7 +513,7 @@ impl Client {
         body: Option<&Value>,
         signed: bool,
         max: usize,
-        run: &mut Run<'_>,
+        run: &Run<'_>,
     ) -> Result<Answer, SourceError> {
         let mut tries = 0;
         loop {
@@ -449,14 +528,20 @@ impl Client {
             if bytes.is_some() {
                 headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
             }
-            let hops = std::sync::atomic::AtomicUsize::new(0);
+            let hops = AtomicUsize::new(0);
             let hop = |_: &Method, u: &Url| {
-                if hops.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+                if hops.fetch_add(1, Ordering::Relaxed) == 0 {
                     return Ok(());
                 }
                 Err(redirect(u.path()))
             };
-            run.requests += 1;
+            let (permit, held) = self
+                .gate
+                .enter(run.deadline)
+                .await
+                .map_err(|at| rate_limited_past_deadline(at.saturating_duration_since(Instant::now())))?;
+            run.add_waited(held);
+            run.requests.fetch_add(1, Ordering::Relaxed);
             let response = self
                 .http
                 .send_checked(method.clone(), url.clone(), headers, bytes, Some(&hop))
@@ -479,23 +564,22 @@ impl Client {
                 .and_then(|v| v.to_str().ok())
                 .is_some_and(|v| v.contains("AUTHENTICATION_DENIED"));
             if status == StatusCode::TOO_MANY_REQUESTS && tries < MAX_RATE_LIMIT_RETRIES {
-                let wait = retry_after(response.headers()).unwrap_or(DEFAULT_RETRY_AFTER);
+                let wait = retry_after(response.headers(), SystemTime::now()).unwrap_or(DEFAULT_RETRY_AFTER);
+                // Every query of the source waits from now on, not only this one; the wait itself
+                // happens in the gate, which counts it.
+                self.gate.back_off(Instant::now() + wait);
+                drop(permit);
                 let left = run.deadline.saturating_duration_since(Instant::now());
                 if wait >= left {
-                    return Err(SourceError::failed(
-                        "jira.rate_limited",
-                        format!("Jira asks Kalzit to wait {} s, longer than the query may take", wait.as_secs()),
-                    )
-                    .with("seconds", wait.as_secs()));
+                    return Err(rate_limited_past_deadline(wait));
                 }
                 tries += 1;
-                run.waited += wait;
-                tokio::time::sleep(wait).await;
                 continue;
             }
-            let bytes = crate::http::read_counted(response, max, |n| run.charge.add(n))
+            let bytes = crate::http::read_counted(response, max, |n| run.charge.lock_or_recover().add(n))
                 .await
                 .map_err(|e| http_source::failed(e, &self.scrubber))?;
+            drop(permit);
             return Ok(Answer { status, body: bytes, captcha });
         }
     }
@@ -507,10 +591,41 @@ struct Answer {
     captcha: bool,
 }
 
-/// `Retry-After` in seconds (Jira sends whole seconds).
-fn retry_after(headers: &HeaderMap) -> Option<Duration> {
-    let secs: u64 = headers.get(RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()?;
-    Some(Duration::from_secs(secs.min(3600)))
+fn rate_limited_past_deadline(wait: Duration) -> SourceError {
+    let secs = wait.as_secs_f64().ceil() as u64;
+    SourceError::failed("jira.rate_limited", format!("Jira asks Kalzit to wait {secs} s, longer than the query may take"))
+        .with("seconds", secs)
+}
+
+/// The longest `Retry-After` Kalzit takes; a longer one counts as this.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
+
+/// `Retry-After` as whole seconds or as an HTTP date (RFC 9110: IMF-fixdate, and the obsolete
+/// RFC 850 and asctime forms), as the time left from `now`; a date in the past is no wait.
+fn retry_after(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
+    let text = headers.get(RETRY_AFTER)?.to_str().ok()?.trim();
+    if let Ok(secs) = text.parse::<u64>() {
+        return Some(Duration::from_secs(secs).min(MAX_RETRY_AFTER));
+    }
+    let at = http_date(text)?;
+    Some(at.duration_since(now).unwrap_or(Duration::ZERO).min(MAX_RETRY_AFTER))
+}
+
+/// An HTTP date, always in GMT.
+fn http_date(text: &str) -> Option<SystemTime> {
+    use chrono::{NaiveDateTime, TimeZone, Utc};
+    let naive = match text.strip_suffix(" GMT") {
+        // IMF-fixdate `Sun, 06 Nov 1994 08:49:37 GMT`, RFC 850 `Sunday, 06-Nov-94 08:49:37 GMT`.
+        Some(t) => NaiveDateTime::parse_from_str(t, "%a, %d %b %Y %H:%M:%S")
+            .or_else(|_| NaiveDateTime::parse_from_str(t, "%A, %d-%b-%y %H:%M:%S"))
+            .ok()?,
+        // asctime `Sun Nov  6 08:49:37 1994`.
+        None => {
+            let t = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            NaiveDateTime::parse_from_str(&t, "%a %b %e %H:%M:%S %Y").ok()?
+        }
+    };
+    Some(Utc.from_utc_datetime(&naive).into())
 }
 
 pub fn not_jira() -> SourceError {
@@ -666,13 +781,99 @@ mod tests {
         assert_eq!(b["startAt"], 100);
     }
 
+    /// 2026-10-21 07:27:30 UTC.
+    fn now() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_792_567_650)
+    }
+
+    fn header(v: &'static str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(RETRY_AFTER, HeaderValue::from_static(v));
+        h
+    }
+
     #[test]
     fn retry_after_is_read_in_seconds() {
-        let mut h = HeaderMap::new();
-        assert_eq!(retry_after(&h), None);
-        h.insert(RETRY_AFTER, HeaderValue::from_static("12"));
-        assert_eq!(retry_after(&h), Some(Duration::from_secs(12)));
-        h.insert(RETRY_AFTER, HeaderValue::from_static("Wed, 21 Oct 2026 07:28:00 GMT"));
-        assert_eq!(retry_after(&h), None);
+        assert_eq!(retry_after(&HeaderMap::new(), now()), None);
+        assert_eq!(retry_after(&header("12"), now()), Some(Duration::from_secs(12)));
+        assert_eq!(retry_after(&header(" 0 "), now()), Some(Duration::ZERO));
+        assert_eq!(retry_after(&header("999999"), now()), Some(MAX_RETRY_AFTER), "capped");
+        assert_eq!(retry_after(&header("soon"), now()), None);
+        assert_eq!(retry_after(&header("-3"), now()), None);
+    }
+
+    #[test]
+    fn retry_after_is_read_as_an_http_date() {
+        assert_eq!(retry_after(&header("Wed, 21 Oct 2026 07:28:00 GMT"), now()), Some(Duration::from_secs(30)));
+        // The obsolete forms HTTP still allows.
+        assert_eq!(retry_after(&header("Wednesday, 21-Oct-26 07:28:00 GMT"), now()), Some(Duration::from_secs(30)));
+        assert_eq!(retry_after(&header("Wed Oct 21 07:28:00 2026"), now()), Some(Duration::from_secs(30)));
+        // A date in the past means: now.
+        assert_eq!(retry_after(&header("Thu Oct  1 07:28:00 2026"), now()), Some(Duration::ZERO));
+        assert_eq!(retry_after(&header("Wed, 21 Oct 2026 07:00:00 GMT"), now()), Some(Duration::ZERO));
+        assert_eq!(retry_after(&header("Thu, 21 Oct 2027 07:28:00 GMT"), now()), Some(MAX_RETRY_AFTER), "capped");
+        // Not GMT, or no date at all.
+        assert_eq!(retry_after(&header("Wed, 21 Oct 2026 07:28:00 +0200"), now()), None);
+        assert_eq!(retry_after(&header("Sat, 32 Oct 2026 07:28:00 GMT"), now()), None);
+    }
+
+    #[tokio::test]
+    async fn the_gate_lets_at_most_its_slots_through() {
+        let gate = Arc::new(Gate::new(2));
+        let inside = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let runs = (0..6).map(|_| {
+            let (gate, inside, most) = (gate.clone(), inside.clone(), most.clone());
+            tokio::spawn(async move {
+                let (_permit, held) = gate.enter(Instant::now() + Duration::from_secs(10)).await.unwrap();
+                assert_eq!(held, Duration::ZERO, "no hold, no wait for it");
+                let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                inside.fetch_sub(1, Ordering::SeqCst);
+            })
+        });
+        for r in futures_util::future::join_all(runs).await {
+            r.unwrap();
+        }
+        assert_eq!(most.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_back_off_holds_every_request_of_the_source() {
+        let gate = Arc::new(Gate::new(4));
+        let started = Instant::now();
+        gate.back_off(started + Duration::from_millis(200));
+        // A later, shorter hold does not shorten it.
+        gate.back_off(started + Duration::from_millis(50));
+        let runs = (0..3).map(|_| {
+            let gate = gate.clone();
+            tokio::spawn(async move {
+                let (_permit, held) = gate.enter(Instant::now() + Duration::from_secs(10)).await.unwrap();
+                (Instant::now(), held)
+            })
+        });
+        for r in futures_util::future::join_all(runs).await {
+            let (at, held) = r.unwrap();
+            assert!(at >= started + Duration::from_millis(200), "every query waited for the hold");
+            assert!(held >= Duration::from_millis(150), "{held:?} counted as waiting for Jira");
+        }
+        // Once over, nothing waits.
+        let (_permit, held) = gate.enter(Instant::now() + Duration::from_secs(1)).await.unwrap();
+        assert_eq!(held, Duration::ZERO);
+    }
+
+    #[tokio::test]
+    async fn a_back_off_past_the_deadline_is_refused_at_once() {
+        let gate = Gate::new(4);
+        let until = Instant::now() + Duration::from_secs(60);
+        gate.back_off(until);
+        let asked = Instant::now();
+        let refused = gate.enter(asked + Duration::from_secs(5)).await.err();
+        assert_eq!(refused, Some(until));
+        assert!(asked.elapsed() < Duration::from_secs(1), "refused without waiting");
+        let e = rate_limited_past_deadline(Duration::from_millis(59_500));
+        assert_eq!(e.detail().reason, "jira.rate_limited");
+        assert_eq!(e.detail().params.get("seconds").map(String::as_str), Some("60"));
     }
 }

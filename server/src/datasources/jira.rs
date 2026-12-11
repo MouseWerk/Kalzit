@@ -1173,3 +1173,6 @@ async fn worklogs(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod perf_tests;
