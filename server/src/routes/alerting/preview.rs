@@ -9,7 +9,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::alerting::eval::{self, EvalError, InstanceState, Outcome, Reduced};
+use crate::alerting::eval::{self, EvalError, InstanceState, MeasureStep, Outcome, Reduced, StepsRan};
 use crate::alerting::evaluate::{run_query, time_limit, timing};
 use crate::alerting::message::{self, Instance, Links, Message, Organization, RuleInfo};
 use crate::alerting::rule::{Condition, ERROR_STATES, NO_DATA_STATES, Reduce, RuleQuery, invalid};
@@ -19,7 +19,7 @@ use crate::authz::{OrgCtx, Permission, Resource, check_resource};
 use crate::error::{ApiError, ApiResult};
 use crate::extract::JsonBody;
 use crate::mail::templates::Lang;
-use crate::shapes::{ErrorBody, TimeRange};
+use crate::shapes::{ErrorBody, StepPlace, TimeRange};
 
 const MAX_RANGE_SECS: i64 = 30 * 86_400;
 
@@ -124,15 +124,29 @@ pub struct Preview {
     label_fields: Vec<String>,
     /// Documents without the field (or with it empty) that did not count.
     skipped_documents: usize,
+    /// The size of a graph result after its steps (`{nodes, edges}`); `null` for other shapes.
+    graph: Option<GraphSize>,
+    /// Where each graph step of the query ran, with what it found; empty without steps.
+    steps: Vec<StepPlace>,
+    /// The step a graph measure read, and where it ran; `null` for the other reduce steps.
+    measure_step: Option<MeasureStep>,
     max_instances: u64,
     instances: Vec<InstanceView>,
     /// The message the instances that are or would become reported would send.
     message: Option<MessageView>,
 }
 
-fn check(body: &Body) -> ApiResult<(Reduce, Condition)> {
+#[derive(Serialize)]
+pub struct GraphSize {
+    nodes: usize,
+    edges: usize,
+}
+
+fn check(body: &Body) -> ApiResult<(Reduce, Condition, Vec<crate::analysis::Step>)> {
     body.query.check()?;
+    let steps = crate::alerting::rule::rule_steps(&body.query.steps)?;
     let reduce = Reduce::parse(&body.reduce)?;
+    reduce.check_steps(&steps)?;
     let condition = Condition::parse(&body.condition)?;
     if body.range_secs < 1 || body.range_secs > MAX_RANGE_SECS {
         return Err(invalid(
@@ -164,7 +178,7 @@ fn check(body: &Body) -> ApiResult<(Reduce, Condition)> {
     if !crate::alerting::contact_points::LANGUAGES.contains(&body.language.as_str()) {
         return Err(invalid("language", "language is de or en", "alerts.language_invalid"));
     }
-    Ok((reduce, condition))
+    Ok((reduce, condition, steps))
 }
 
 fn instance_view(i: &InstanceState) -> InstanceView {
@@ -185,7 +199,7 @@ pub async fn preview(
     Extension(ctx): Extension<OrgCtx>,
     JsonBody(body): JsonBody<Body>,
 ) -> ApiResult<Json<Preview>> {
-    let (reduce, condition) = check(&body)?;
+    let (reduce, condition, steps) = check(&body)?;
     let ds = crate::datasources::find_in_org(&state.db, &ctx.org_id, &body.datasource_id, false)
         .await
         .map_err(|e| e.with_field("datasourceId"))?;
@@ -216,14 +230,21 @@ pub async fn preview(
         value_fields: Vec::new(),
         label_fields: Vec::new(),
         skipped_documents: 0,
+        steps: Vec::new(),
+        measure_step: None,
+        graph: None,
         max_instances: limits.max_instances_per_rule,
         instances: Vec::new(),
         message: None,
     };
     let outcome = match run_query(&state, &ctx, &ds.id, &body.query, range, limit).await {
-        Ok(result) => {
+        Ok((result, places)) => {
             out.shape = serde_json::to_value(result.shape()).ok();
-            match eval::reduce(&reduce, &result, max_instances) {
+            if let crate::shapes::QueryResult::Graph { graph } = &result {
+                out.graph = Some(GraphSize { nodes: graph.nodes.len(), edges: graph.edges.len() });
+            }
+            let ran = StepsRan { steps: &steps, places: &places };
+            match eval::reduce_with(&reduce, &result, ran, max_instances) {
                 Ok(reduction) => {
                     out.series = reduction
                         .series
@@ -245,10 +266,13 @@ pub async fn preview(
                     out.label_fields = reduction.label_fields;
                     out.skipped_documents = reduction.skipped_documents;
                     out.truncated = reduction.truncated;
+                    out.measure_step = reduction.step;
                 }
                 Err(e) => out.error = Some(e),
             }
-            eval::outcome(&reduce, &condition, Ok(&result), max_instances)
+            let outcome = eval::outcome_with(&reduce, &condition, Ok(&result), ran, max_instances);
+            out.steps = places;
+            outcome
         }
         Err((error, cause)) => {
             out.query_error = cause.map(|c| *c);

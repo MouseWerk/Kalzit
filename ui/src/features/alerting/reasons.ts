@@ -31,7 +31,11 @@ export function reasonField(error: unknown): string | undefined {
   const reason = errorReason(error)?.reason;
   switch (reason) {
     case "alerts.query_invalid":
+    case "alerts.steps_invalid":
       return "query";
+    case "alerts.measure_step_missing":
+    case "alerts.measure_step_invalid":
+      return "graphStep";
     case "alerts.reduce_path_invalid":
       return "documentsPath";
     case "alerts.condition_invalid":

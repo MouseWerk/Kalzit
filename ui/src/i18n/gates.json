@@ -69,6 +69,7 @@
   "features/ai/chat/ChatHistoryPage.tsx": ["ai", "core", "dashboards", "datasources", "explore"],
   "features/alerting/ContactPointsPage.tsx": [
     "alerting",
+    "analysis",
     "core",
     "dashboards",
     "datasources",
@@ -81,6 +82,7 @@
   "features/alerting/PolicyEditorPage.tsx": ["alerting", "core"],
   "features/alerting/RuleEditorPage.tsx": [
     "alerting",
+    "analysis",
     "core",
     "dashboards",
     "datasources",

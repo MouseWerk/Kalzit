@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { cloneElement, isValidElement, type ReactNode, useId, useState } from "react";
+import { kindLabel, StepsEditor } from "../../analysis/StepsEditor";
+import { asSteps, type StepsRun } from "../../analysis/steps";
 import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Button, buttonClass } from "../../components/Button";
@@ -31,6 +33,10 @@ import {
   FIELD_FUNCTIONS,
   FRAME_FUNCTIONS,
   GRAPH_COUNTS,
+  GRAPH_MEASURES,
+  type GraphMeasure,
+  NODE_FUNCTIONS,
+  type Preview,
   type PreviewInstance,
   parseRule,
   RANGES,
@@ -51,10 +57,13 @@ import {
   draftFromRule,
   durationText,
   emptyDraft,
+  fittingSteps,
   forChoices,
   inputOf,
   intervalChoices,
   MAX_LABELS,
+  MAX_RULE_STEPS,
+  measureReadsStep,
   type PanelSource,
   panelChanged,
   panelQuery,
@@ -63,8 +72,12 @@ import {
   type RuleDraft,
   type Shape,
   shapeForKind,
+  stepProperties,
+  stepTypeFor,
   validateDraft,
   withInterval,
+  withMeasure,
+  withStepFor,
 } from "./ruleModel";
 import { Segmented, useAlerting, useAlertTime } from "./shared";
 
@@ -203,6 +216,8 @@ function RuleEditor({
   const { orgId, status, canWrite, canContacts } = useAlerting();
   const routingOn = routingAvailable(status);
   const [previewed, setPreviewed] = useState<readonly PreviewInstance[] | undefined>(undefined);
+  // Where the steps ran in the last preview, for the badges and sentences on their cards.
+  const [ranSteps, setRanSteps] = useState<Preview["steps"]>([]);
   useDocumentTitle(stored === undefined ? "alerting.editor.newTitle" : "alerting.editor.title");
   const [draft, setDraft] = useState(initial);
   const [shown, setShown] = useState<DraftErrors>({});
@@ -523,7 +538,21 @@ function RuleEditor({
                 )}
               </div>
             )}
-            {draft.steps.length === 0 ? null : (
+            {draft.shape === "graph" && !readOnly && source !== undefined ? (
+              // Board Graph088, frame 3: the same catalog and cards as in Explore, at most 20
+              // steps; each says where it ran in the last preview (database library or server).
+              <StepsEditor
+                steps={asSteps(draft.steps)}
+                onChange={(steps) => update({ steps })}
+                refIds={["A"]}
+                inputs={[]}
+                run={stepsRunOf(ranSteps)}
+                kindOf={() => source.kind}
+                compact
+                ruleShape="graph"
+                maxSteps={MAX_RULE_STEPS}
+              />
+            ) : draft.steps.length === 0 ? null : (
               <div className="alert-steps">
                 <span className="alert-muted">
                   {t("alerting.editor.steps", { count: draft.steps.length })}
@@ -642,6 +671,15 @@ function RuleEditor({
               </>
             ) : null}
             {draft.shape === "graph" ? (
+              <GraphMeasureFields
+                ids={ids}
+                draft={draft}
+                readOnly={readOnly}
+                fieldError={fieldError}
+                onChange={(next) => setDraft(next)}
+              />
+            ) : null}
+            {draft.shape === "graph" && draft.graphMeasure === "count" ? (
               <>
                 <Segmented
                   label={t("alerting.editor.graphCount")}
@@ -994,10 +1032,219 @@ function RuleEditor({
           canRun={source !== undefined && !readOnly}
           contactPoints={points.data ?? []}
           routing={routingOn ? draft.routing : "direct"}
-          onPreview={(preview) => setPreviewed(preview.instances)}
+          onPreview={(preview) => {
+            setPreviewed(preview.instances);
+            setRanSteps(preview.steps);
+          }}
         />
       </div>
     </Page>
+  );
+}
+
+/** The steps of the last preview as a run of the steps editor: where each ran, what it found. */
+function stepsRunOf(places: Preview["steps"]): StepsRun {
+  return {
+    frames: [],
+    graphs: [],
+    documents: [],
+    traces: [],
+    steps: places.map((place) => ({
+      id: place.id,
+      ranIn: place.ranIn,
+      ...(place.summary === undefined
+        ? {}
+        : { summary: place.summary as NonNullable<StepsRun["steps"][number]["summary"]> }),
+      ...(place.reason === undefined ? {} : { reason: place.reason }),
+      skipped: false,
+    })),
+  };
+}
+
+/** The "Messgröße" list in its groups (board Graph088, frame 4). */
+const MEASURE_GROUPS: readonly { key: MessageKey; measures: readonly GraphMeasure[] }[] = [
+  { key: "alerting.measure.group.counts", measures: ["count", "countPerLabel"] },
+  {
+    key: "alerting.measure.group.structure",
+    measures: ["communities", "largestCommunityNodes", "cycles", "bridges", "articulationPoints"],
+  },
+  { key: "alerting.measure.group.values", measures: ["nodeValue", "nodesBeyond"] },
+];
+
+/**
+ * Step 2 of a graph rule: the measure, the step it reads, and what it needs besides. A measure
+ * whose step the list lacks offers to add one ("Schritt einfügen").
+ */
+function GraphMeasureFields({
+  ids,
+  draft,
+  readOnly,
+  fieldError,
+  onChange,
+}: {
+  ids: string;
+  draft: RuleDraft;
+  readOnly: boolean;
+  fieldError: (field: DraftField) => string | undefined;
+  onChange: (draft: RuleDraft) => void;
+}) {
+  const { t } = useI18n();
+  const measure = draft.graphMeasure;
+  const fitting = fittingSteps(measure, draft.steps);
+  const chosen = fitting.find((s) => s.step.id === draft.graphStep);
+  const properties = chosen === undefined ? [] : stepProperties(chosen.step);
+  const stepLabel = (step: unknown, position: number) =>
+    t("alerting.measure.stepOption", {
+      n: position,
+      name: kindLabel(t, step as Parameters<typeof kindLabel>[1]),
+    });
+  return (
+    <>
+      <Field
+        id={`${ids}-graphMeasure`}
+        label={t("alerting.measure.label")}
+        hint={t(`alerting.measure.hint.${measure}`)}
+      >
+        <Select
+          id={`${ids}-graphMeasure`}
+          value={measure}
+          disabled={readOnly}
+          onChange={(value) => onChange(withMeasure(draft, value as GraphMeasure))}
+        >
+          {MEASURE_GROUPS.map((group) => (
+            <optgroup key={group.key} label={t(group.key)}>
+              {group.measures
+                .filter((m) => GRAPH_MEASURES.includes(m))
+                .map((m) => (
+                  <option key={m} value={m}>
+                    {t(`alerting.measure.name.${m}`)}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </Select>
+      </Field>
+      {measure === "countPerLabel" ? (
+        <Segmented
+          label={t("alerting.measure.perWhat")}
+          value={draft.graphCount === "edges" ? "edges" : "nodes"}
+          disabled={readOnly}
+          options={[
+            { value: "nodes", label: t("alerting.measure.perLabel") },
+            { value: "edges", label: t("alerting.measure.perType") },
+          ]}
+          onChange={(count) => onChange({ ...draft, graphCount: count as RuleDraft["graphCount"] })}
+        />
+      ) : null}
+      {measureReadsStep(measure) ? (
+        <div className="alert-grid2">
+          <Field
+            id={`${ids}-graphStep`}
+            label={t("alerting.measure.step")}
+            error={fieldError("graphStep")}
+          >
+            <Select
+              id={`${ids}-graphStep`}
+              value={chosen === undefined ? "" : chosen.step.id}
+              disabled={readOnly || fitting.length === 0}
+              aria-invalid={fieldError("graphStep") === undefined ? undefined : true}
+              onChange={(id) => onChange({ ...draft, graphStep: id, graphProperty: "" })}
+            >
+              <option value="" hidden>
+                {t("alerting.measure.stepNone")}
+              </option>
+              {fitting.map(({ step, position }) => (
+                <option key={step.id} value={step.id}>
+                  {stepLabel(step, position)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {properties.length > 1 ? (
+            <Field id={`${ids}-graphProperty`} label={t("alerting.measure.property")}>
+              <Select
+                id={`${ids}-graphProperty`}
+                value={draft.graphProperty === "" ? (properties[0] ?? "") : draft.graphProperty}
+                disabled={readOnly}
+                onChange={(property) =>
+                  onChange({
+                    ...draft,
+                    graphProperty: property === properties[0] ? "" : property,
+                  })
+                }
+              >
+                {properties.map((property) => (
+                  <option key={property} value={property}>
+                    {property}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
+        </div>
+      ) : null}
+      {measureReadsStep(measure) && fitting.length === 0 && !readOnly ? (
+        <div className="alert-note">
+          <p>
+            {t("alerting.measure.missing", {
+              name: t(`alerting.measure.stepType.${stepTypeFor(measure)}` as MessageKey),
+            })}
+          </p>
+          <Button
+            size="small"
+            disabled={draft.steps.length >= MAX_RULE_STEPS}
+            onClick={() => onChange(withStepFor(draft, MAX_RULE_STEPS))}
+          >
+            {t("alerting.measure.insert", {
+              name: t(`alerting.measure.stepType.${stepTypeFor(measure)}` as MessageKey),
+            })}
+          </Button>
+        </div>
+      ) : null}
+      {measure === "nodeValue" ? (
+        <Segmented
+          label={t("alerting.measure.function")}
+          value={draft.graphFunction}
+          disabled={readOnly}
+          options={NODE_FUNCTIONS.map((fn) => ({
+            value: fn,
+            label: t(`alerting.measure.functionName.${fn}`),
+          }))}
+          onChange={(fn) => onChange({ ...draft, graphFunction: fn as RuleDraft["graphFunction"] })}
+        />
+      ) : null}
+      {measure === "nodesBeyond" ? (
+        <div className="alert-grid2">
+          <Segmented
+            label={t("alerting.measure.beyond")}
+            value={draft.graphBeyond}
+            disabled={readOnly}
+            options={[
+              { value: "above", label: t("alerting.measure.above") },
+              { value: "below", label: t("alerting.measure.below") },
+            ]}
+            onChange={(beyond) =>
+              onChange({ ...draft, graphBeyond: beyond as RuleDraft["graphBeyond"] })
+            }
+          />
+          <Field
+            id={`${ids}-graphThreshold`}
+            label={t("alerting.measure.threshold")}
+            error={fieldError("graphThreshold")}
+          >
+            <Input
+              id={`${ids}-graphThreshold`}
+              inputMode="decimal"
+              value={draft.graphThreshold}
+              readOnly={readOnly}
+              aria-invalid={fieldError("graphThreshold") === undefined ? undefined : true}
+              onChange={(event) => onChange({ ...draft, graphThreshold: event.target.value })}
+            />
+          </Field>
+        </div>
+      ) : null}
+      {measure === "count" ? null : <p className="alert-hint">{t("alerting.measure.truncated")}</p>}
+    </>
   );
 }
 

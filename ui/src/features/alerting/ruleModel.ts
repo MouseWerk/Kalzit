@@ -2,6 +2,7 @@ import type { MessageKey, Translate } from "../../i18n/i18n";
 import { familyOf } from "../datasources/queryKinds";
 import type {
   AlertState,
+  Beyond,
   Comparison,
   Condition,
   ConditionOp,
@@ -9,8 +10,11 @@ import type {
   FieldFunction,
   FrameFunction,
   GraphCount,
+  GraphMeasure,
+  GraphReduce,
   HistoryEntry,
   NoDataState,
+  NodeFunction,
   Reduce,
   Rule,
   RuleInput,
@@ -48,6 +52,15 @@ export interface RuleDraft {
   documentsFunction: FieldFunction;
   graphCount: GraphCount;
   graphLabel: string;
+  /** The "Messgröße" of a graph rule, and what it reads (board Graph088, frame 2). */
+  graphMeasure: GraphMeasure;
+  /** The id of the step a measure reads; "" while none is chosen. */
+  graphStep: string;
+  /** The node property of a step with more than one; "" for its first. */
+  graphProperty: string;
+  graphFunction: NodeFunction;
+  graphBeyond: Beyond;
+  graphThreshold: string;
   op: ConditionOp;
   /** Typed numbers, as text: the field keeps what is typed until it is a number. */
   value: string;
@@ -67,6 +80,8 @@ export interface RuleDraft {
 }
 
 export const MAX_LABELS = 20;
+/** Steps a rule's query may hold (board Graph088, D2; the server refuses more). */
+export const MAX_RULE_STEPS = 20;
 export const MAX_LABEL_VALUE = 256;
 export const MAX_NAME = 200;
 export const MAX_FOR_SECS = 86_400;
@@ -95,6 +110,12 @@ export function emptyDraft(): RuleDraft {
     documentsFunction: "max",
     graphCount: "nodes",
     graphLabel: "",
+    graphMeasure: "count",
+    graphStep: "",
+    graphProperty: "",
+    graphFunction: "max",
+    graphBeyond: "above",
+    graphThreshold: "",
     op: "gt",
     value: "",
     low: "",
@@ -149,8 +170,14 @@ export function draftFromRule(rule: Rule): RuleDraft {
       draft.documentsFunction = reduce.function;
     }
   } else {
-    draft.graphCount = reduce.count;
+    draft.graphMeasure = reduce.measure ?? "count";
+    draft.graphCount = reduce.count ?? "nodes";
     draft.graphLabel = reduce.label ?? "";
+    draft.graphStep = reduce.step ?? "";
+    draft.graphProperty = reduce.property ?? "";
+    draft.graphFunction = reduce.function ?? "max";
+    draft.graphBeyond = reduce.beyond ?? "above";
+    draft.graphThreshold = reduce.threshold === undefined ? "" : numberText(reduce.threshold);
   }
   const condition = rule.condition;
   if (isRange(condition)) {
@@ -262,6 +289,8 @@ export type DraftField =
   | "query"
   | "documentsPath"
   | "graphLabel"
+  | "graphStep"
+  | "graphThreshold"
   | "value"
   | "low"
   | "high"
@@ -345,8 +374,21 @@ export function validateDraft(draft: RuleDraft, bounds: Bounds): DraftErrors {
   ) {
     errors.documentsPath = { key: "alerting.reason.alerts.reduce_path_invalid" };
   }
-  if (draft.shape === "graph" && draft.graphCount === "paths" && draft.graphLabel.trim() !== "") {
+  if (
+    draft.shape === "graph" &&
+    draft.graphMeasure === "count" &&
+    draft.graphCount === "paths" &&
+    draft.graphLabel.trim() !== ""
+  ) {
     errors.graphLabel = { key: "alerting.editor.error.pathsNoLabel" };
+  }
+  if (draft.shape === "graph" && measureReadsStep(draft.graphMeasure)) {
+    if (fittingSteps(draft.graphMeasure, draft.steps).every((s) => s.step.id !== draft.graphStep)) {
+      errors.graphStep = { key: "alerting.reason.alerts.measure_step_missing" };
+    }
+    if (draft.graphMeasure === "nodesBeyond" && parseNumber(draft.graphThreshold) === null) {
+      errors.graphThreshold = { key: "alerting.editor.error.number" };
+    }
   }
   if (draft.op === "outside" || draft.op === "inside") {
     const low = parseNumber(draft.low);
@@ -427,10 +469,175 @@ export function reduceOf(draft: RuleDraft): Reduce {
           function: draft.documentsFunction,
         };
   }
-  const label = draft.graphLabel.trim();
-  return label === "" || draft.graphCount === "paths"
-    ? { shape: "graph", count: draft.graphCount }
-    : { shape: "graph", count: draft.graphCount, label };
+  const measure = draft.graphMeasure;
+  if (measure === "count") {
+    const label = draft.graphLabel.trim();
+    return label === "" || draft.graphCount === "paths"
+      ? { shape: "graph", count: draft.graphCount }
+      : { shape: "graph", count: draft.graphCount, label };
+  }
+  if (measure === "countPerLabel") {
+    return { shape: "graph", measure, count: draft.graphCount === "edges" ? "edges" : "nodes" };
+  }
+  const property = draft.graphProperty === "" ? {} : { property: draft.graphProperty };
+  if (measure === "nodeValue") {
+    return {
+      shape: "graph",
+      measure,
+      step: draft.graphStep,
+      function: draft.graphFunction,
+      ...property,
+    };
+  }
+  if (measure === "nodesBeyond") {
+    return {
+      shape: "graph",
+      measure,
+      step: draft.graphStep,
+      beyond: draft.graphBeyond,
+      threshold: parseNumber(draft.graphThreshold) ?? 0,
+      ...property,
+    };
+  }
+  return { shape: "graph", measure, step: draft.graphStep };
+}
+
+// ---- graph measures and the steps they read ----------------------------------------------------
+
+/** Whether a measure reads a step of the rule's query. */
+export function measureReadsStep(measure: GraphMeasure): boolean {
+  return measure !== "count" && measure !== "countPerLabel";
+}
+
+/** The step types whose result a measure reads (server: `rule::step_output`). */
+const MEASURE_STEPS: Record<GraphMeasure, readonly string[]> = {
+  count: [],
+  countPerLabel: [],
+  communities: ["communities"],
+  largestCommunityNodes: ["communities"],
+  nodeValue: ["degree", "centrality", "kCore", "triangles", "reachable", "paths", "aggregateAlong"],
+  nodesBeyond: [
+    "degree",
+    "centrality",
+    "kCore",
+    "triangles",
+    "reachable",
+    "paths",
+    "aggregateAlong",
+  ],
+  cycles: ["cycles"],
+  bridges: ["bridges"],
+  articulationPoints: ["articulationPoints"],
+};
+
+type RawStep = Record<string, unknown> & { id: string; type: string };
+
+function rawStep(step: unknown): RawStep | null {
+  if (typeof step !== "object" || step === null) return null;
+  const record = step as Record<string, unknown>;
+  return typeof record.id === "string" && typeof record.type === "string"
+    ? (record as RawStep)
+    : null;
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+const CENTRALITY_NAMES: Record<string, string> = {
+  pageRank: "pagerank",
+  betweenness: "betweenness",
+  closeness: "closeness",
+  eigenvector: "eigenvector",
+  harmonic: "harmonic",
+};
+
+/** The node properties a step writes that a measure can read, its main one first. */
+export function stepProperties(step: unknown): string[] {
+  const raw = rawStep(step);
+  if (raw === null) return [];
+  const name = text(raw.name);
+  switch (raw.type) {
+    case "degree":
+      return [name ?? "degree"];
+    case "centrality":
+      return [name ?? CENTRALITY_NAMES[String(raw.measure)] ?? "pagerank"];
+    case "kCore":
+      return [name ?? "core"];
+    case "triangles":
+      return [name ?? "triangles", text(raw.clustering) ?? "clustering"];
+    case "reachable":
+      return [name ?? "distance"];
+    case "paths":
+      return [name ?? "path_order"];
+    case "aggregateAlong":
+      return raw.along === "paths" || name === undefined ? [] : [name];
+    default:
+      return [];
+  }
+}
+
+/** The enabled steps of the list a measure can read, with their place in it (from 1). */
+export function fittingSteps(
+  measure: GraphMeasure,
+  steps: readonly unknown[],
+): { step: RawStep; position: number }[] {
+  const types = MEASURE_STEPS[measure];
+  return steps.flatMap((step, index) => {
+    const raw = rawStep(step);
+    if (raw === null || raw.disabled === true || !types.includes(raw.type)) return [];
+    if (types.includes("degree") && stepProperties(raw).length === 0) return [];
+    return [{ step: raw, position: index + 1 }];
+  });
+}
+
+/**
+ * A step that gives a measure what it reads, for "Schritt einfügen" when the list has none: the
+ * catalog's defaults, on the rule's one query (`A`).
+ */
+export function stepFor(measure: GraphMeasure): RawStep | null {
+  const id = crypto.randomUUID();
+  switch (measure) {
+    case "communities":
+    case "largestCommunityNodes":
+      return { id, type: "communities", frame: "A", algorithm: "louvain" };
+    case "nodeValue":
+    case "nodesBeyond":
+      return { id, type: "degree", frame: "A" };
+    case "cycles":
+      return { id, type: "cycles", frame: "A" };
+    case "bridges":
+      return { id, type: "bridges", frame: "A" };
+    case "articulationPoints":
+      return { id, type: "articulationPoints", frame: "A" };
+    default:
+      return null;
+  }
+}
+
+/** The type of step a measure needs, for the words of "Schritt einfügen". */
+export function stepTypeFor(measure: GraphMeasure): string {
+  return stepFor(measure)?.type ?? "";
+}
+
+/** The draft with `measure` chosen: the step it reads is kept when it fits, else the first that does. */
+export function withMeasure(draft: RuleDraft, measure: GraphMeasure): RuleDraft {
+  const fitting = fittingSteps(measure, draft.steps);
+  const kept = fitting.some((s) => s.step.id === draft.graphStep);
+  return {
+    ...draft,
+    graphMeasure: measure,
+    graphCount:
+      measure === "countPerLabel" && draft.graphCount === "paths" ? "nodes" : draft.graphCount,
+    graphStep: kept ? draft.graphStep : (fitting[0]?.step.id ?? ""),
+    graphProperty: kept ? draft.graphProperty : "",
+  };
+}
+
+/** The draft with a step for its measure added after the others and chosen ("Schritt einfügen"). */
+export function withStepFor(draft: RuleDraft, max: number): RuleDraft {
+  const step = stepFor(draft.graphMeasure);
+  if (step === null || draft.steps.length >= max) return draft;
+  return { ...draft, steps: [...draft.steps, step], graphStep: step.id, graphProperty: "" };
 }
 
 /** The condition of a draft; numbers that do not parse count as 0 (validation stops those). */
@@ -528,7 +735,7 @@ export function conditionText(t: Translate, condition: Condition, language: stri
 }
 
 /** "max je Serie", "Anzahl Dokumente", "max von $.queue.depth", "Anzahl Pfade". */
-export function reduceText(t: Translate, reduce: Reduce): string {
+export function reduceText(t: Translate, reduce: Reduce, language?: string): string {
   if (reduce.shape === "frame") {
     return t("alerting.reduce.frameText", { fn: reduce.function });
   }
@@ -537,10 +744,49 @@ export function reduceText(t: Translate, reduce: Reduce): string {
       ? t("alerting.reduce.documentsCount")
       : t("alerting.reduce.fieldText", { fn: reduce.function, path: reduce.path });
   }
-  const what = t(`alerting.reduce.graph.${reduce.count}`);
-  return reduce.label === undefined || reduce.label === ""
-    ? t("alerting.reduce.graphText", { what })
-    : t("alerting.reduce.graphLabelText", { what, label: reduce.label });
+  return measureText(t, reduce, language);
+}
+
+/**
+ * A graph measure in words: "Anzahl Knoten", "Anzahl Knoten je Label", "Größte Community: Anzahl
+ * Knoten", "höchster Wert von pagerank". A measure the caller may not see (only the shape was
+ * sent) reads as "Messgröße nicht sichtbar".
+ */
+export function measureText(t: Translate, reduce: GraphReduce, language?: string): string {
+  const measure = reduce.measure ?? "count";
+  if (measure === "count") {
+    if (reduce.count === undefined) return t("alerting.measure.hidden");
+    const what = t(`alerting.reduce.graph.${reduce.count}`);
+    return reduce.label === undefined || reduce.label === ""
+      ? t("alerting.reduce.graphText", { what })
+      : t("alerting.reduce.graphLabelText", { what, label: reduce.label });
+  }
+  if (measure === "countPerLabel") {
+    return t(
+      reduce.count === "edges" ? "alerting.measure.text.perType" : "alerting.measure.text.perLabel",
+    );
+  }
+  const property = reduce.property ?? "";
+  if (measure === "nodeValue") {
+    const fn = reduce.function ?? "max";
+    return property === ""
+      ? t(`alerting.measure.text.nodeValue.${fn}`)
+      : t(`alerting.measure.text.nodeValueOf.${fn}`, { property });
+  }
+  if (measure === "nodesBeyond") {
+    return t(
+      reduce.beyond === "below"
+        ? "alerting.measure.text.nodesBelow"
+        : "alerting.measure.text.nodesAbove",
+      {
+        threshold:
+          language === undefined
+            ? String(reduce.threshold ?? 0)
+            : formatNumber(reduce.threshold ?? 0, language),
+      },
+    );
+  }
+  return t(`alerting.measure.name.${measure}`);
 }
 
 /** A duration in the largest whole unit: "30 Sekunden", "5 Minuten", "4 Stunden", "1 Tag". */

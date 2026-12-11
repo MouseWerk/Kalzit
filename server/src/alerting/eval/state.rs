@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::reduce::{Reduced, is_count, reduce};
+use super::reduce::{Reduced, StepsRan, is_count, reduce_with};
 use super::{EvalError, Labels};
 use crate::alerting::rule::{Condition, Op, Reduce};
 use crate::shapes::QueryResult;
@@ -246,7 +246,18 @@ pub fn outcome(
     result: Result<&QueryResult, EvalError>,
     max_instances: usize,
 ) -> Outcome {
-    let reduction = match result.and_then(|r| reduce(spec, r, max_instances)) {
+    outcome_with(spec, condition, result, StepsRan::default(), max_instances)
+}
+
+/// [`outcome`] with the rule's steps and where they ran, for the graph measures that read a step.
+pub fn outcome_with(
+    spec: &Reduce,
+    condition: &Condition,
+    result: Result<&QueryResult, EvalError>,
+    ran: StepsRan<'_>,
+    max_instances: usize,
+) -> Outcome {
+    let reduction = match result.and_then(|r| reduce_with(spec, r, ran, max_instances)) {
         Ok(reduction) => reduction,
         Err(error) => return Outcome::Error(error),
     };

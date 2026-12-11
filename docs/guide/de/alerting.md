@@ -58,6 +58,35 @@ Bei Dokumenten und Graphen ist 0 ein Wert (also OK), keine fehlenden Daten. Eine
 einen Trace liefert, braucht zuerst einen Tabellenschritt (**Spans als Tabelle** oder **Traces als Tabelle**); die
 Tabelle wird dann reduziert.
 
+#### Graph-Regeln: Schritte und Messgrößen
+
+Eine Graph-Regel kann mehr als zählen. In Schritt 1 bietet **Schritt hinzufügen** denselben
+Katalog und dieselben Karten wie Explore, mit den Graphschritten, die mit der Abfrage laufen
+(Communities, Zentralität, Grad, Zyklen, Brücken und mehr), höchstens 20. Jede Karte sagt, wo ihr
+Schritt beim letzten **Jetzt auswerten** lief: in der Bibliothek der Datenbank (Neo4j GDS, Memgraph
+MAGE) oder auf dem Kalzit-Server; das Ergebnis ist dasselbe.
+
+In Schritt 2 wählst du die **Messgröße** und bei den meisten den Schritt, den sie liest
+(**Aus Schritt**):
+
+| Messgröße | Liest | Instanzen |
+|---|---|---|
+| Anzahl Knoten, Kanten oder Pfade | den Graphen, optional nur ein Label oder einen Kantentyp | Eine je Regel |
+| Anzahl je Label oder Typ | den Graphen; Labels und Typen aus dem Schema zählen auch mit 0 | Eine je Label oder Typ |
+| Anzahl Communities, Größte Community: Anzahl Knoten | einen Communities-Schritt | Eine je Regel |
+| Anzahl Zyklen, Brücken oder Artikulationspunkte | einen Schritt Zyklen, Brücken oder Artikulationspunkte | Eine je Regel |
+| Zahl an den Knoten (höchste, niedrigste, Mittel oder Summe) | jede Zahl, die ein Schritt an die Knoten schreibt, etwa Grad, PageRank, Kern oder Clustering | Eine je Regel |
+| Knoten über oder unter einer Schwelle | dieselben Zahlen | Eine je Regel |
+
+Hat die Liste keinen Schritt, den die Messgröße lesen kann, sagt der Editor das und bietet
+**Schritt einfügen** an; der fügt einen mit seinen Vorgaben hinzu. Knoten werden nie zu Labels
+einer Instanz. Hat die Quelle den Graphen bei einer ihrer Grenzen gekürzt, misst Kalzit nicht, und
+die Regel geht auf Fehler: Eine Messgröße über einen Teil des Graphen würde täuschen. Nur das
+Zählen behält wie bisher seine Untergrenze; ein Zyklen-Schritt, der bei seiner eigenen Grenze
+aufgehört hat, ergibt ebenfalls eine Untergrenze. **Jetzt auswerten** zeigt die Messgröße, ihren
+Wert, den gelesenen Schritt und wo er lief. Wer die Quelle nicht lesen darf, sieht bei einer
+Graph-Regel die Zustände und Zahlen, nicht ihre Messgröße.
+
 **Auswertung** je Regel: das Intervall (standardmäßig mindestens 30 Sekunden, höchstens ein Tag),
 die Dauer **Feuert nach** („für“; ein Vielfaches des Intervalls, höchstens ein Tag; standardmäßig
 „Sofort“), was **Wenn keine Daten kommen** geschieht (Zustand Keine Daten, OK oder Feuert) und

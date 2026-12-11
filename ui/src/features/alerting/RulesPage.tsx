@@ -378,7 +378,8 @@ export function RulesPage() {
                     </td>
                     <td className="alert-rules__condition" {...STACK_ROLES.cell}>
                       <span className="alert-mono-cell">
-                        {reduceText(t, rule.reduce)} {conditionText(t, rule.condition, language)}
+                        {reduceText(t, rule.reduce, language)}{" "}
+                        {conditionText(t, rule.condition, language)}
                       </span>
                       {/* And the interval under the condition. */}
                       <span className="alert-sub alert-rules__fold alert-nowrap">{schedule}</span>

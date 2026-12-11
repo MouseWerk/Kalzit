@@ -9,13 +9,17 @@
 //! ([`Reduction::value_fields`], [`Reduction::label_fields`]), and the query decides by what it
 //! selects (cast the id to text to make it a label).
 
+mod graph;
+
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use super::{EvalError, Labels};
-use crate::alerting::rule::{self, DocumentFunction, DocumentMode, FrameFunction, GraphCount, PathStep, Reduce};
-use crate::shapes::{DocumentSet, FieldType, Frame, GraphSet, QueryResult, Shape};
+use crate::alerting::rule::{self, DocumentFunction, DocumentMode, FrameFunction, GraphMeasure, PathStep, Reduce};
+use crate::shapes::{DocumentSet, FieldType, Frame, QueryResult, Shape};
+
+pub use graph::{EDGE_TYPE_LABEL, MeasureStep, NODE_LABEL, StepsRan};
 
 /// The label that names the field of a series when the field has no labels of its own (a SQL
 /// column), so two columns of one row stay two instances.
@@ -72,36 +76,38 @@ pub struct Reduction {
     pub label_fields: Vec<String>,
     /// The source cut the result: the values are of what arrived only.
     pub truncated: Option<EvalError>,
+    /// The step a graph measure read, and where it ran.
+    pub step: Option<MeasureStep>,
 }
 
 /// Reduces `result` as `spec` says. More than `max_instances` series is an error, as is a
 /// result in another shape than the spec's. A cut result is reduced as far as it arrived and
 /// marked in `truncated`; [`super::outcome`] decides whether that may count.
 pub fn reduce(spec: &Reduce, result: &QueryResult, max_instances: usize) -> Result<Reduction, EvalError> {
+    reduce_with(spec, result, StepsRan::default(), max_instances)
+}
+
+/// [`reduce`] with the rule's steps and where they ran, which the graph measures that read a
+/// step need.
+pub fn reduce_with(
+    spec: &Reduce,
+    result: &QueryResult,
+    ran: StepsRan<'_>,
+    max_instances: usize,
+) -> Result<Reduction, EvalError> {
     match (spec, result) {
         (Reduce::Frame { function }, QueryResult::Frame { frame }) => reduce_frame(*function, frame, max_instances),
         (Reduce::Documents { mode, path, function }, QueryResult::Documents { documents }) => {
             reduce_documents(*mode, path.as_deref(), *function, documents)
         }
-        (Reduce::Graph { count, label }, QueryResult::Graph { graph }) => {
-            let truncated = graph.truncated.as_ref().map(|t| EvalError::truncated(Some(t.limit), t.reason.as_deref()));
-            Ok(Reduction {
-                series: vec![SeriesValue {
-                    labels: Labels::new(),
-                    field: String::new(),
-                    value: Reduced::Value(count_graph(*count, label.as_deref(), graph)?),
-                }],
-                truncated,
-                ..Reduction::default()
-            })
-        }
+        (Reduce::Graph(spec), QueryResult::Graph { graph }) => graph::reduce_graph(spec, graph, ran, max_instances),
         // A trace is reduced through its span table, a visible step of the rule's query.
         (_, QueryResult::Trace { .. }) => Err(EvalError::TraceNeedsTable),
         (spec, result) => Err(EvalError::WrongShape {
             expected: shape_name(match spec {
                 Reduce::Frame { .. } => Shape::Frame,
                 Reduce::Documents { .. } => Shape::Documents,
-                Reduce::Graph { .. } => Shape::Graph,
+                Reduce::Graph(_) => Shape::Graph,
             })
             .into(),
             got: shape_name(result.shape()).into(),
@@ -109,14 +115,15 @@ pub fn reduce(spec: &Reduce, result: &QueryResult, max_instances: usize) -> Resu
     }
 }
 
-/// Whether the reduce step counts, so a cut result gives a lower bound of the true value.
+/// Whether the reduce step counts, so a cut result gives a lower bound of the true value: the
+/// plain counts, and the cycles of a step that listed as many as it may (a graph the source cut
+/// is an error for every graph measure but the plain count).
 pub fn is_count(spec: &Reduce) -> bool {
-    matches!(
-        spec,
-        Reduce::Frame { function: FrameFunction::Count }
-            | Reduce::Documents { mode: DocumentMode::Count, .. }
-            | Reduce::Graph { .. }
-    )
+    match spec {
+        Reduce::Frame { function } => *function == FrameFunction::Count,
+        Reduce::Documents { mode, .. } => *mode == DocumentMode::Count,
+        Reduce::Graph(graph) => matches!(graph.measure, GraphMeasure::Count | GraphMeasure::Cycles),
+    }
 }
 
 fn shape_name(shape: Shape) -> &'static str {
@@ -445,18 +452,6 @@ fn reduce_documents(
     })
 }
 
-fn count_graph(count: GraphCount, label: Option<&str>, graph: &GraphSet) -> Result<f64, EvalError> {
-    let n = match (count, label) {
-        (GraphCount::Nodes, None) => graph.nodes.len(),
-        (GraphCount::Nodes, Some(label)) => graph.nodes.iter().filter(|n| n.labels.iter().any(|l| l == label)).count(),
-        (GraphCount::Edges, None) => graph.edges.len(),
-        (GraphCount::Edges, Some(t)) => graph.edges.iter().filter(|e| e.edge_type == t).count(),
-        // A result without paths is not "zero paths": the query returned none to count.
-        (GraphCount::Paths, _) => graph.paths.as_ref().ok_or(EvalError::NoPaths)?.len(),
-    };
-    Ok(n as f64)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -465,7 +460,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::shapes::{Edge, Field, FrameMeta, GraphPath, Node, OrderedJson, Truncated};
+    use crate::alerting::rule::{GraphCount, GraphReduce};
+    use crate::shapes::{Edge, Field, FrameMeta, GraphPath, GraphSet, Node, OrderedJson, Truncated};
 
     fn field(name: &str, field_type: FieldType, values: Vec<Value>) -> Field {
         Field { name: name.into(), field_type, unit: None, values, labels: None }
@@ -995,15 +991,18 @@ mod tests {
             (GraphCount::Paths, None, 1.0),
         ];
         for (count, label, want) in cases {
-            let spec = Reduce::Graph { count, label: label.map(String::from) };
+            let spec = Reduce::Graph(GraphReduce::count(count, label));
             assert_eq!(one(reduce(&spec, &graph(one_path(), None), 100)), Reduced::Value(want), "{count:?} {label:?}");
         }
         // An empty graph counts 0 nodes and edges, and 0 paths when it has an empty path list.
         let empty = |paths| QueryResult::Graph { graph: GraphSet { paths, ..GraphSet::default() } };
         for count in [GraphCount::Nodes, GraphCount::Edges] {
-            assert_eq!(one(reduce(&Reduce::Graph { count, label: None }, &empty(None), 100)), Reduced::Value(0.0));
+            assert_eq!(
+                one(reduce(&Reduce::Graph(GraphReduce::count(count, None)), &empty(None), 100)),
+                Reduced::Value(0.0)
+            );
         }
-        let paths = Reduce::Graph { count: GraphCount::Paths, label: None };
+        let paths = Reduce::Graph(GraphReduce::count(GraphCount::Paths, None));
         assert_eq!(one(reduce(&paths, &empty(Some(vec![])), 100)), Reduced::Value(0.0));
         // No path list at all: the query returned no paths, which is not "zero paths".
         assert_eq!(reduce(&paths, &empty(None), 100).unwrap_err(), EvalError::NoPaths);
@@ -1014,10 +1013,10 @@ mod tests {
     fn cut_graphs_are_marked() {
         // A reason no built-in source gives is not passed on as text.
         let odd = graph(one_path(), Some(Truncated { limit: 3, reason: Some("my plugin's own words".into()) }));
-        let reduction = reduce(&Reduce::Graph { count: GraphCount::Nodes, label: None }, &odd, 100).unwrap();
+        let reduction = reduce(&Reduce::Graph(GraphReduce::count(GraphCount::Nodes, None)), &odd, 100).unwrap();
         assert_eq!(reduction.truncated, Some(EvalError::Truncated { limit: Some(3), reason: Some("other".into()) }));
         let cut = graph(one_path(), Some(Truncated { limit: 3, reason: Some("graph.node_limit".into()) }));
-        let reduction = reduce(&Reduce::Graph { count: GraphCount::Nodes, label: None }, &cut, 100).unwrap();
+        let reduction = reduce(&Reduce::Graph(GraphReduce::count(GraphCount::Nodes, None)), &cut, 100).unwrap();
         assert_eq!(
             reduction.truncated,
             Some(EvalError::Truncated { limit: Some(3), reason: Some("graph.node_limit".into()) })
@@ -1029,7 +1028,8 @@ mod tests {
         let graph = graph(None, None);
         let error = reduce(&frame_spec(FrameFunction::Last), &graph, 100).unwrap_err();
         assert_eq!(error, EvalError::WrongShape { expected: "frame".into(), got: "graph".into() });
-        let error = reduce(&Reduce::Graph { count: GraphCount::Paths, label: None }, &documents(&[]), 100).unwrap_err();
+        let error =
+            reduce(&Reduce::Graph(GraphReduce::count(GraphCount::Paths, None)), &documents(&[]), 100).unwrap_err();
         assert_eq!(error, EvalError::WrongShape { expected: "graph".into(), got: "documents".into() });
         let error = reduce(&doc_count(), &frame(vec![]), 100).unwrap_err();
         assert_eq!(error, EvalError::WrongShape { expected: "documents".into(), got: "frame".into() });
@@ -1059,7 +1059,7 @@ mod tests {
             ..Default::default()
         };
         for spec in
-            [frame_spec(FrameFunction::Max), doc_count(), Reduce::Graph { count: GraphCount::Nodes, label: None }]
+            [frame_spec(FrameFunction::Max), doc_count(), Reduce::Graph(GraphReduce::count(GraphCount::Nodes, None))]
         {
             let raw = QueryResult::Trace { trace: trace.clone() };
             assert_eq!(reduce(&spec, &raw, 100).unwrap_err(), EvalError::TraceNeedsTable);

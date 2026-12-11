@@ -791,6 +791,80 @@ async fn changing_a_rule_needs_its_current_source() {
     t.finish().await;
 }
 
+/// Graph rules (board Graph088): graph steps with the query, a measure that names the step it
+/// reads, and for people who may not read the source only the shape of the reduce step.
+#[tokio::test]
+async fn graph_rules_take_steps_and_measures() {
+    let mut t = TestApp::new(false).await;
+    let owner = Who::Owner;
+    let ds = t.datasource(&t.org.clone(), "Konten").await;
+    let r = t.call(&owner, Method::PUT, &format!("/datasources/{ds}/alerting"), Some(json!({ "enabled": true }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let steps = json!([
+        { "id": "c", "type": "communities", "frame": "A", "algorithm": "louvain" },
+        { "id": "p", "type": "centrality", "frame": "A", "measure": "pageRank" },
+    ]);
+    let graph_rule = |steps: Value, reduce: Value| {
+        let mut body = rule(&ds);
+        body["query"] = json!({ "query": { "cypher": "MATCH (k)-[z]->(m) RETURN k, z, m" }, "steps": steps });
+        body["reduce"] = reduce;
+        body
+    };
+    let reduce = json!({ "shape": "graph", "measure": "nodeValue", "step": "p", "function": "max" });
+    let r = t.call(&owner, Method::POST, "/alerting/rules", Some(graph_rule(steps.clone(), reduce.clone()))).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let rule_id = r.body["id"].as_str().unwrap().to_string();
+    assert_eq!(r.body["reduce"], reduce);
+    assert_eq!(r.body["query"]["steps"], steps);
+    // A rule of 0.7 without a measure keeps its body.
+    let counted = json!({ "shape": "graph", "count": "nodes", "label": "Konto" });
+    let r = t.call(&owner, Method::POST, "/alerting/rules", Some(graph_rule(json!([]), counted.clone()))).await;
+    assert_eq!((r.status, &r.body["reduce"]), (StatusCode::CREATED, &counted), "{}", r.body);
+
+    // Without read or query rights on the source: states and counts, not the measure.
+    let viewer = t.as_role("viewer").await;
+    let r = t.call(&viewer, Method::GET, &format!("/alerting/rules/{rule_id}"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["reduce"], json!({ "shape": "graph" }), "{}", r.body);
+    assert!(r.body["query"].is_null(), "{}", r.body);
+    let r = t.call(&viewer, Method::GET, "/alerting/rules", None).await;
+    for item in r.body["items"].as_array().unwrap() {
+        assert_eq!(item["reduce"], json!({ "shape": "graph" }), "{item}");
+    }
+    let editor = t.as_role("editor").await;
+    let r = t.call(&editor, Method::GET, &format!("/alerting/rules/{rule_id}"), None).await;
+    assert_eq!(r.body["reduce"], reduce, "{}", r.body);
+
+    for (steps, reduce, want) in [
+        (
+            steps.clone(),
+            json!({ "shape": "graph", "measure": "communities", "step": "gone" }),
+            "alerts.measure_step_missing",
+        ),
+        (
+            steps.clone(),
+            json!({ "shape": "graph", "measure": "communities", "step": "p" }),
+            "alerts.measure_step_invalid",
+        ),
+        (steps.clone(), json!({ "shape": "graph", "measure": "nodeValue", "step": "p" }), "alerts.reduce_invalid"),
+        (steps.clone(), json!({ "shape": "graph", "measure": "newNodes" }), "alerts.reduce_invalid"),
+        (
+            json!([{ "id": "x", "type": "limit", "frame": "A", "count": 5 }]),
+            json!({ "shape": "graph", "count": "nodes" }),
+            "alerts.steps_invalid",
+        ),
+        (
+            Value::Array((0..21).map(|i| json!({ "id": format!("d{i}"), "type": "degree", "frame": "A" })).collect()),
+            json!({ "shape": "graph", "count": "nodes" }),
+            "alerts.query_invalid",
+        ),
+    ] {
+        let r = t.call(&owner, Method::POST, "/alerting/rules", Some(graph_rule(steps, reduce.clone()))).await;
+        assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, want), "{reduce}: {}", r.body);
+    }
+    t.finish().await;
+}
+
 /// A data source with alert rules stays in the trash; its rules are never deleted with it.
 #[tokio::test]
 async fn a_source_with_rules_is_not_purged() {

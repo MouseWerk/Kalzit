@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::eval::{EvalError, Event, Labels, Notification, ResolveReason, State};
-use super::rule::{Condition, DocumentMode, GraphCount, Op, Reduce};
+use super::rule::{Beyond, Condition, DocumentMode, GraphCount, GraphMeasure, Op, Reduce};
 use crate::mail::message::Content;
 use crate::mail::templates::{self, Lang};
 
@@ -439,7 +439,9 @@ pub fn condition_text(c: &Condition, lang: Lang) -> String {
     format!("{word} {op} {}", n(c.value))
 }
 
-/// The reduce step in short: `last`, `count`, `max($.queue.depth)`, `nodes:Dienst`.
+/// The reduce step in short: `last`, `count`, `max($.queue.depth)`, `nodes:Dienst`, and for the
+/// graph measures that read a step its stored name with what it reads (`largestCommunityNodes`,
+/// `max(pagerank)`, `nodes(degree > 20)`). Never a node, a value or a name from the data.
 pub fn reduce_text(r: &Reduce) -> String {
     match r {
         Reduce::Frame { function } => stored_name(function),
@@ -448,15 +450,30 @@ pub fn reduce_text(r: &Reduce) -> String {
             let f = function.as_ref().map_or_else(|| "first".to_string(), stored_name);
             format!("{f}({})", path.as_deref().unwrap_or("$"))
         }
-        Reduce::Graph { count, label } => {
-            let what = match count {
-                GraphCount::Nodes => "nodes",
-                GraphCount::Edges => "edges",
-                GraphCount::Paths => "paths",
+        Reduce::Graph(graph) => {
+            let what = match graph.count {
+                Some(GraphCount::Nodes) | None => "nodes",
+                Some(GraphCount::Edges) => "edges",
+                Some(GraphCount::Paths) => "paths",
             };
-            match label {
-                Some(label) => format!("{what}:{label}"),
-                None => what.to_string(),
+            let property = graph.property.as_deref().unwrap_or("value");
+            match graph.measure {
+                GraphMeasure::Count => match &graph.label {
+                    Some(label) => format!("{what}:{label}"),
+                    None => what.to_string(),
+                },
+                GraphMeasure::CountPerLabel => {
+                    format!("{what}:{}", if graph.count == Some(GraphCount::Edges) { "type" } else { "label" })
+                }
+                GraphMeasure::NodeValue => {
+                    let f = graph.function.as_ref().map_or_else(|| "max".to_string(), stored_name);
+                    format!("{f}({property})")
+                }
+                GraphMeasure::NodesBeyond => {
+                    let op = if graph.beyond == Some(Beyond::Below) { "<" } else { ">" };
+                    format!("nodes({property} {op} {})", number(graph.threshold.unwrap_or(f64::NAN), Lang::En))
+                }
+                measure => measure.name().to_string(),
             }
         }
     }
@@ -539,7 +556,7 @@ pub fn error_text(e: &EvalError, lang: Lang) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     #[test]
     fn plain_labels_name_a_table_column_by_its_field() {
@@ -660,6 +677,21 @@ pub(crate) mod tests {
         assert_eq!(reduce_text(&field), "max($.q.depth)");
         let nodes = Reduce::parse(&json!({ "shape": "graph", "count": "nodes", "label": "Dienst" })).unwrap();
         assert_eq!(reduce_text(&nodes), "nodes:Dienst");
+        let text = |reduce: Value| reduce_text(&Reduce::parse(&reduce).unwrap());
+        assert_eq!(text(json!({ "shape": "graph", "measure": "countPerLabel", "count": "edges" })), "edges:type");
+        assert_eq!(text(json!({ "shape": "graph", "measure": "communities", "step": "c" })), "communities");
+        assert_eq!(
+            text(
+                json!({ "shape": "graph", "measure": "nodeValue", "step": "p", "function": "mean", "property": "rang" })
+            ),
+            "mean(rang)"
+        );
+        assert_eq!(
+            text(
+                json!({ "shape": "graph", "measure": "nodesBeyond", "step": "d", "beyond": "below", "threshold": 2.5 })
+            ),
+            "nodes(value < 2.5)"
+        );
     }
 
     #[test]

@@ -90,6 +90,121 @@ pub enum GraphCount {
     Paths,
 }
 
+/// What the reduce step measures on a graph, the "Messgröße" (board Graph088, frame 4). Every
+/// measure gives one number; only `countPerLabel` gives one instance per label or edge type.
+/// The measures that read a step name it by its id (`step`) and read what that step wrote into
+/// the graph, wherever it ran (in the database's library or on the Kalzit server).
+///
+/// The third group of the board, against a stored baseline ("Vergleichsstand": new and gone
+/// nodes, new paths, changed communities, the largest increase), comes with the baseline and is
+/// not accepted yet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphMeasure {
+    /// Nodes, edges or paths of the result (`count`), optionally only of one label or type.
+    #[default]
+    Count,
+    /// Nodes per label or edges per type (`count`): one instance per label or type.
+    CountPerLabel,
+    /// The number of communities (or components) a communities step found.
+    Communities,
+    /// The number of nodes in the largest of them.
+    LargestCommunityNodes,
+    /// The highest, lowest or mean value, or the sum (`function`), of a number a step attached
+    /// to the nodes (`property`, the step's own when absent).
+    NodeValue,
+    /// The number of nodes whose value is above or below (`beyond`) `threshold`.
+    NodesBeyond,
+    /// The cycles a cycles step listed.
+    Cycles,
+    /// The edges a bridges step marked as bridges.
+    Bridges,
+    /// The nodes an articulation points step marked.
+    ArticulationPoints,
+}
+
+impl GraphMeasure {
+    fn is_count(&self) -> bool {
+        *self == GraphMeasure::Count
+    }
+
+    /// Whether the measure reads a step of the rule's query.
+    pub fn reads_step(self) -> bool {
+        !matches!(self, GraphMeasure::Count | GraphMeasure::CountPerLabel)
+    }
+
+    /// The stored name (`largestCommunityNodes`).
+    pub fn name(self) -> &'static str {
+        match self {
+            GraphMeasure::Count => "count",
+            GraphMeasure::CountPerLabel => "countPerLabel",
+            GraphMeasure::Communities => "communities",
+            GraphMeasure::LargestCommunityNodes => "largestCommunityNodes",
+            GraphMeasure::NodeValue => "nodeValue",
+            GraphMeasure::NodesBeyond => "nodesBeyond",
+            GraphMeasure::Cycles => "cycles",
+            GraphMeasure::Bridges => "bridges",
+            GraphMeasure::ArticulationPoints => "articulationPoints",
+        }
+    }
+}
+
+/// How the values a step attached to the nodes become one number (`nodeValue`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NodeFunction {
+    Max,
+    Min,
+    Mean,
+    Sum,
+}
+
+/// Which side of the threshold counts (`nodesBeyond`): strictly above or strictly below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Beyond {
+    Above,
+    Below,
+}
+
+/// The reduce step of a `graph` result: a measure and what it needs.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GraphReduce {
+    #[serde(default, skip_serializing_if = "GraphMeasure::is_count")]
+    pub measure: GraphMeasure,
+    /// What `count` and `countPerLabel` count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<GraphCount>,
+    /// `count` only: keeps only nodes with that label or edges of that type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// The id of the step a measure reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// `nodeValue` and `nodesBeyond`: the node property the step wrote; its first when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<NodeFunction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beyond: Option<Beyond>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f64>,
+}
+
+impl GraphReduce {
+    /// A count of nodes, edges or paths, optionally of one label or edge type.
+    pub fn count(count: GraphCount, label: Option<&str>) -> Self {
+        Self { count: Some(count), label: label.map(str::to_string), ..Self::default() }
+    }
+
+    /// A measure that reads the step `step`.
+    pub fn of_step(measure: GraphMeasure, step: &str) -> Self {
+        Self { measure, step: Some(step.to_string()), ..Self::default() }
+    }
+}
+
 /// The reduce step, by the shape of the query's result. Its JSON carries `shape`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "shape", rename_all = "camelCase", deny_unknown_fields)]
@@ -105,17 +220,112 @@ pub enum Reduce {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         function: Option<DocumentFunction>,
     },
-    /// One instance per rule; `label` keeps only nodes with that label or edges of that type.
-    #[serde(rename_all = "camelCase")]
-    Graph {
-        count: GraphCount,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        label: Option<String>,
-    },
+    /// One instance per rule, but one per label or edge type for `countPerLabel`.
+    Graph(GraphReduce),
 }
 
 const MAX_PATH_CHARS: usize = 256;
 const MAX_GRAPH_LABEL_CHARS: usize = 128;
+const MAX_STEP_ID_CHARS: usize = 64;
+
+/// What a graph step leaves in the graph that a measure can read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StepOutput {
+    /// A community or component number per node, under this property.
+    Partition(String),
+    /// Numbers per node, under these properties (the first is the step's main one).
+    Numbers(Vec<String>),
+    /// A true or false per edge.
+    EdgeFlag(String),
+    /// A true or false per node.
+    NodeFlag(String),
+    /// Cycles as the graph's paths, and a flag per node.
+    Cycles(String),
+    /// Nothing a measure reads.
+    Other,
+}
+
+/// What `kind` leaves in the graph, under the names it writes (its `name`, else its default).
+pub fn step_output(kind: &crate::analysis::StepKind) -> StepOutput {
+    use crate::analysis::{AlongWhat, CommunityAlgorithm, StepKind};
+    let named = |given: &Option<String>, default: &str| given.clone().unwrap_or_else(|| default.to_string());
+    match kind {
+        StepKind::Communities { algorithm, name, .. } => {
+            let components =
+                matches!(algorithm, CommunityAlgorithm::WeaklyConnected | CommunityAlgorithm::StronglyConnected);
+            StepOutput::Partition(named(name, if components { "component" } else { "community" }))
+        }
+        StepKind::Degree { name, .. } => StepOutput::Numbers(vec![named(name, "degree")]),
+        StepKind::Centrality { measure, name, .. } => {
+            StepOutput::Numbers(vec![named(name, crate::analysis::algo::measure_name(*measure))])
+        }
+        StepKind::KCore { name, .. } => StepOutput::Numbers(vec![named(name, "core")]),
+        StepKind::Triangles { name, clustering, .. } => {
+            StepOutput::Numbers(vec![named(name, "triangles"), named(clustering, "clustering")])
+        }
+        StepKind::Reachable { name, .. } => StepOutput::Numbers(vec![named(name, "distance")]),
+        StepKind::Paths { name, .. } => StepOutput::Numbers(vec![named(name, "path_order")]),
+        StepKind::AggregateAlong { along: AlongWhat::Neighbours, name, .. } => StepOutput::Numbers(vec![name.clone()]),
+        StepKind::Bridges { name, .. } => StepOutput::EdgeFlag(named(name, "bridge")),
+        StepKind::ArticulationPoints { name, .. } => StepOutput::NodeFlag(named(name, "articulation")),
+        StepKind::Cycles { name, .. } => StepOutput::Cycles(named(name, "in_cycle")),
+        _ => StepOutput::Other,
+    }
+}
+
+/// Whether a step that leaves `output` is one `measure` reads.
+fn fits(measure: GraphMeasure, output: &StepOutput) -> bool {
+    match measure {
+        GraphMeasure::Count | GraphMeasure::CountPerLabel => true,
+        GraphMeasure::Communities | GraphMeasure::LargestCommunityNodes => matches!(output, StepOutput::Partition(_)),
+        GraphMeasure::NodeValue | GraphMeasure::NodesBeyond => matches!(output, StepOutput::Numbers(_)),
+        GraphMeasure::Cycles => matches!(output, StepOutput::Cycles(_)),
+        GraphMeasure::Bridges => matches!(output, StepOutput::EdgeFlag(_)),
+        GraphMeasure::ArticulationPoints => matches!(output, StepOutput::NodeFlag(_)),
+    }
+}
+
+/// The steps of a rule's query: steps of its one query (`A`) that run with it, graph and trace
+/// steps only, as the scheduled evaluation runs them.
+pub fn rule_steps(steps: &[Value]) -> ApiResult<Vec<crate::analysis::Step>> {
+    if steps.is_empty() {
+        return Ok(Vec::new());
+    }
+    let frames = std::collections::BTreeSet::from(["A"]);
+    let parsed = crate::analysis::check_steps(steps, &frames, "query.steps")
+        .map_err(|e| invalid("query", e, "alerts.steps_invalid"))?;
+    if let Some(i) = parsed.iter().position(|s| !s.kind.runs_with_query()) {
+        return Err(invalid(
+            "query",
+            format!("query.steps[{i}]: a rule runs graph and trace steps only"),
+            "alerts.steps_invalid",
+        ));
+    }
+    Ok(parsed)
+}
+
+/// The step a graph measure reads and what it leaves: `None` for the measures that read none.
+/// An error when the step is not among `steps` (or disabled), or is not one the measure reads.
+pub fn measure_step<'a>(
+    graph: &GraphReduce,
+    steps: &'a [crate::analysis::Step],
+) -> Result<Option<(usize, &'a crate::analysis::Step, StepOutput)>, &'static str> {
+    let Some(id) = graph.step.as_deref() else {
+        return Ok(None);
+    };
+    let (index, step) =
+        steps.iter().enumerate().find(|(_, s)| s.id == id && !s.disabled).ok_or("alerts.measure_step_missing")?;
+    let output = step_output(&step.kind);
+    if !fits(graph.measure, &output) {
+        return Err("alerts.measure_step_invalid");
+    }
+    if let (Some(property), StepOutput::Numbers(names)) = (&graph.property, &output)
+        && !names.contains(property)
+    {
+        return Err("alerts.measure_step_invalid");
+    }
+    Ok(Some((index, step, output)))
+}
 
 /// One step of a document field path.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,24 +398,83 @@ impl Reduce {
             Reduce::Documents { mode: DocumentMode::Field, .. } => {
                 Err(invalid("reduce", "a field value needs a path and a function", "alerts.reduce_invalid"))
             }
-            Reduce::Graph { count: GraphCount::Paths, label: Some(_) } => {
-                Err(invalid("reduce", "paths are counted without a label", "alerts.reduce_invalid"))
-            }
-            Reduce::Graph { label: Some(label), .. } => {
-                let ok = !label.trim().is_empty()
-                    && label.chars().count() <= MAX_GRAPH_LABEL_CHARS
-                    && !label.chars().any(char::is_control);
-                if ok {
-                    Ok(())
-                } else {
-                    Err(invalid(
-                        "reduce",
-                        format!("label needs 1 to {MAX_GRAPH_LABEL_CHARS} characters"),
-                        "alerts.reduce_invalid",
-                    ))
-                }
-            }
-            Reduce::Graph { .. } => Ok(()),
+            Reduce::Graph(graph) => graph.check(),
+        }
+    }
+
+    /// The checks that need the rule's steps: a graph measure that reads a step names one of
+    /// them, enabled and of a kind it reads (`alerts.measure_step_missing`,
+    /// `alerts.measure_step_invalid`).
+    pub fn check_steps(&self, steps: &[crate::analysis::Step]) -> ApiResult<()> {
+        let Reduce::Graph(graph) = self else {
+            return Ok(());
+        };
+        measure_step(graph, steps).map(|_| ()).map_err(|reason| {
+            let message = if reason == "alerts.measure_step_missing" {
+                "the measure reads a step the query does not have (or has turned off)"
+            } else {
+                "the measure cannot read that step"
+            };
+            invalid("reduce", message, reason)
+        })
+    }
+}
+
+impl GraphReduce {
+    fn check(&self) -> ApiResult<()> {
+        let bad = |message: &str| Err(invalid("reduce", message.to_string(), "alerts.reduce_invalid"));
+        let text_ok = |text: &str, max: usize| {
+            !text.trim().is_empty() && text.chars().count() <= max && !text.chars().any(char::is_control)
+        };
+        if let Some(label) = &self.label
+            && !text_ok(label, MAX_GRAPH_LABEL_CHARS)
+        {
+            return bad(&format!("label needs 1 to {MAX_GRAPH_LABEL_CHARS} characters"));
+        }
+        if let Some(step) = &self.step
+            && !text_ok(step, MAX_STEP_ID_CHARS)
+        {
+            return bad(&format!("step is a step id of 1 to {MAX_STEP_ID_CHARS} characters"));
+        }
+        if let Some(property) = &self.property
+            && !text_ok(property, MAX_GRAPH_LABEL_CHARS)
+        {
+            return bad(&format!("property needs 1 to {MAX_GRAPH_LABEL_CHARS} characters"));
+        }
+        let has = (
+            self.count.is_some(),
+            self.label.is_some(),
+            self.step.is_some(),
+            self.property.is_some(),
+            self.function.is_some(),
+            self.beyond.is_some() || self.threshold.is_some(),
+        );
+        match self.measure {
+            GraphMeasure::Count => match (self.count, has) {
+                (Some(GraphCount::Paths), (_, true, ..)) => bad("paths are counted without a label"),
+                (Some(_), (_, _, false, false, false, false)) => Ok(()),
+                _ => bad("counting takes count (nodes, edges or paths) and an optional label only"),
+            },
+            GraphMeasure::CountPerLabel => match (self.count, has) {
+                (Some(GraphCount::Nodes | GraphCount::Edges), (_, false, false, false, false, false)) => Ok(()),
+                _ => bad("counting per label or type takes count (nodes or edges) only"),
+            },
+            GraphMeasure::NodeValue => match has {
+                (false, false, true, _, true, false) => Ok(()),
+                _ => bad("a node value takes step, function and an optional property"),
+            },
+            GraphMeasure::NodesBeyond => match (has, self.beyond, self.threshold) {
+                ((false, false, true, _, false, true), Some(_), Some(t)) if t.is_finite() => Ok(()),
+                _ => bad("nodes beyond a threshold take step, beyond, a finite threshold and an optional property"),
+            },
+            GraphMeasure::Communities
+            | GraphMeasure::LargestCommunityNodes
+            | GraphMeasure::Cycles
+            | GraphMeasure::Bridges
+            | GraphMeasure::ArticulationPoints => match has {
+                (false, false, true, false, false, false) => Ok(()),
+                _ => bad("this measure takes the step it reads only"),
+            },
         }
     }
 }
@@ -389,6 +658,95 @@ mod tests {
         ] {
             assert!(Reduce::parse(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn graph_measures_take_what_they_need_only() {
+        for ok in [
+            json!({ "shape": "graph", "measure": "countPerLabel", "count": "nodes" }),
+            json!({ "shape": "graph", "measure": "countPerLabel", "count": "edges" }),
+            json!({ "shape": "graph", "measure": "communities", "step": "s1" }),
+            json!({ "shape": "graph", "measure": "largestCommunityNodes", "step": "s1" }),
+            json!({ "shape": "graph", "measure": "nodeValue", "step": "s2", "function": "max" }),
+            json!({ "shape": "graph", "measure": "nodeValue", "step": "s2", "function": "mean", "property": "clustering" }),
+            json!({ "shape": "graph", "measure": "nodesBeyond", "step": "s2", "beyond": "above", "threshold": 20.0 }),
+            json!({ "shape": "graph", "measure": "cycles", "step": "s3" }),
+            json!({ "shape": "graph", "measure": "bridges", "step": "s3" }),
+            json!({ "shape": "graph", "measure": "articulationPoints", "step": "s3" }),
+        ] {
+            let parsed = Reduce::parse(&ok).unwrap_or_else(|e| panic!("{ok}: {}", e.message));
+            assert_eq!(serde_json::to_value(&parsed).unwrap(), ok, "round trip");
+        }
+        // A count stays the JSON of 0.7.0.
+        let count = Reduce::Graph(GraphReduce::count(GraphCount::Nodes, Some("Dienst")));
+        assert_eq!(
+            serde_json::to_value(&count).unwrap(),
+            json!({ "shape": "graph", "count": "nodes", "label": "Dienst" })
+        );
+        for bad in [
+            json!({ "shape": "graph" }),
+            json!({ "shape": "graph", "count": "nodes", "step": "s1" }),
+            json!({ "shape": "graph", "measure": "countPerLabel", "count": "paths" }),
+            json!({ "shape": "graph", "measure": "countPerLabel", "count": "nodes", "label": "Konto" }),
+            json!({ "shape": "graph", "measure": "communities" }),
+            json!({ "shape": "graph", "measure": "communities", "step": "s1", "function": "max" }),
+            json!({ "shape": "graph", "measure": "nodeValue", "step": "s2" }),
+            json!({ "shape": "graph", "measure": "nodeValue", "step": "s2", "function": "median" }),
+            json!({ "shape": "graph", "measure": "nodesBeyond", "step": "s2", "beyond": "above" }),
+            json!({ "shape": "graph", "measure": "nodesBeyond", "step": "s2", "threshold": 1 }),
+            json!({ "shape": "graph", "measure": "cycles", "step": "" }),
+            json!({ "shape": "graph", "measure": "newNodes", "step": "s1" }),
+            json!({ "shape": "graph", "measure": "cycles", "step": "s3", "extra": 1 }),
+        ] {
+            assert!(Reduce::parse(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_measure_names_a_step_of_the_rule_that_it_reads() {
+        let steps = rule_steps(&[
+            json!({ "id": "c", "type": "communities", "frame": "A", "algorithm": "louvain" }),
+            json!({ "id": "t", "type": "triangles", "frame": "A" }),
+            json!({ "id": "p", "type": "centrality", "frame": "A", "measure": "pageRank", "name": "rang" }),
+            json!({ "id": "off", "type": "degree", "frame": "A", "disabled": true }),
+        ])
+        .unwrap();
+        let check =
+            |reduce: Value| Reduce::parse(&reduce).unwrap().check_steps(&steps).map_err(|e| e.reason.map(|r| r.code));
+        assert!(check(json!({ "shape": "graph", "measure": "largestCommunityNodes", "step": "c" })).is_ok());
+        assert!(check(json!({ "shape": "graph", "measure": "nodeValue", "step": "p", "function": "max" })).is_ok());
+        assert!(
+            check(
+                json!({ "shape": "graph", "measure": "nodeValue", "step": "p", "function": "max", "property": "rang" })
+            )
+            .is_ok()
+        );
+        assert!(
+            check(json!({ "shape": "graph", "measure": "nodeValue", "step": "t", "function": "max", "property": "clustering" }))
+                .is_ok()
+        );
+        assert!(check(json!({ "shape": "graph", "count": "nodes" })).is_ok());
+        let reason = |r: Result<(), Option<String>>| r.unwrap_err();
+        for (reduce, want) in [
+            (json!({ "shape": "graph", "measure": "communities", "step": "nope" }), "alerts.measure_step_missing"),
+            (
+                json!({ "shape": "graph", "measure": "nodeValue", "step": "off", "function": "max" }),
+                "alerts.measure_step_missing",
+            ),
+            (json!({ "shape": "graph", "measure": "communities", "step": "t" }), "alerts.measure_step_invalid"),
+            (json!({ "shape": "graph", "measure": "cycles", "step": "c" }), "alerts.measure_step_invalid"),
+            (
+                json!({ "shape": "graph", "measure": "nodeValue", "step": "p", "function": "max", "property": "pagerank" }),
+                "alerts.measure_step_invalid",
+            ),
+        ] {
+            assert_eq!(reason(check(reduce.clone())).as_deref(), Some(want), "{reduce}");
+        }
+        // Rules run graph and trace steps with their query, nothing else.
+        let table = rule_steps(&[json!({ "id": "x", "type": "limit", "frame": "A", "count": 5 })]);
+        assert_eq!(table.unwrap_err().reason.map(|r| r.code).as_deref(), Some("alerts.steps_invalid"));
+        let other_query = rule_steps(&[json!({ "id": "x", "type": "degree", "frame": "B" })]);
+        assert!(other_query.is_err());
     }
 
     #[test]

@@ -153,7 +153,35 @@ longer retention, a shorter interval) is stored but has no effect; the stricter 
     `{ "shape": "documents", "mode": "field", "path": "$.queue.depth", "function": "first|min|max|mean|sum" }`:
     one instance per rule.
   - `{ "shape": "graph", "count": "nodes|edges|paths", "label": "Dienst" }` (`label` optional, not
-    for paths): one instance per rule.
+    for paths): one instance per rule. This is the measure `count`; since 0.8.8 a graph rule may
+    name another `measure` (the "Messgröße"):
+
+    | `measure` | Fields | Value | Instances |
+    |---|---|---|---|
+    | `count` (default) | `count`, `label` | nodes, edges or paths, of one label or type | one per rule |
+    | `countPerLabel` | `count`: `nodes` or `edges` | nodes per label, edges per type; labels and types of the schema count with 0 | one per label (`label`) or type (`type`) |
+    | `communities` | `step` | the number of distinct communities of a `communities` step | one per rule |
+    | `largestCommunityNodes` | `step` | the nodes of the largest of them | one per rule |
+    | `nodeValue` | `step`, `function`: `max`, `min`, `mean` or `sum`, `property` | that function over a number the step attaches to the nodes; nodes without it do not count | one per rule |
+    | `nodesBeyond` | `step`, `beyond`: `above` or `below`, `threshold`, `property` | the nodes whose number is above (or below) the threshold | one per rule |
+    | `cycles` | `step` | the cycles a `cycles` step found | one per rule |
+    | `bridges` | `step` | the edges a `bridges` step marked | one per rule |
+    | `articulationPoints` | `step` | the nodes an `articulationPoints` step marked | one per rule |
+
+    `step` is the `id` of an enabled step in the rule's `query.steps` whose result the measure
+    reads; it may run in the database's library or on the server, with the same result.
+    `nodeValue` and `nodesBeyond` read `degree`, `centrality`, `kCore`, `triangles`, `reachable`,
+    `paths` and `aggregateAlong` (neighbours) steps; `property` picks one of the step's numbers
+    (its own name if set, for example `clustering` of `triangles`; default the step's first). A
+    graph rule's `query.steps` hold only graph and trace steps that run with the query (refused
+    with `alerts.steps_invalid` otherwise). A missing or disabled step is refused with
+    `alerts.measure_step_missing`, one of another kind with `alerts.measure_step_invalid`, a field
+    the measure does not take (or one it lacks) with `alerts.reduce_invalid`. At evaluation a
+    step that is gone gives no data. Nodes never become instance labels. Every measure but
+    `count` refuses to measure a graph the source cut (`alerting.truncated`, the state Error); a
+    `cycles` step stopped at its own limit gives a lower bound (`reason: "cycles.limit"`), decided
+    as for counts. Measures against a baseline (new nodes, new communities) come with a later
+    release and are refused until then.
 - `condition`: `{ "op": "gt|gte|lt|lte|eq|ne", "value": n }` or
   `{ "op": "outside|inside", "low": n, "high": n }` with `low < high`; `inside` includes both
   bounds.
@@ -254,7 +282,8 @@ empty `labels`, `lastValue: null` and a `fingerprint` that is only an id within 
 (`hidden-0`, ...), and `lastError` of the rule and its instances is `{ code }` without `params`
 (except `alerting.label_too_long`, whose parameters are the server's limits). `silencedBy` then
 lists only silences that match the rule's name (`alertname`), so it tells nothing about hidden
-labels. States, counts and times stay. The same holds for panel badges, the history and the
+labels. A graph rule's `reduce` is then only `{ "shape": "graph" }`: neither the measure nor the
+step, label or property it reads. States, counts and times stay. The same holds for panel badges, the history and the
 silence preview.
 
 ### Preview
@@ -285,6 +314,7 @@ message preview. Other fields of a draft are ignored. The same checks and reason
     { "labels": { "instance": "lager-api-1" }, "field": "p95", "value": 1.84, "conditionMet": true }
   ],
   "valueFields": ["p95"], "labelFields": ["instance"], "skippedDocuments": 0,
+  "graph": null, "steps": [], "measureStep": null,
   "maxInstances": 100,
   "instances": [
     { "fingerprint": "…", "labels": { "instance": "lager-api-1" }, "state": "pending",
@@ -304,6 +334,10 @@ message preview. Other fields of a draft are ignored. The same checks and reason
   field it came from (empty for documents and graphs); `value` and `conditionMet` are `null` for a
   series without a value. `valueFields` and `labelFields` name the frame fields that became series
   and the text fields that labelled them; `skippedDocuments` counts documents without the field.
+- `graph`: `{ nodes, edges }` of a graph result after its steps, `null` for the other shapes.
+  `steps`: where each graph step ran (`{ id, ranIn: "database|server", summary?, reason? }`, as
+  `POST /query` answers it). `measureStep`: the step a graph measure read, `{ id, position, ranIn }`
+  with its place in the list from 1, `null` for measures that read none.
 - `instances`: the state each instance would have now, starting from nothing: with a `forSecs`
   above 0 a met condition is `pending` with its `pendingTarget`, with 0 it is `firing` at once. No
   data and errors as the rule's `noDataState` and `errorState` say.
