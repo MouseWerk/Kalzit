@@ -173,7 +173,7 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         }
         let mut graph = g.finish();
         // `"extras": true`: a path over the first edge and a suggested edge `AEHNLICH`, as a path
-        // step and a source's suggestions give them.
+        // step and a source's suggestions give them, and a notice that names something of the source.
         if req.query["extras"].as_bool() == Some(true) && n > 2 && m > 0 {
             let (from, to) = (format!("{prefix}n0"), format!("{prefix}n{}", 1 % n));
             graph.paths = Some(vec![crate::shapes::GraphPath {
@@ -188,6 +188,12 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
                 to: format!("{prefix}n2"),
                 properties: BTreeMap::new(),
             }]);
+            graph.notices.get_or_insert_with(Vec::new).push(crate::shapes::Notice {
+                severity: crate::shapes::NoticeSeverity::Info,
+                code: "graph.columns_omitted".into(),
+                params: Some(BTreeMap::from([("label".to_string(), "Kunde".to_string())])),
+                text: "the label Kunde".into(),
+            });
         }
         Ok(crate::shapes::QueryResult::Graph { graph })
     }

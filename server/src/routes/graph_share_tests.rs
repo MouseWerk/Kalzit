@@ -996,6 +996,7 @@ async fn a_public_stream_sends_no_paths_or_suggested_edges_and_full_counts_only_
     let own = t.stream(&source, query.clone(), &t.owner).await;
     let lines = own.lines();
     assert_eq!((of_type(&lines, "paths").len(), of_type(&lines, "suggested").len()), (1, 1), "{}", own.text());
+    assert_eq!(of_type(&lines, "notice")[0]["code"], "graph.columns_omitted", "{}", own.text());
 
     // Hidden by the panel: neither goes to visitors (they may run through what is hidden), and
     // the status holds no memory and no notices that grow with or name the hidden part.
@@ -1008,12 +1009,15 @@ async fn a_public_stream_sends_no_paths_or_suggested_edges_and_full_counts_only_
         let lines = r.lines();
         assert!(of_type(&lines, "paths").is_empty() && of_type(&lines, "suggested").is_empty(), "{}", r.text());
         assert!(!r.text().contains("AEHNLICH"), "{}", r.text().chars().take(600).collect::<String>());
+        // Of the notices only `graph.incomplete` may go; the source's naming one does not.
+        assert!(of_type(&lines, "notice").is_empty(), "{}", r.text());
         assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
         let id = result_id(&lines);
         let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
         let status = status.json();
         assert_eq!(status["nodes"], 4_000, "{status}");
         assert!(status.get("bytes").is_none(), "{status}");
+        assert!(status["notices"].as_array().is_none_or(|n| n.is_empty()), "{status}");
         assert!(!status.to_string().contains("AEHNLICH"), "{status}");
     }
 
@@ -1036,6 +1040,9 @@ async fn a_public_stream_sends_no_paths_or_suggested_edges_and_full_counts_only_
         let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
         let status = status.json();
         assert_eq!(status["nodes"], 6_000, "{status}");
+        // Source notices never reach visitors (`public_response`), dimmed or not.
+        assert!(of_type(&lines, "notice").is_empty(), "{}", r.text());
+        assert!(status.get("notices").is_none(), "{status}");
         assert!(status["bytes"].as_u64().is_some_and(|b| b > 0), "{status}");
     }
     t.finish().await;
@@ -1080,6 +1087,20 @@ async fn a_public_stream_whose_hiding_work_fails_sends_nothing_of_the_result() {
     let lines = r.lines();
     assert!(of_type(&lines, "summary").is_empty() && of_type(&lines, "error").is_empty(), "{}", r.text());
     assert_eq!(of_type(&lines, "end")[0]["nodes"], 6_000, "{}", r.text());
+
+    // A first, reading request while the lane is full: the read goes on, the overview fails closed.
+    let token = public_link(&t, &hiding, &t.owner).await;
+    let fresh = format!("/api/public/dashboards/{token}/panels/g1/query/stream");
+    let other = json!({ "timeRange": { "from": NOW - 7_200_000, "to": NOW - 60_000 } });
+    let r = t.send(Method::POST, &fresh, Some(other), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "start")[0].get("limits").is_some(), "a read, not a replay: {}", r.text());
+    assert!(of_type(&lines, "summary").is_empty() && of_type(&lines, "notice").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "error")[0]["error"]["reason"], "sharing.busy", "{}", r.text());
+    let end = of_type(&lines, "end")[0];
+    assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+    assert_eq!(end["schema"]["labels"], json!([]), "{end}");
     drop(taken);
 
     // The lane free again: the overview within the hiding set.

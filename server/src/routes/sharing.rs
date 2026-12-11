@@ -299,12 +299,7 @@ async fn public_result_status(
                 // Nothing that grows with or names what is hidden: no memory, and of the notices
                 // only that the read ended early.
                 status.bytes = None;
-                status.notices = status.notices.map(|all| {
-                    all.into_iter()
-                        .filter(|n| n.code == "graph.incomplete")
-                        .map(|n| crate::shapes::Notice { params: None, ..n })
-                        .collect()
-                });
+                status.notices = status.notices.map(super::graph_stream::notices_within_hiding);
             }
         }
         Ok::<_, ApiError>(Json(status))

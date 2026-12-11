@@ -192,6 +192,16 @@ fn overview_from(
     }
 }
 
+/// The notices of a result whose panel hides part of it, as its visitors get them: only that
+/// the read ended early, without params; others may name or count what is hidden.
+pub(crate) fn notices_within_hiding(notices: Vec<crate::shapes::Notice>) -> Vec<crate::shapes::Notice> {
+    notices
+        .into_iter()
+        .filter(|n| n.code == "graph.incomplete")
+        .map(|n| crate::shapes::Notice { params: None, ..n })
+        .collect()
+}
+
 /// Puts what a hiding set leaves of a result in its `end` line; a refused one, or one whose work
 /// failed, leaves nothing.
 fn end_within(end: &mut Value, shown: Option<&groups::Shown>, refused: bool) {
@@ -602,11 +612,12 @@ impl Driver {
         };
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
-        match overview_of(&self.state, &held, self.hold.origins.link_filters()).await {
+        let notices = match overview_of(&self.state, &held, self.hold.origins.link_filters()).await {
             Overview::Refused(e) => {
                 let error = crate::datasources::api_error_body(e);
                 self.send(&json!({ "type": "error", "refId": ref_id, "error": error })).await;
                 end_within(&mut end, None, true);
+                Vec::new()
             }
             Overview::Shown { summary, shown, extras } => {
                 if extras {
@@ -616,8 +627,9 @@ impl Driver {
                     self.send(&summary_line(ref_id, false, &summary)).await;
                 }
                 end_within(&mut end, shown.as_ref(), false);
+                if shown.is_some() { notices_within_hiding(notices) } else { notices }
             }
-        }
+        };
         self.notices(ref_id, &notices).await;
         end["held"] = Value::Bool(true);
         end["resultId"] = Value::String(held.id.clone());
@@ -779,4 +791,45 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         }
     }
     driver.send(&json!({ "type": "done" })).await;
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+
+    fn notice(code: &str) -> crate::shapes::Notice {
+        crate::shapes::Notice {
+            severity: crate::shapes::NoticeSeverity::Warning,
+            code: code.into(),
+            params: Some(BTreeMap::from([("label".to_string(), "Kunde".to_string())])),
+            text: code.into(),
+        }
+    }
+
+    #[test]
+    fn failed_work_on_a_hiding_set_refuses_and_on_others_shows_nothing_extra() {
+        let failed = || Err(crate::sharing::busy());
+        match overview_from(failed(), true) {
+            Overview::Refused(e) => assert_eq!(e.reason.map(|r| r.code).as_deref(), Some("sharing.busy")),
+            Overview::Shown { .. } => panic!("a failed hiding set must refuse"),
+        }
+        assert!(matches!(
+            overview_from(failed(), false),
+            Overview::Shown { summary: None, shown: None, extras: false }
+        ));
+        // Refused: nothing of the result in the end line.
+        let mut end = json!({ "nodes": 6_000, "edges": 50, "schema": { "labels": ["Kunde"], "edgeTypes": ["KAUFT"] } });
+        end_within(&mut end, None, true);
+        assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)));
+        assert_eq!(end["schema"]["labels"], json!([]));
+    }
+
+    #[test]
+    fn a_hiding_set_keeps_only_that_the_read_ended_early() {
+        let kept = notices_within_hiding(vec![notice("graph.columns_omitted"), notice("graph.incomplete")]);
+        assert_eq!(
+            kept.iter().map(|n| (n.code.as_str(), n.params.is_none())).collect::<Vec<_>>(),
+            [("graph.incomplete", true)]
+        );
+    }
 }

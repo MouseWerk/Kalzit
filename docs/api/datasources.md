@@ -2585,8 +2585,9 @@ suggested edges are not sent then; with a hiding set the result cannot take, the
 nothing, and the status answers `422`. When the work on a hiding set fails (the visitors' lane
 stays busy past the public wait, or the work itself fails), the stream fails closed in the same
 way: an `error` line (such as `sharing.busy`), no overview, and an `end` line that counts and names
-nothing. With a hiding set the status leaves out `bytes` (the memory grows with what is hidden)
-and keeps of its notices only `graph.incomplete`, without params.
+nothing. With a hiding set the status leaves out `bytes` (the memory grows with what is hidden),
+and the status and the stream keep of their notices only `graph.incomplete`, without params
+(visitors get no source notices at all); after such an `error` line the stream sends no notices.
 While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
