@@ -1335,22 +1335,41 @@ mod held_snapshot {
         if let Some(options) = response.panel_options {
             out.insert("panelOptions".into(), serde_json::to_value(options).map_err(internal)?);
         }
-        let text = serde_json::to_string(&out).map_err(internal)?;
+        // The length first, so the held graph goes before the text is made when the text fits.
+        let len = json_len(&out)?;
         let fit = match drawn {
-            Some((ref_id, freezer, groups)) if text.len() > room => {
-                let graph = &out["results"][&ref_id]["result"]["graph"];
-                let now = serde_json::to_string(graph).map_err(internal)?.len();
-                fit_by(&freezer, now, &groups, text.len() - room, stop)?
+            Some((ref_id, freezer, groups)) if len > room => {
+                let now = json_len(&out["results"][&ref_id]["result"]["graph"])?;
+                fit_by(&freezer, now, &groups, len - room, stop)?
             }
             _ => None,
         };
-        Ok((text, fit))
+        Ok((serde_json::to_string(&out).map_err(internal)?, fit))
+    }
+
+    /// The length of `value` as JSON text, without making the text.
+    fn json_len(value: &impl serde::Serialize) -> ApiResult<usize> {
+        struct Count(usize);
+        impl std::io::Write for Count {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0 += bytes.len();
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut count = Count(0);
+        serde_json::to_writer(&mut count, value).map_err(internal)?;
+        Ok(count.0)
     }
 
     /// The smallest open group whose closing saves at least `over` bytes of the frozen graph that
     /// takes `now` bytes: the groups that seem to, smallest first, each frozen again without it
     /// (closing a group gives the edges between the others more room, so its own bytes are not
-    /// all it saves), at most `MAX_FIT_TRIES`.
+    /// all it saves), at most `MAX_FIT_TRIES`. The size is known already, so running out of time
+    /// here only means no group is named: a try starts only while a quarter of the time is left,
+    /// and stops an eighth before the freeze's own end. A request that went away still ends it.
     fn fit_by(
         freezer: &frozen::Freezer,
         now: usize,
@@ -1360,9 +1379,17 @@ mod held_snapshot {
     ) -> ApiResult<Option<FitBy>> {
         let mut seem: Vec<&(String, String, usize)> = groups.iter().filter(|g| g.2 >= over).collect();
         seem.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.0.cmp(&b.0)));
+        let inner = stop.sooner(stop.total() / 8);
         for (group, caption, _) in seem.into_iter().take(MAX_FIT_TRIES) {
-            let without = freezer.without(group, stop)?;
-            let saved = now.saturating_sub(serde_json::to_string(&without.graph).map_err(internal)?.len());
+            if stop.left() < stop.total() / 4 {
+                break;
+            }
+            let without = match freezer.without(group, &inner) {
+                Ok(without) => without,
+                Err(_) if !stop.is_cancelled() && inner.left().is_zero() => break,
+                Err(e) => return Err(e),
+            };
+            let saved = now.saturating_sub(json_len(&without.graph)?);
             if saved >= over {
                 return Ok(Some((group.clone(), caption.clone(), saved)));
             }
@@ -1437,6 +1464,10 @@ mod held_snapshot {
             // So a cap A only seems to meet names C, the group whose closing really saves enough.
             let over = saved_a + 1;
             assert!(size("g:A") >= over && size("g:B") >= over);
+            // A and B are tried first (they seem smaller) and each saves less than is needed.
+            assert!(size("g:A") <= size("g:C") && size("g:B") <= size("g:C"));
+            let without_b = serde_json::to_string(&freezer.without("g:B", &stop).unwrap().graph).unwrap().len();
+            assert!(now - without_b < over, "B saves {}", now - without_b);
             let fit = fit_by(&freezer, now, &frozen.groups, over, &stop).unwrap().unwrap();
             assert_eq!(fit.0, "g:C");
             let without_c = serde_json::to_string(&freezer.without("g:C", &stop).unwrap().graph).unwrap().len();
@@ -1444,6 +1475,35 @@ mod held_snapshot {
             // When no group's closing saves enough, none is named.
             assert!(fit_by(&freezer, now, &frozen.groups, now, &stop).unwrap().is_none());
             assert!(!too_large_by(10, 20, "g1", None).reason.unwrap().params.contains_key("group"));
+        }
+
+        #[test]
+        fn confirming_a_group_gives_up_on_time_but_not_on_a_request_that_went_away() {
+            let open = |group: &str, edges: Option<usize>| frozen::OpenView {
+                group: group.into(),
+                max: 10,
+                partial: false,
+                edges,
+            };
+            let view = FrozenView {
+                open: vec![open("g:A", None), open("g:B", None), open("g:C", Some(10))],
+                ..FrozenView::default()
+            };
+            let freezer = frozen::Freezer::new(three(), true, &view).unwrap();
+            let frozen = freezer.freeze(&frozen::Stop::never()).unwrap();
+            let now = json_len(&frozen.graph).unwrap();
+            // Less than a quarter of the time left: the size is known, so no group, no 504.
+            let late = frozen::Stop::with_left(60, std::time::Duration::from_secs(10), false);
+            assert!(fit_by(&freezer, now, &frozen.groups, 1, &late).unwrap().is_none());
+            // Time up inside a try (a stop of no time passes the quarter check): no group either.
+            let up = frozen::Stop::with_left(0, std::time::Duration::ZERO, false);
+            assert!(fit_by(&freezer, now, &frozen.groups, 1, &up).unwrap().is_none());
+            // The request went away: the freeze ends with it.
+            let gone = frozen::Stop::with_left(60, std::time::Duration::from_secs(60), true);
+            assert_eq!(fit_by(&freezer, now, &frozen.groups, 1, &gone).err().unwrap().code, "query_timeout");
+            // With time and the request there, the smallest group that saves 1 byte is named.
+            let fine = frozen::Stop::with_left(60, std::time::Duration::from_secs(60), false);
+            assert!(fit_by(&freezer, now, &frozen.groups, 1, &fine).unwrap().is_some());
         }
     }
 }

@@ -299,8 +299,8 @@ An open group's `edges` is the edge budget it was opened with; the pulled-out no
 with the open groups' nodes beside them, as the canvas asks for them. The edges between two open
 groups a bundle joins (the bundled arcs) are frozen as the canvas asks for them too: per pair, the
 later group's edge budget less its own inner edges, shared evenly among the earlier groups it is
-joined to; of those, only edges whose two ends the snapshot holds are kept (a group opened in part
-brings no edge to a node it did not draw).
+joined to; of those, only edges whose two ends the snapshot draws (an open group's node or a pulled-out one)
+are kept, so a group opened in part brings no edge to a node it did not draw.
 Freezing runs off the request threads within `datasources.query_timeout_secs` (`504
 query_timeout`) and stops when the request goes away. The view applies to the first such graph of the panel; a panel without one, and any
 further large graph, keeps its overview by label with nothing open. Levels the result cannot
@@ -316,8 +316,8 @@ between them, and one for the pulled-out nodes, each
 nodes are not in the snapshot. When the snapshot would be too large and closing one open group
 of a graph makes it fit, the refusal names the smallest such group: `size`, `panelId`, `group`,
 `groupCaption` and `groupBytes` (what closing the group saves: the view is frozen again without it,
-for at most the three smallest groups that seem to make it fit; when none does, the refusal names no
-group). `201 { snapshot: SnapshotSummary, token? }`; a
+for at most the three smallest groups that seem to make it fit, while a quarter of the query time
+is left; when none does or the time runs out, the refusal names no group). `201 { snapshot: SnapshotSummary, token? }`; a
 public snapshot's page is `/public/snapshots/{token}`. Without `expiresAt` an internal snapshot
 stays 7 days, a public one 30.
 

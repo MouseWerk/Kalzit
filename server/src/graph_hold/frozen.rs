@@ -139,11 +139,39 @@ impl Stop {
         Self::new(3_600, Arc::new(AtomicBool::new(false)))
     }
 
+    /// A stop whose time is `left` of `secs` (tests).
+    #[cfg(test)]
+    pub fn with_left(secs: u64, left: Duration, cancelled: bool) -> Self {
+        Self { deadline: Instant::now() + left, secs, cancelled: Arc::new(AtomicBool::new(cancelled)) }
+    }
+
     pub fn check(&self) -> ApiResult<()> {
-        if self.cancelled.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
+        if self.is_cancelled() || Instant::now() >= self.deadline {
             return Err(timed_out(self.secs));
         }
         Ok(())
+    }
+
+    /// Whether the request went away (not only the time ran out).
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
+
+    /// The whole time this stop allows.
+    pub fn total(&self) -> Duration {
+        Duration::from_secs(self.secs)
+    }
+
+    /// The time still left.
+    pub fn left(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
+
+    /// The same stop, ending `by` earlier: work that may be given up ends before what waits on
+    /// it gives up.
+    pub fn sooner(&self, by: Duration) -> Self {
+        let deadline = self.deadline.checked_sub(by).unwrap_or(self.deadline);
+        Self { deadline, secs: self.secs, cancelled: self.cancelled.clone() }
     }
 }
 
@@ -255,6 +283,7 @@ fn freeze_held(
         .filter_map(|p| g.path_of(held, &p.id).map(|path| PulledView { id: p.id, path: path.to_vec() }))
         .collect();
     let pulled: Vec<String> = view.pulled.iter().map(|p| p.id.clone()).collect();
+    let pulled_ids: HashSet<&str> = pulled.iter().map(String::as_str).collect();
     let mut out = Out::default();
     let mut answers = Vec::new();
     let mut sizes = Vec::new();
@@ -301,10 +330,12 @@ fn freeze_held(
             between: vec![first.clone(), second.clone()],
         };
         let mut opened = groups::open_in(held, g, &req)?;
-        // Within the pair's edges, as the canvas draws them: only edges whose ends are drawn, so a
+        // Within the pair's edges, as the canvas draws them: only edges whose ends are drawn (an
+        // open group's node or a pulled-out one, which the canvas draws before the pairs), so a
         // group opened in part brings no edge to a node the snapshot does not hold.
         opened.edges.truncate(max_edges);
-        opened.edges.retain(|e| out.node_at.contains_key(&e.from) && out.node_at.contains_key(&e.to));
+        let drawn_end = |id: &String| out.node_at.contains_key(id) || pulled_ids.contains(id.as_str());
+        opened.edges.retain(|e| drawn_end(&e.from) && drawn_end(&e.to));
         let before = out.bytes;
         let mut answer = out.add(None, &opened);
         let bytes = out.bytes - before;
@@ -656,6 +687,46 @@ mod tests {
         };
         let kunde = bytes(&answers[0]["nodes"], nodes) + bytes(&pair["edges"], edges);
         assert_eq!(frozen.groups.iter().find(|g| g.0 == "g:Kunde").unwrap().2, kunde);
+    }
+
+    #[test]
+    fn a_pair_keeps_its_edge_to_a_node_pulled_out_of_a_group_opened_in_part() {
+        let open = vec![
+            OpenView { group: "g:Kunde".into(), max: 10, partial: true, edges: None },
+            OpenView { group: "g:Produkt".into(), max: 40, partial: false, edges: None },
+        ];
+        let first = FrozenView { open: open.clone(), ..FrozenView::default() };
+        let first = freeze(graph(), true, &first, &Stop::never()).unwrap();
+        let drawn: HashSet<String> =
+            first.graph["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap().to_string()).collect();
+        // A Kunde the partly open group does not draw, pulled out: its purchase joins it to Produkt.
+        let id = (0..60).map(|i| format!("n{i}")).find(|id| !drawn.contains(id)).unwrap();
+        let i: usize = id[1..].parse().unwrap();
+        let view =
+            FrozenView { open, pulled: vec![PulledView { id: id.clone(), path: Vec::new() }], ..FrozenView::default() };
+        let frozen = freeze(graph(), true, &view, &Stop::never()).unwrap();
+        let nodes = frozen.graph["nodes"].as_array().unwrap();
+        let edges = frozen.graph["edges"].as_array().unwrap();
+        let pair = &frozen.graph["frozen"]["answers"][2];
+        assert_eq!(pair["between"], json!(["g:Kunde", "g:Produkt"]));
+        // The 10 drawn Kunde and the pulled one each bring their purchase.
+        assert_eq!(pair["edges"].as_array().unwrap().len(), 11);
+        let purchase = format!("e{i}");
+        assert!(
+            pair["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|at| edges[at.as_u64().unwrap() as usize]["id"] == purchase.as_str())
+        );
+        let ids: HashSet<&str> = nodes.iter().map(|n| n["id"].as_str().unwrap()).collect();
+        assert!(ids.contains(id.as_str()));
+        for edge in edges {
+            assert!(
+                ids.contains(edge["from"].as_str().unwrap()) && ids.contains(edge["to"].as_str().unwrap()),
+                "{edge}"
+            );
+        }
     }
 
     #[test]
