@@ -217,6 +217,9 @@ export function labelWish(
  * shape (shapes.ts), scaled so every shape covers about the area of the circle, and all nodes by
  * `nodeScale` in a panel too short for their size (spread.ts). Whether a label that may show has
  * room for it is decided per frame (labelRoom.ts).
+ *
+ * The reducers return only what they set: the renderer merges that into its own display data for
+ * every node and edge, and a copy of `data` here would make it copy every field twice.
  */
 export function nodeDisplay(
   index: number,
@@ -229,7 +232,7 @@ export function nodeDisplay(
 ): Partial<NodeDisplayData> {
   const node = p.view.nodes[index];
   if (node === undefined || p.visibility.nodes[index] === 0) {
-    return { ...data, visibility: "hidden" };
+    return { visibility: "hidden" };
   }
   const isSelected = p.selected.has(index);
   const lit = nodeLit(index, p);
@@ -279,7 +282,6 @@ export function nodeDisplay(
     [ICON_COLOR_ATTRIBUTE]: p.palette.background,
   };
   return {
-    ...data,
     ...layers,
     color,
     labelColor: p.palette.text,
@@ -396,7 +398,7 @@ export function edgeDisplay(
 ): Partial<EdgeDisplayData> {
   const edge = p.view.edges[index];
   if (edge === undefined || p.visibility.edges[index] === 0) {
-    return { ...data, visibility: "hidden" };
+    return { visibility: "hidden" };
   }
   const isSelected = p.selectedEdges?.has(index) === true || p.emphasis?.strong.has(index) === true;
   const near = isSelected || touches(edge, p.selected);
@@ -428,7 +430,6 @@ export function edgeDisplay(
     [EDGE_GAP_ATTRIBUTE]: pattern === null ? 0 : pattern[1],
   };
   return {
-    ...data,
     ...layers,
     color,
     size: (look?.width ?? data.size) * (isSelected ? SELECTED_EDGE_SCALE : 1),
