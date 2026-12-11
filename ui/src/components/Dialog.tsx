@@ -16,17 +16,8 @@ import { useBackGuard, useTypedInput } from "../lib/useBackGuard";
 import { shortcutText } from "../shortcuts/registry";
 import { Button } from "./Button";
 import { FormAlert } from "./FormAlert";
+import { focusables } from "./focus";
 import { IconButton } from "./IconButton";
-
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-
-/** What Tab reaches in `root`: not disabled, and not inside a hidden or inert part (a tab panel). */
-function focusables(root: Element): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (element) => element.closest("[hidden], [inert]") === null,
-  );
-}
 
 /** 32rem for a question or a short form, 44rem for a longer form, 72rem for a workspace. */
 export type DialogSize = "small" | "medium" | "large";

@@ -122,6 +122,19 @@ verbindet (Host, Port, Benutzer, TLS), wird ein gespeichertes Geheimnis nicht do
 Nenne eine Variable dafür, so wie die Oberfläche es neu eingeben lässt. `alerting` ist die
 Freigabe für Alerting; ohne sie ist die Quelle nicht freigegeben.
 
+**Verbindung über** ist `settings.networkProfile`: die Id eines Netzwerkprofils, das ein
+Server-Admin für die Organisation freigegeben hat (Verwaltung > Ausgehende Verbindungen); fehlt
+es, verbindet sich die Quelle direkt. Ein Profil, das nicht für die Organisation freigegeben ist,
+lässt Plan und Apply scheitern (`network.profile_not_shared`), und Arten mit eigenem Treiber
+lehnen es ab. Ein vertrautes Zertifikat („Diesem Zertifikat vertrauen“) ist
+`settings.tlsPinSha256`, der SHA-256 in Hex; wie der Host ist es ein Zielfeld.
+
+```yaml
+settings:
+  url: https://prometheus.lager.intern
+  networkProfile: firmen-proxy
+```
+
 ### Role
 
 ```yaml

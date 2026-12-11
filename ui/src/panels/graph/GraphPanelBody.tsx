@@ -20,7 +20,7 @@ import type { MenuVia } from "../../components/pointPlacement";
 import { SEQUENCE_MS } from "../../features/dashboards/timeShortcuts";
 import { noticeText } from "../../features/datasources/reasons";
 import type { ExplorationShareDialogProps } from "../../features/sharing/ExplorationShareDialog";
-import { loadArea, loadAreas, translate, useI18n } from "../../i18n/i18n";
+import { translate, useI18n } from "../../i18n/i18n";
 import { isComposingKey } from "../../lib/ime";
 import { useEscapeLayer } from "../../lib/layers";
 import { matchesShortcut, shortcutSpoken } from "../../shortcuts/registry";
@@ -178,6 +178,7 @@ import { allVisible, nodeIdOfKey, type ViewNode, visibleAt } from "./view";
 import { MAX_VIEW_IDS, usePanelViewState } from "./viewState";
 import "./graph.css";
 import "../panels.css";
+import { Kbd } from "../../components/Kbd";
 import { isInsideSelectPopup } from "../../components/Select";
 import { DrawnGraph, Probes, TimeSlider, useGraph, useSameList } from "./GraphPanelParts";
 
@@ -188,7 +189,7 @@ import { DrawnGraph, Probes, TimeSlider, useGraph, useSameList } from "./GraphPa
  * it is drawn, so the bar is there by the time it is opened. The bar, its tip and the
  * difference's marks come in one chunk (timebar/pieces.ts).
  */
-const TIME_PIECES = () => loadArea("graphCanvas").then(() => import("./timebar/pieces"));
+const TIME_PIECES = () => import("./timebar/pieces");
 
 const TIME_BAR = pieceSource<TimeBarProps>(() =>
   TIME_PIECES().then((module) => ({ default: module.TimeBar })),
@@ -199,7 +200,7 @@ const TIME_BAR = pieceSource<TimeBarProps>(() =>
  * and difference) load after the panel drew, like the time bar, and only where the page offers
  * an exploration (Explore, a saved analysis's page).
  */
-const EXPLORATION_PIECES = () => loadArea("graphCanvas").then(() => import("./exploration/pieces"));
+const EXPLORATION_PIECES = () => import("./exploration/pieces");
 const EXPLORATION_MENU = pieceSource<ExplorationMenuProps>(() =>
   EXPLORATION_PIECES().then((module) => ({ default: module.ExplorationMenu })),
 );
@@ -211,9 +212,9 @@ const NOTES_DIALOG = pieceSource<NotesDialogProps>(() =>
 );
 // It speaks with the sharing texts and the exploration's: both areas before it loads.
 const SHARE_DIALOG = pieceSource<ExplorationShareDialogProps>(() =>
-  loadAreas("graphCanvas", "sharing")
-    .then(() => import("../../features/sharing/ExplorationShareDialog"))
-    .then((module) => ({ default: module.ExplorationShareDialog })),
+  import("../../features/sharing/ExplorationShareDialog").then((module) => ({
+    default: module.ExplorationShareDialog,
+  })),
 );
 const SNAPSHOT_DIFFERENCE = pieceSource<{
   difference: SnapshotDifference;
@@ -3079,7 +3080,7 @@ export function GraphPanelBody({
                   : t("graphCanvas.announce.edgesSelected", {
                       edges: countText(t, language, "edge", selectedEdges.size),
                     })}{" "}
-            <kbd className="kbd">Esc</kbd> {t("graph.summary.clears")}
+            <Kbd>Esc</Kbd> {t("graph.summary.clears")}
           </span>
         )}
       </p>

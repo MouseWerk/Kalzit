@@ -42,7 +42,7 @@ async fn load_view(state: &AppState) -> ApiResult<ProxyPasswordView> {
     let url = url.as_str().unwrap_or_default();
     let username = crate::settings::get(state, outbound::USERNAME_KEY).await?;
     let clear_text = url.starts_with("http://") && username.as_str().is_some_and(|u| !u.is_empty());
-    let stored = outbound::stored_password(&state.db, &state.secrets).await?;
+    let stored = outbound::stored_password(&state.db, &state.secrets, crate::network::STANDARD).await?;
     let (set, stale) = match stored {
         Some((proxy, _)) if !url.is_empty() && proxy == url => (true, false),
         Some(_) => (false, true),
@@ -83,10 +83,25 @@ async fn save(
                 .with_field("password")
                 .because("settings.proxy_url_missing"));
         }
+        // A new password must pass the proxy test, as a save of the profile "Standard" does.
+        let username = crate::settings::get(&state, outbound::USERNAME_KEY).await?;
+        crate::routes::network::verify_standard_change(
+            &state,
+            &url,
+            username.as_str().unwrap_or_default(),
+            Some(p.clone()),
+        )
+        .await?;
     }
     let now = state.clock.now_ms();
     let mut tx = crate::db::begin(&state.db).await?;
-    outbound::store_password(&mut tx, &state.secrets, password.as_deref().map(|p| (url.as_str(), p.as_str()))).await?;
+    outbound::store_password(
+        &mut tx,
+        &state.secrets,
+        crate::network::STANDARD,
+        password.as_deref().map(|p| (url.as_str(), p.as_str())),
+    )
+    .await?;
     let event = crate::audit::AuditEvent {
         org_id: None,
         actor_user_id: Some(&user.id),
@@ -99,5 +114,6 @@ async fn save(
     };
     crate::audit::record(&mut tx, &event).await?;
     crate::db::commit(tx).await?;
+    crate::network::changed(&state);
     Ok(Json(load_view(&state).await?))
 }

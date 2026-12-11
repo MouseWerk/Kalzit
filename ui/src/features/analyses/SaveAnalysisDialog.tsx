@@ -4,7 +4,7 @@ import { FormAlert } from "../../components/FormAlert";
 import { LazyPiece, pieceSource } from "../../components/LazyPiece";
 import { QueryPreview } from "../../components/QueryPreview";
 import { TextField } from "../../components/TextField";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { SAVE_KEYS } from "../../panels/explorationKeys";
 import type { SaveKeysProps } from "../../panels/graph/exploration/SaveKeys";
 import { Keys } from "../../shortcuts/Keys";
@@ -57,9 +57,9 @@ export interface SaveExploration {
 }
 
 const TEMPLATE_EDITOR = pieceSource<ComponentProps<typeof TemplateInputsEditor>>(() =>
-  loadArea("graphPatterns")
-    .then(() => import("../graphPatterns/TemplateInputs"))
-    .then((module) => ({ default: module.TemplateInputsEditor })),
+  import("../graphPatterns/TemplateInputs").then((module) => ({
+    default: module.TemplateInputsEditor,
+  })),
 );
 
 /** What goes into the analysis, shown under the fields. */

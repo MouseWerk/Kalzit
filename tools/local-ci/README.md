@@ -93,6 +93,19 @@ these jobs and posts nothing (for bisecting), `--tests FILE` narrows them to the
 diagnostic rerun, `--runner-from-pr` runs the pull request's own copy of these scripts (see
 Trust).
 
+**Benchmarks** (`--bench`, opt-in, never part of the gate or of `main-watch.sh`): after both
+legs have finished, `bench.sh` runs the graph benchmarks of `tools/bench` (README there) on
+Windows, then in WSL, so no build or test shares the machine while they measure, and holds them
+to `tools/bench/baseline.json` (a median more than 20 % slower fails). They post their own status
+`local/bench`, which `main` does not require; the summary lists their result, the comparison is
+in `<platform>-bench.json` of the run's logs. `--only bench` runs only them and, like every
+`--only` run, posts no status at all, `local/bench` included; the result is in the summary:
+
+```sh
+tools/local-ci/run.sh --ref origin/main --only bench     # the benchmarks of main, no status, about an hour
+tools/local-ci/run.sh 391 --full --bench                 # the full suite of PR 391, then the benchmarks
+```
+
 `--ref` tests the commit as it is, not merged onto main; its statuses name its tree last
 (`passed at <commit> as it is, [gate ]tree ...`), so `merge.sh` never takes such a run as a pull
 request's pass.

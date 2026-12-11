@@ -346,7 +346,7 @@
   "sso.saml.spEntityId": "Entity-ID von Kalzit",
   "sso.saml.acsUrl": "ACS-URL",
   "sso.saml.addressesHint": "Trag beide Adressen beim Anbieter ein oder gib ihm die SP-Metadaten.",
-  "sso.saml.publicUrlMissing": "Die öffentliche Adresse fehlt. SAML-Adressen entstehen aus ihr; trag sie unter Netzwerk, HTTPS und Proxy ein.",
+  "sso.saml.publicUrlMissing": "Die öffentliche Adresse fehlt. SAML-Adressen entstehen aus ihr; trag sie unter Netzwerk und HTTPS ein.",
   "sso.saml.publicUrlMissingShort": "Öffentliche Adresse fehlt",
   "sso.saml.emailAttribute": "E-Mail-Attribut",
   "sso.saml.nameAttribute": "Name-Attribut",

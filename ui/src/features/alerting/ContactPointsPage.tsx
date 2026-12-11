@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { isApiError } from "../../api/client";
+import type { CertificateOffer } from "../../api/generated/shapes";
+import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { ContextMenu, useRowContextMenu } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
@@ -11,12 +13,13 @@ import { PageActions } from "../../components/Page";
 import { Select } from "../../components/Select";
 import { STACK_ROLES } from "../../components/stackTable";
 import { ToolbarMenu, type ToolbarMenuEntry } from "../../components/ToolbarMenu";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { writeClipboard } from "../../lib/clipboard";
 import { showToast } from "../../lib/toasts";
 import { useCurrentOrg } from "../../org/useOrg";
 import { ConfirmDialog, Dialog } from "../admin/components/Dialog";
 import { errorReason } from "../datasources/reasons";
+import { TrustCertificateDialog, TrustedCertificateRow } from "../datasources/TrustCertificate";
 import {
   ALERTING_KEY,
   CONTACT_KINDS,
@@ -32,6 +35,7 @@ import {
   testContactPoint,
   updateContactPoint,
 } from "./api";
+import { ContactNetworkField } from "./ContactNetworkField";
 import { GroupedMessage, sampleGroup } from "./GroupedMessage";
 import type { JiraContactFormProps } from "./JiraContactForm";
 import { cleanJiraSettings, newJiraSettings } from "./jiraSettings";
@@ -41,9 +45,7 @@ import { AlertingLayout, Segmented, useAlerting, useAlertTime } from "./shared";
 
 // The Jira part of the form loads with the Jira texts (area jira).
 const JIRA_FORM = pieceSource<JiraContactFormProps>(() =>
-  loadArea("jira")
-    .then(() => import("./JiraContactForm"))
-    .then((module) => ({ default: module.JiraContactForm })),
+  import("./JiraContactForm").then((module) => ({ default: module.JiraContactForm })),
 );
 
 const MAX_RECIPIENTS = 20;
@@ -86,14 +88,38 @@ export function ContactPointsPage() {
     },
     onError: (error) => showToast({ message: alertingErrorText(t, error), error: true }),
   });
+  // A test that failed on the receiver's certificate offers to trust it (D12).
+  const [trusting, setTrusting] = useState<{
+    point: ContactPoint;
+    offer: CertificateOffer;
+  } | null>(null);
   const test = useMutation({
     mutationFn: (point: ContactPoint) => testContactPoint(orgId, point.id),
-    onSuccess: (result, point) =>
+    onSuccess: (result, point) => {
+      const offer = trustOffer(result, point.tlsSkipVerify === true, point.tlsPinSha256);
       showToast({
         message: testText(t, result, point.name),
         ...(result.ok ? {} : { error: true }),
-      }),
+        ...(offer === null
+          ? {}
+          : {
+              action: {
+                label: t("datasources.tlsTrust.offer"),
+                run: () => setTrusting({ point, offer }),
+              },
+            }),
+      });
+    },
     onError: (error) => showToast({ message: testErrorText(t, error), error: true }),
+  });
+  const trust = useMutation({
+    mutationFn: ({ point, offer }: { point: ContactPoint; offer: CertificateOffer }) =>
+      updateContactPoint(orgId, point.id, trustInput(point, offer.sha256)),
+    onSuccess: async (saved) => {
+      setTrusting(null);
+      showToast({ message: t("alerting.contact.trustSaved", { name: saved.name }) });
+      await queryClient.invalidateQueries({ queryKey: [ALERTING_KEY, orgId] });
+    },
   });
 
   const list = points.data ?? [];
@@ -312,6 +338,18 @@ export function ContactPointsPage() {
           rotate.reset();
         }}
       />
+      {trusting === null ? null : (
+        <TrustCertificateDialog
+          offer={trusting.offer}
+          busy={trust.isPending}
+          error={trust.isError ? alertingErrorText(t, trust.error) : null}
+          onConfirm={() => trust.mutate(trusting)}
+          onClose={() => {
+            setTrusting(null);
+            trust.reset();
+          }}
+        />
+      )}
       <ConfirmDialog
         open={deleting !== null}
         title={t("alerting.contact.deleteTitle", { name: deleting?.name ?? "" })}
@@ -345,6 +383,38 @@ function testText(t: ReturnType<typeof useI18n>["t"], result: TestResult, name: 
   return t("alerting.contact.testFailed", { name, error: deliveryResultText(t, result.result) });
 }
 
+/**
+ * The certificate a failed test offers to trust, unless the certificate check is off (it wins
+ * over a trusted certificate) or exactly that one is trusted already.
+ */
+function trustOffer(
+  result: TestResult,
+  skipVerify: boolean,
+  pinned: string | undefined,
+): CertificateOffer | null {
+  if (result.ok || result.certificate === null || skipVerify) return null;
+  return result.certificate.sha256 === pinned ? null : result.certificate;
+}
+
+/**
+ * The stored contact point again with another trusted certificate: what "Vertrauen" saves.
+ * Slack and Teams keep their URL; Jira keeps its token (the address does not change).
+ */
+function trustInput(point: ContactPoint, pin: string | null, version = point.version) {
+  const input: ContactPointInput = {
+    name: point.name,
+    kind: point.kind,
+    language: point.language,
+    tlsSkipVerify: point.tlsSkipVerify === true,
+    networkProfile: point.networkProfile ?? "",
+    tlsPinSha256: pin,
+    version,
+  };
+  if (point.kind === "webhook" && point.url !== undefined) input.url = point.url;
+  if (point.kind === "jira" && point.jira !== undefined) input.jira = point.jira;
+  return input;
+}
+
 /** A contact point in use: by rules, and since 0.7.2 by policies, which are named. */
 function deleteErrorText(t: ReturnType<typeof useI18n>["t"], error: unknown): string {
   const reason = errorReason(error);
@@ -372,7 +442,11 @@ function urlReason(error: unknown): boolean {
 
 /** A refusal of the certificate switch shows at the switch. */
 function tlsReason(error: unknown): boolean {
-  return errorReason(error)?.reason?.startsWith("alerts.tls_skip_") ?? false;
+  const reason = errorReason(error)?.reason;
+  return (
+    reason !== undefined &&
+    (reason.startsWith("alerts.tls_skip_") || reason.startsWith("alerts.tls_pin_"))
+  );
 }
 
 function testErrorText(t: ReturnType<typeof useI18n>["t"], error: unknown): string {
@@ -414,6 +488,16 @@ function ContactPointDialog({
   const [recipients, setRecipients] = useState((point?.recipients ?? []).join("\n"));
   const [url, setUrl] = useState(point?.url ?? "");
   const [tlsSkipVerify, setTlsSkipVerify] = useState(point?.tlsSkipVerify === true);
+  const [networkProfile, setNetworkProfile] = useState(point?.networkProfile ?? "");
+  // The trusted certificate (D12): what the form holds, and what is stored with the version the
+  // next save goes against ("Vertrauen" from a test saves at once).
+  const [tlsPin, setTlsPin] = useState(point?.tlsPinSha256 ?? "");
+  const [stored, setStored] = useState({
+    pin: point?.tlsPinSha256 ?? "",
+    version: point?.version ?? 0,
+  });
+  const [offer, setOffer] = useState<CertificateOffer | null>(null);
+  const [trusting, setTrusting] = useState(false);
   // Slack and Teams: the stored URL is never shown again; "Ersetzen" asks for a new one.
   const [replacing, setReplacing] = useState(point === null);
   // The URL was asked for again only because the certificate switch changed.
@@ -438,6 +522,8 @@ function ContactPointDialog({
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
 
+  // Sent with every save but mail's: left out, the server would drop a trusted certificate.
+  const pin = tlsPin === "" ? null : tlsPin;
   const save = useMutation({
     gcTime: 0,
     mutationFn: async () => {
@@ -451,14 +537,31 @@ function ContactPointDialog({
                 language,
                 jira: cleanJiraSettings(jira),
                 tlsSkipVerify,
+                networkProfile,
+                tlsPinSha256: pin,
                 ...(token.trim() === "" ? {} : { token: token.trim() }),
               }
             : chat && !replacing
-              ? { name: name.trim(), kind, language, tlsSkipVerify }
-              : { name: name.trim(), kind, language, url: url.trim(), tlsSkipVerify };
+              ? {
+                  name: name.trim(),
+                  kind,
+                  language,
+                  tlsSkipVerify,
+                  networkProfile,
+                  tlsPinSha256: pin,
+                }
+              : {
+                  name: name.trim(),
+                  kind,
+                  language,
+                  url: url.trim(),
+                  tlsSkipVerify,
+                  networkProfile,
+                  tlsPinSha256: pin,
+                };
       if (point === null) return createContactPoint(orgId, input);
       return {
-        point: await updateContactPoint(orgId, point.id, { ...input, version: point.version }),
+        point: await updateContactPoint(orgId, point.id, { ...input, version: stored.version }),
         secret: null,
       };
     },
@@ -476,13 +579,34 @@ function ContactPointDialog({
   });
   const test = useMutation({
     mutationFn: () => testContactPoint(orgId, point?.id ?? ""),
+    onMutate: () => setOffer(null),
     onSuccess: (result) => {
       setTested(testText(t, result, point?.name ?? ""));
       setTestedUrl(result.issueUrl);
+      // The test ran with what is stored: offer only against the stored certificate check.
+      setOffer(
+        point === null ? null : trustOffer(result, point.tlsSkipVerify === true, stored.pin),
+      );
     },
     onError: (error) => {
       setTested(testErrorText(t, error));
       setTestedUrl(null);
+    },
+  });
+  // "Vertrauen" saves the stored contact point with the certificate at once (D12); what the form
+  // holds besides stays for its own save.
+  const trust = useMutation({
+    mutationFn: (sha256: string) => {
+      if (point === null) throw new Error("no contact point");
+      return updateContactPoint(orgId, point.id, trustInput(point, sha256, stored.version));
+    },
+    onSuccess: async (saved, sha256) => {
+      setStored({ pin: sha256, version: saved.version });
+      setTlsPin(sha256);
+      setTrusting(false);
+      setOffer(null);
+      showToast({ message: t("alerting.contact.trustSaved", { name: saved.name }) });
+      await queryClient.invalidateQueries({ queryKey: [ALERTING_KEY, orgId] });
     },
   });
 
@@ -646,6 +770,8 @@ function ContactPointDialog({
                 point !== null &&
                 point.kind === "jira" &&
                 (point.tlsSkipVerify === true) !== tlsSkipVerify,
+              networkProfile,
+              tlsPinSha256: tlsPin,
             }}
           />
         ) : chat ? (
@@ -746,6 +872,9 @@ function ContactPointDialog({
           </>
         )}
         {kind === "mail" ? null : (
+          <ContactNetworkField orgId={orgId} value={networkProfile} onChange={setNetworkProfile} />
+        )}
+        {kind === "mail" ? null : (
           <div className="alert-tls">
             <Checkbox
               id={`${ids}-tls-skip`}
@@ -786,6 +915,14 @@ function ContactPointDialog({
                 <Notice tone="warning">{t("alerting.contact.tlsSkipWarning")}</Notice>
               ) : null}
             </div>
+            <TrustedCertificateRow
+              value={tlsPin}
+              stored={stored.pin}
+              onChange={(next) => {
+                setTlsPin(next);
+                setTlsProblem(null);
+              }}
+            />
           </div>
         )}
         <div className="field">
@@ -849,6 +986,23 @@ function ContactPointDialog({
               </>
             )}
           </p>
+        )}
+        {offer === null ? null : (
+          <div className="trust-cert-offer">
+            <Button onClick={() => setTrusting(true)}>{t("datasources.tlsTrust.offer")}</Button>
+          </div>
+        )}
+        {offer === null || !trusting ? null : (
+          <TrustCertificateDialog
+            offer={offer}
+            busy={trust.isPending}
+            error={trust.isError ? alertingErrorText(t, trust.error) : null}
+            onConfirm={() => trust.mutate(offer.sha256)}
+            onClose={() => {
+              setTrusting(false);
+              trust.reset();
+            }}
+          />
         )}
         {chat ? (
           <p className="field__hint">

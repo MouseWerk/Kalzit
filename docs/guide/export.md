@@ -115,6 +115,8 @@ and CSV need that right.
   are made on the server's disk first and then sent, so large exports do not fill its memory. You
   can have one export at a time. A download that breaks off midway (for example when the
   connection drops, or your browser stops reading for a minute) is not saved: export again.
-- Export is also bounded by the query time limit and the steps' limits (see
+- Each query has the query time limit, as in Explore. Once the data source has answered, the
+  steps and the file have up to 5 minutes of their own, so a large file on a busy server does not
+  fail for the query time limit. The steps' limits apply too (see
   [Calculated fields and statistics](calculated-fields.md#limits)).
 - One export holds one result. With several queries, choose which one in the dialog.

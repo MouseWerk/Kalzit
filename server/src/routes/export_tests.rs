@@ -154,6 +154,27 @@ impl T {
         self.send(&format!("/api/orgs/{}{rest}", self.org), body, Some(cookie)).await
     }
 
+    /// Sets a server setting through its route, as an administrator does.
+    async fn server_setting(&self, key: &str, value: Value) {
+        let call = |method: Method, path: String, body: Option<Value>| {
+            let mut req = Request::builder().method(method).uri(path).header(header::HOST, "kalzit.test");
+            req = req.header(header::COOKIE, &self.owner).header(header::CONTENT_TYPE, "application/json");
+            let req = req.body(body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).unwrap();
+            let app = self.app.clone();
+            async move {
+                let res = app.oneshot(req).await.unwrap();
+                let status = res.status();
+                let bytes = res.into_body().collect().await.unwrap().to_bytes();
+                (status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+            }
+        };
+        let (_, list) = call(Method::GET, "/api/admin/settings".into(), None).await;
+        let version = list["items"].as_array().unwrap().iter().find(|s| s["key"] == key).unwrap()["version"].clone();
+        let patch = json!({ "value": value, "version": version });
+        let (status, answer) = call(Method::PATCH, format!("/api/admin/settings/{key}"), Some(patch)).await;
+        assert_eq!(status, StatusCode::OK, "{key}: {answer}");
+    }
+
     fn allowed_dir(&self) -> PathBuf {
         self.dir.path().join("erlaubt")
     }
@@ -620,11 +641,13 @@ async fn too_many_exports_at_once_are_busy() {
     assert_eq!(t.state.exports.available_permits(), super::MAX_EXPORTS, "every slot is given back");
 }
 
-/// The time limit of an export's steps answers as a query timeout.
+/// The time limit of an export's steps and file is the export's own (`Limits::make`), not the
+/// query timeout, and answers as such.
 #[test]
-fn a_late_export_answers_query_timeout() {
+fn a_late_export_answers_too_slow() {
     let e = super::step_error("step 1: late".into(), crate::datasources::detail::Detail::new("steps.timeout", "late"));
-    assert_eq!((e.status, e.code), (StatusCode::GATEWAY_TIMEOUT, "query_timeout"));
+    assert_eq!((e.status, e.code), (StatusCode::SERVICE_UNAVAILABLE, "busy"));
+    assert_eq!(e.reason.map(|r| r.code).as_deref(), Some("export.too_slow"));
     let e = super::step_error("step 1: no".into(), crate::datasources::detail::Detail::new("steps.name_taken", "no"));
     assert_eq!((e.status, e.code, e.field), (StatusCode::UNPROCESSABLE_ENTITY, "validation", Some("steps")));
 }
@@ -635,8 +658,16 @@ type Hold = (std::sync::mpsc::SyncSender<()>, std::sync::mpsc::Receiver<()>);
 /// started and waits until the test lets it go.
 static HOLD: std::sync::Mutex<Option<Hold>> = std::sync::Mutex::new(None);
 
-/// Called by the export's blocking work; only steps with the id `hold-for-test` wait.
+/// How long the blocking work of an export with a step `slow-for-test` takes before its steps:
+/// longer than the five-second query timeout its test sets.
+const SLOW_WORK: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// Called by the export's blocking work; only steps with the id `hold-for-test` wait for their
+/// test, and steps with the id `slow-for-test` take `SLOW_WORK`.
 pub(super) fn hold_if_asked(steps: &[crate::analysis::Step]) {
+    if steps.iter().any(|s| s.id == "slow-for-test") {
+        std::thread::sleep(SLOW_WORK);
+    }
     if !steps.iter().any(|s| s.id == "hold-for-test") {
         return;
     }
@@ -943,6 +974,44 @@ async fn excel_exports_have_no_cell_limit_and_leave_no_spool_files() {
     let spool = t.state.config.paths.data_dir.join(super::SPOOL_DIR);
     let left = std::fs::read_dir(&spool).map(|d| d.count()).unwrap_or(0);
     assert_eq!(left, 0, "the spool files are removed");
+}
+
+/// The query timeout is the source's limit, not the file's: an export whose source answered in
+/// time is made even when its steps and file take longer than the query timeout, a query that
+/// runs past it still times out, and the steps and the file end at the export's own limit
+/// (`Limits::make`, `export.too_slow`).
+#[tokio::test]
+async fn the_query_timeout_covers_the_query_not_the_file() {
+    let t = T::new().await;
+    t.server_setting("datasources.query_timeout_secs", json!(5)).await;
+    let ds = t.sqlite_source("umsatz", SALES).await;
+    let slow = json!([{ "id": "slow-for-test", "type": "calculate", "frame": "A", "name": "x", "expression": "1" }]);
+    let started = std::time::Instant::now();
+    let r = t.post("/export", free(&ds, "csv", "en", slow.clone()), &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    assert!(started.elapsed() > std::time::Duration::from_secs(5), "the file took longer than the query timeout");
+    assert!(r.text().starts_with("\u{FEFF}tag,land,betrag,x\r\n"), "{}", r.text());
+    assert_eq!(t.audit_count("data.exported").await, 1);
+
+    let mut body = free(&ds, "csv", "en", json!([]));
+    body["queries"][0]["query"]["sql"] = json!(
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 1000000000000) SELECT count(*) FROM c"
+    );
+    let r = t.post("/export", body, &t.owner).await;
+    assert_eq!(
+        (r.status, r.code(), r.reason()),
+        (StatusCode::GATEWAY_TIMEOUT, "query_timeout".into(), "query.timeout".into())
+    );
+
+    t.state.export_limits.write().unwrap().make = std::time::Duration::ZERO;
+    let r = t.post("/export", free(&ds, "csv", "en", json!([])), &t.owner).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::SERVICE_UNAVAILABLE, "export.too_slow".into()), "{}", r.text());
+    let r = t.post("/export", free(&ds, "xlsx", "en", slow), &t.owner).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::SERVICE_UNAVAILABLE, "export.too_slow".into()), "{}", r.text());
+    assert_eq!(t.audit_count("data.exported").await, 1);
+    assert_eq!(t.audit_count("data.export_refused").await, 3);
+    t.slots_free().await;
+    t.spool_empty().await;
 }
 
 /// A failure before the first chunk is an ordinary error answer: refused in the audit log, never

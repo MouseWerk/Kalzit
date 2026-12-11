@@ -128,6 +128,7 @@ async fn pool(conn: &Connection) -> Result<Arc<SqlPool<sqlx::Postgres>>, SourceE
         if let Some(pem) = s.ca_cert.filter(|p| !p.trim().is_empty()) {
             options = options.ssl_root_cert_from_pem(pem.into_bytes());
         }
+        let options = connect::quiet_statements(options);
         let own = conn.own_database().postgres_identity().await?;
         let recheck = matches!(mode, PgSslMode::VerifyFull).then(|| (conn.policy_arc(), s.host.clone(), port));
         // One connection outside the pool first: a pool whose connections are all refused only

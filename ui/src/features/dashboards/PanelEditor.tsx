@@ -41,7 +41,7 @@ import {
   withProjection,
 } from "../../documents/projection";
 import { schemaOf } from "../../documents/schema";
-import { loadArea, useI18n } from "../../i18n/i18n";
+import { useI18n } from "../../i18n/i18n";
 import { openLayerCount } from "../../lib/layers";
 import { tabForKey } from "../../lib/tabKeys";
 import { useOrgPermissions } from "../../org/useOrg";
@@ -266,12 +266,10 @@ export function LinkedQueriesPiece({
 type InterplayEditorProps = ComponentProps<typeof InterplayEditor>;
 let loadedInterplayEditor: typeof InterplayEditor | undefined;
 const INTERPLAY_EDITOR = pieceSource<InterplayEditorProps>(() =>
-  loadArea("interplay").then(() =>
-    import("../../panels/interplay/InterplayEditor").then((module) => {
-      loadedInterplayEditor = module.InterplayEditor;
-      return { default: module.InterplayEditor };
-    }),
-  ),
+  import("../../panels/interplay/InterplayEditor").then((module) => {
+    loadedInterplayEditor = module.InterplayEditor;
+    return { default: module.InterplayEditor };
+  }),
 );
 
 /**

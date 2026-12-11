@@ -5,6 +5,7 @@ import { isApiError } from "../../api/client";
 import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { Checkbox } from "../../components/Checkbox";
 import { EmptyState } from "../../components/EmptyState";
+import { Input } from "../../components/Field";
 import { FormAlert } from "../../components/FormAlert";
 import { Icon } from "../../components/Icon";
 import { Page, PageActions } from "../../components/Page";
@@ -354,9 +355,8 @@ function PolicyEditor({
               error={fieldError("name")}
               hint={position}
             >
-              <input
+              <Input
                 id={`${ids}-name`}
-                className="input"
                 value={draft.name}
                 maxLength={100}
                 readOnly={readOnly || isRoot}
@@ -381,8 +381,8 @@ function PolicyEditor({
                   {draft.matchers.map((matcher, index) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place
                     <div key={index} className="alert-mrow">
-                      <input
-                        className="input input--mono"
+                      <Input
+                        mono
                         value={matcher.label}
                         placeholder={t("alerting.editor.labelKey")}
                         aria-label={t("alerting.policies.matcherLabelOf", { index: index + 1 })}
@@ -413,8 +413,8 @@ function PolicyEditor({
                           </option>
                         ))}
                       </Select>
-                      <input
-                        className="input input--mono"
+                      <Input
+                        mono
                         value={matcher.value}
                         placeholder={t("alerting.editor.labelValue")}
                         aria-label={t("alerting.policies.matcherValueOf", { index: index + 1 })}
@@ -523,8 +523,8 @@ function PolicyEditor({
                 onChange={(value) => update({ groupMode: value as GroupMode })}
               />
               {draft.groupMode === "labels" ? (
-                <input
-                  className="input input--mono"
+                <Input
+                  mono
                   aria-label={t("alerting.policies.groupByLabels")}
                   value={draft.groupBy.join(", ")}
                   readOnly={readOnly}

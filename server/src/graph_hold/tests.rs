@@ -399,6 +399,24 @@ fn a_reread_on_a_nearly_full_server_reads_into_what_it_replaces() {
 }
 
 #[test]
+fn a_reread_that_borrowed_holds_its_answer_in_place_of_the_old_one_with_exact_counts() {
+    let store = HeldResults::new("instance-1");
+    let size = shop().bytes;
+    let limits = HoldLimits { max_server_bytes: size + 100, ..limits() };
+    let caps = tap::Caps { max_nodes: 10, max_edges: 10, max_bytes: size * 4, server_bytes: size + 100 };
+    store.insert(held("old", person("u"), shop().graph.clone()), &limits, 0, 0).unwrap();
+    let reading = store.reading_budget(&caps, store.lend("old"));
+    assert!(reading.take(size), "100 free bytes, the rest borrowed");
+    // The query ended: its budget gives back what it drew before the answer is held.
+    drop(reading);
+    store.insert_replacing(held("new", person("u"), shop().graph.clone()), &limits, 1, 0, Some("old")).unwrap();
+    assert_eq!(store.get("old", 2, |_| true).err(), Some(Gone::Gone));
+    assert_eq!(store.usage(), (size, 1));
+    let rest = store.reading_budget(&caps, None);
+    assert!(rest.take(100) && !rest.take(1), "exactly the 100 bytes beside the new result are free");
+}
+
+#[test]
 fn a_failed_reread_gives_the_loan_back_and_keeps_the_old_result() {
     let store = HeldResults::new("instance-1");
     let size = shop().bytes;

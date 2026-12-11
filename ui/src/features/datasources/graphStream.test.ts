@@ -217,7 +217,7 @@ describe("streamed graph queries", () => {
       onProgress: () => stop.abort(),
     });
     expect(response.results.A).toEqual({
-      error: { code: "query_rejected", message: "the read was stopped", reason: "graph.cancelled" },
+      error: { code: "query_rejected", message: "the read was stopped" },
     });
   });
 
@@ -370,7 +370,7 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     stop.abort();
     await expect(read).rejects.toMatchObject({ code: "query_rejected" });
     await read.catch((error: unknown) => {
-      expect(errorReason(error)?.reason).toBe("graph.cancelled");
+      expect(errorReason(error)).toBeUndefined();
     });
   });
 
@@ -394,7 +394,7 @@ describe("held results of stopped, cancelled and repeated reads", () => {
       { stop: stop.signal, onProgress: () => stop.abort() },
     );
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(response.results.A).toMatchObject({ error: { reason: "graph.cancelled" } });
+    expect(response.results.A).toMatchObject({ error: { message: "the read was stopped" } });
   });
 
   it("releases what a cancelled free read may hold, while the page may go away", async () => {
@@ -570,7 +570,7 @@ describe("held results of stopped, cancelled and repeated reads", () => {
     readingOf("card-panel")?.stop();
     const response = await rerun;
     await flush();
-    expect(response.results.A).toMatchObject({ error: { reason: "graph.cancelled" } });
+    expect(response.results.A).toMatchObject({ error: { message: "the read was stopped" } });
     expect(requests).toContain("DELETE /api/orgs/o1/graph/results/r_panel_old");
     // Nothing is held for the entry now: the next read replaces nothing.
     next = "held";

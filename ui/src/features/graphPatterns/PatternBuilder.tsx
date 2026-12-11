@@ -48,6 +48,7 @@ import { conditionPhrase, nodePhrase, patternSentence, TYPE_TEXT } from "./sente
 import "../datasources/editors/editors.css";
 import "./patterns.css";
 import { Button } from "../../components/Button";
+import { Disclosure } from "../../components/Disclosure";
 import { Input } from "../../components/Field";
 import { Hint } from "../../components/Hint";
 
@@ -938,11 +939,10 @@ export function ModeNote({ kind, pattern, onRestore, onDismiss }: ModeNoteProps)
 export function CanDoHelp() {
   const { t } = useI18n();
   return (
-    <details>
-      <summary>{t("graphPatterns.back.canDo")}</summary>
+    <Disclosure summary={t("graphPatterns.back.canDo")}>
       <p>{t("graphPatterns.back.canDoCypher")}</p>
       <p>{t("graphPatterns.back.canDoGsql")}</p>
       <p>{t("graphPatterns.back.cannot")}</p>
-    </details>
+    </Disclosure>
   );
 }

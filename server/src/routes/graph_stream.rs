@@ -511,6 +511,11 @@ impl Driver {
     /// The lines of one query's answer.
     async fn emit(&mut self, ref_id: &str, outcome: QueryOutcome, rt: Option<Arc<RefTap>>) {
         let result_id = self.announce(ref_id, false).await;
+        // The query ended: what its builders drew while reading goes back, so holding the answer
+        // takes its bytes once and not twice.
+        if let Some(rt) = &rt {
+            rt.clear_read();
+        }
         // A source whose time ran out keeps what it read (D6).
         let outcome = match outcome {
             QueryOutcome::Err { error } if error.code == "query_timeout" && self.hold.keep_partial => {
@@ -575,6 +580,12 @@ impl Driver {
             self.notices(ref_id, &notices).await;
             end["held"] = Value::Bool(false);
             self.send(&end).await;
+            return;
+        }
+        // A client gone before it learnt the id never asks for it; only a free read without steps
+        // (`keep_partial`) is kept, since the client asks for what a closed read kept. A panel's
+        // read and a free read with steps hold nothing then.
+        if self.gone && !self.hold.keep_partial {
             return;
         }
         let held = match self.hold_graph(ref_id, result_id, graph, complete) {
@@ -728,6 +739,7 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         driver.gone = true;
         if driver.hold.keep_partial {
             for (ref_id, rt) in tap.refs() {
+                rt.clear_read();
                 let (Some(graph), Some(a)) = (rt.take_salvage(), driver.announced.get(&ref_id)) else { continue };
                 if let Err(e) = driver.hold_graph(&ref_id, a.result_id.clone(), graph, false) {
                     tracing::debug!("keeping a cancelled graph result: {}", e.message);

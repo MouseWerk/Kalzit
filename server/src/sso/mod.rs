@@ -111,7 +111,7 @@ impl Sso {
 
     /// The requests to a provider; none of them reaches Kalzit itself (`oidc::Fetcher`).
     pub fn client(&self, state: &AppState) -> Fetcher {
-        Fetcher::new(self.policy.clone(), Self::own_ports(state), PROVIDER_TIMEOUT)
+        Fetcher::new(state.clone(), self.policy.clone(), Self::own_ports(state), PROVIDER_TIMEOUT)
     }
 
     /// The discovery document and keys of `config`'s issuer, from the cache unless older than

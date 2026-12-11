@@ -13,6 +13,7 @@ import type {
   QueryResponse,
 } from "../../api/generated/shapes";
 import { BUSY_RETRY } from "../../api/retry";
+import { READ_STOPPED } from "../dashboards/ui/errors";
 import { orgPath, send } from "./api";
 import type { HeldGraphSet, HeldRef, HeldSummary } from "./heldResults";
 import { startReading } from "./reading";
@@ -27,7 +28,7 @@ import { errorReason } from "./reasons";
  *
  * Explore and the network and hierarchy panels read graph queries this way. `stop` ends the read
  * without failing it: what the server kept of it (free queries without steps, D6) comes back
- * marked incomplete, the rest as `graph.cancelled`.
+ * marked incomplete, the rest as stopped (`READ_STOPPED`).
  */
 
 /** An answer that broke off before its last line: never taken for a whole one. */
@@ -259,7 +260,7 @@ export class GraphStream {
   /**
    * After a stop: what the server kept of each query that had not ended (D6). A free query
    * without steps keeps what it read under the id its `start` named, marked incomplete; any
-   * other query keeps nothing and answers `graph.cancelled`.
+   * other query keeps nothing and answers as stopped (`READ_STOPPED`).
    */
   async salvage(signal: AbortSignal | undefined, keeps: boolean): Promise<void> {
     for (const part of this.parts.values()) {
@@ -324,7 +325,7 @@ export class GraphStream {
 
 /** The error a stopped query answers when nothing of it was kept. */
 function cancelled(): ErrorBody {
-  return { code: "query_rejected", message: "the read was stopped", reason: "graph.cancelled" };
+  return { code: "query_rejected", message: READ_STOPPED };
 }
 
 /** Tries of the state of a stopped read: the server holds it only once it saw the close. */
@@ -441,7 +442,7 @@ async function streamed(
   if (stop?.aborted === true && !stream.done) {
     // Stopped before any query began: the whole read answers as stopped.
     if (stream.empty) {
-      throw new ApiError("query_rejected", 422, "the read was stopped", undefined, {
+      throw new ApiError("query_rejected", 422, READ_STOPPED, undefined, {
         error: cancelled(),
       });
     }

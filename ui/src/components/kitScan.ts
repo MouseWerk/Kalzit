@@ -8,7 +8,7 @@ import { relative, resolve } from "node:path";
 
 /** Kit classes that must not be written by hand any more, and their families. */
 const RAW_FAMILIES =
-  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip)|checkbox|checkbox__[\w-]+|checkbox-field|settings-switch|segmented-control|segmented-control__option|list-toolbar|list-toolbar__[\w-]+|labelled-select|labelled-select__[\w-]+)$/;
+  /^(button|button--[\w-]+|link-button|field|field__[\w-]+|input|input--[\w-]+|select|form|form__actions|hint|notice|notice--[\w-]+|menu|menu-anchor|menu__(item|separator|label|group|account)|list|list--[\w-]+|list__[\w-]+|card|card--[\w-]+|card__[\w-]+|badge|badge--[\w-]+|admin-(row|list|badge)|admin-row--[\w-]+|settings-(row|card|badge)|settings-row--[\w-]+|settings-card--[\w-]+|security-(row|card|chip)|checkbox|checkbox__[\w-]+|checkbox-field|settings-switch|segmented-control|segmented-control__option|list-toolbar|list-toolbar__[\w-]+|labelled-select|labelled-select__[\w-]+|table|table(--|__)[\w-]+|tag|tag(--|__)[\w-]+|avatar|avatar--[\w-]+|progress|progress(--|__)[\w-]+|kbd|popover|popover__[\w-]+|drawer|drawer__[\w-]+|drawer-scrim|pagination|pagination__[\w-]+|disclosure-block)$/;
 
 /**
  * One-word values that are no class unless they stand in a className (`type="button"`,
@@ -27,6 +27,14 @@ const AMBIGUOUS = new Set([
   "card",
   "badge",
   "checkbox",
+  "table",
+  "tag",
+  "avatar",
+  "progress",
+  "kbd",
+  "popover",
+  "drawer",
+  "pagination",
 ]);
 
 /** The modules of the kit itself, which write its classes by design. */
@@ -44,6 +52,15 @@ export const KIT_MODULES = new Set([
   "components/Notice.tsx",
   "components/SegmentedControl.tsx",
   "components/Switch.tsx",
+  "components/Avatar.tsx",
+  "components/Disclosure.tsx",
+  "components/Drawer.tsx",
+  "components/Kbd.tsx",
+  "components/Pagination.tsx",
+  "components/Popover.tsx",
+  "components/Progress.tsx",
+  "components/Table.tsx",
+  "components/Tag.tsx",
 ]);
 
 /** The helpers that join class names; a literal among their arguments is a class. */

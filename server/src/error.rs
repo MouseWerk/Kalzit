@@ -36,6 +36,7 @@ pub const ERROR_CODES: &[&str] = &[
     "query_rejected",
     "ai_unavailable",
     "ai_provider_error",
+    "network_profile_unavailable",
     "busy",
     "internal",
 ];
@@ -47,7 +48,8 @@ pub struct ApiError {
     pub message: String,
     /// The request field a `validation` error is about (its JSON name), so the UI can mark it.
     pub field: Option<&'static str>,
-    /// For `version_conflict`: the stored resource, sent next to `error` as `current`.
+    /// For `version_conflict`: the stored resource, sent next to `error` as `current`; for a
+    /// refusal because something is in use (`network.profile_in_use`), what uses it.
     pub current: Option<serde_json::Value>,
     /// A finer, stable reason the UI translates (data source errors list theirs in
     /// docs/api/datasources.md), with the values its text needs. Boxed, so every `ApiResult`
@@ -124,6 +126,13 @@ impl ApiError {
         let mut e = Self::new(StatusCode::CONFLICT, "version_conflict", "a newer version was saved in the meantime");
         e.current = Some(current);
         e
+    }
+
+    /// Sends `current` next to `error` (see the field).
+    #[must_use]
+    pub fn with_current(mut self, current: serde_json::Value) -> Self {
+        self.current = Some(current);
+        self
     }
 
     /// Too many attempts; `wait` is what the rate limiter answered (`RateLimiter::try_acquire`).
@@ -267,8 +276,17 @@ fn postgres_contention(code: Option<&str>) -> Option<Contention> {
     }
 }
 
+/// What an error answer was about, kept on the response for its line in the server log
+/// (`app::log_response`): the code and the reason code, never the message or its params.
+#[derive(Clone, Debug)]
+pub struct Answered {
+    pub code: &'static str,
+    pub reason: Option<String>,
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let answered = Answered { code: self.code, reason: self.reason.as_ref().map(|r| r.code.clone()) };
         let mut error = json!({ "code": self.code, "message": self.message });
         if let Some(field) = self.field {
             error["field"] = json!(field);
@@ -297,6 +315,7 @@ impl IntoResponse for ApiError {
         if let Some(secs) = self.retry_after_secs {
             res.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from(secs.get()));
         }
+        res.extensions_mut().insert(answered);
         res
     }
 }

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -106,6 +106,23 @@ describe("i18n_check", () => {
     expect(isReferenced("settings.density.compact", refs)).toBe(true);
     expect(isReferenced("datasources.reason.sql.syntax", refs)).toBe(true);
     expect(isReferenced("admin.never.named", refs)).toBe(false);
+  });
+
+  it("reads an area's start part (<lang>/start/<area>.json) with its file", () => {
+    const root = fixture({ "admin.users.lead": "Hier" }, { "admin.users.lead": "Here" });
+    for (const [language, text] of [
+      ["de", "Benutzer"],
+      ["en", "Users"],
+    ] as const) {
+      mkdirSync(join(root, `ui/src/i18n/${language}/start`), { recursive: true });
+      writeFileSync(
+        join(root, `ui/src/i18n/${language}/start/admin.json`),
+        json({ "admin.users.title": text }),
+      );
+    }
+    const result = i18nCheck(root);
+    expect(result.errors).toEqual([]);
+    expect(result.checkedKeys).toBe(3);
   });
 });
 

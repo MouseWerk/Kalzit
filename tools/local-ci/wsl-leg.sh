@@ -3,7 +3,9 @@
 # commit under test, fetched from the Windows repository as refs/local-ci/tested, and runs
 # linux.sh there. A file of its own, since wsl.exe mangles the quotes of an inline script.
 #
-#   wsl-leg.sh REPO LOGS LOCK RUNNER    (all four as /mnt/... paths; RUNNER holds linux.sh)
+#   wsl-leg.sh REPO LOGS LOCK RUNNER [bench.sh]
+#       all four as /mnt/... paths; RUNNER holds linux.sh. With bench.sh, the benchmark phase
+#       (run.sh --bench) runs there instead of the leg.
 
 set -euo pipefail
 # WSL starts in the caller's Windows folder, which may be a worktree whose .git file points to
@@ -12,6 +14,8 @@ cd /
 REPO=$1
 export LOGS=$2 KALZIT_CI_LOCK=$3
 RUNNER=$4
+SCRIPT=${5:-linux.sh}
+case "$SCRIPT" in linux.sh | bench.sh) ;; *) echo "unknown script $SCRIPT" >&2; exit 2 ;; esac
 
 src=$HOME/kz-ci/src
 if [ ! -d "$src/.git" ]; then
@@ -45,4 +49,5 @@ export AREAS SRC="$src" CARGO_TARGET_DIR=$HOME/kz-target/ci KALZIT_CI_CACHE=$HOM
   KALZIT_CI_STAGE KALZIT_CI_ONLY KALZIT_CI_RERUN KALZIT_CI_TESTS_FILE="$LOGS/tests.txt"
 # cargo installs sccache and cargo-nextest there (setup-wsl.sh).
 export PATH="$HOME/.cargo/bin:$PATH"
+if [ "$SCRIPT" = bench.sh ]; then exec bash "$RUNNER/bench.sh" linux; fi
 exec bash "$RUNNER/linux.sh"

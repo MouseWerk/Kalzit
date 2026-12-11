@@ -222,15 +222,34 @@ async fn check_org_change(
 }
 
 /// Refuses an outbound proxy address that names Kalzit's own listener or database
-/// (`outbound::check_not_own_resolved`), by name and by the addresses it resolves to.
+/// (`outbound::check_not_own_resolved`), by name and by the addresses it resolves to. A new
+/// address or user name of the proxy of earlier versions (the profile "Standard") must also pass
+/// the proxy test, as a save of the profile does (D13).
 async fn check_not_own(state: &AppState, key: &str, value: &Value) -> ApiResult<()> {
-    if key != crate::outbound::URL_KEY {
+    let url_key = crate::outbound::URL_KEY;
+    let user_key = crate::outbound::USERNAME_KEY;
+    if key != url_key && key != user_key {
         return Ok(());
     }
-    let own = crate::outbound::OwnAddresses::of(&state.config);
-    crate::outbound::check_not_own_resolved(value.as_str().unwrap_or_default(), &own)
-        .await
-        .map_err(|e| ApiError::validation(format!("{key}: {e}")))
+    let text = value.as_str().unwrap_or_default().trim();
+    if key == url_key {
+        let own = crate::outbound::OwnAddresses::of(&state.config);
+        crate::outbound::check_not_own_resolved(text, &own)
+            .await
+            .map_err(|e| ApiError::validation(format!("{key}: {e}")))?;
+    }
+    let current = |k: &'static str| async move {
+        crate::settings::get(state, k).await.map(|v| v.as_str().unwrap_or_default().to_string())
+    };
+    let (url, username) = if key == url_key {
+        (text.to_string(), current(user_key).await?)
+    } else {
+        (current(url_key).await?, text.to_string())
+    };
+    if url.is_empty() || (key == url_key && url == current(url_key).await?) {
+        return Ok(());
+    }
+    crate::routes::network::verify_standard_change(state, &url, &username, None).await
 }
 
 fn stored_view(value: Value, version: i64, user: &SessionUser, now: i64) -> Effective {

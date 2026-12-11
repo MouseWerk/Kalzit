@@ -267,7 +267,7 @@ trusted_proxies = ["10.0.0.5/32"]    # the proxy's address
 `base_path` beginnt mit `/`, hat ein oder mehrere Segmente aus Buchstaben, Ziffern, `-`, `_`, `.`
 und `~` und keinen abschließenden Schrägstrich (`/kalzit/` wird als `/kalzit` gelesen; leer oder
 `/` ist die Wurzel). Wie jede Netzwerkeinstellung wird er beim Start gelesen: **Starte Kalzit nach
-einer Änderung neu.** Einstellungen > Netzwerk, HTTPS und Proxy zeigt ihn schreibgeschützt mit
+einer Änderung neu.** Einstellungen > Netzwerk und HTTPS zeigt ihn schreibgeschützt mit
 seiner Quelle.
 
 Mit einem Unterpfad:

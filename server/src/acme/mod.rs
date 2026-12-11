@@ -613,7 +613,7 @@ impl Acme {
             settings.domains.join(", "),
             settings.directory_url()
         );
-        let proxy = crate::outbound::current_or_refuse(state, "the certificate order").await;
+        let proxy = crate::network::proxy_or_refuse(state, "acme", "the certificate order").await;
         let cx = issue::Context {
             data_dir: &state.config.paths.data_dir,
             db_url: &state.config.database_url(),
