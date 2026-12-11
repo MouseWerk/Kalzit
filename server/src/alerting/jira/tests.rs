@@ -303,7 +303,7 @@ fn a_new_issue_carries_summary_description_labels_priority_and_fixed_values() {
     assert_eq!(fields["description"]["type"], "doc");
     assert!(description.contains("Gemeldet von Kalzit für MouseWerk."), "{description}");
     assert!(description.contains("lager-api-3"), "{description}");
-    assert!(description.contains("Vorher: OPS-3402"), "{description}");
+    assert!(description.contains("Vorheriger Vorgang: OPS-3402"), "{description}");
     // Data Center: wiki text.
     let fields = create_fields(&s, Deployment::DataCenter, &p, &digest, vec![], None);
     let wiki = fields["description"].as_str().unwrap();

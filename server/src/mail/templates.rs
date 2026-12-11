@@ -103,13 +103,14 @@ pub fn moment(ms: i64, zone: Option<&str>, lang: Lang) -> String {
     }
 }
 
-/// How long a link works, next to its end: "60 Minuten", "24 hours".
+/// How long a link works, next to its end: "60 Minuten", "1 Minute", "24 hours".
 pub fn span(ms: i64, lang: Lang) -> String {
     const HOUR: i64 = 3_600_000;
     let (n, de, en) = if ms >= 2 * HOUR && ms % HOUR == 0 {
         (ms / HOUR, "Stunden", "hours")
     } else {
-        ((ms / 60_000).max(1), "Minuten", "minutes")
+        let n = (ms / 60_000).max(1);
+        if n == 1 { (n, "Minute", "minute") } else { (n, "Minuten", "minutes") }
     };
     match lang {
         Lang::De => format!("{n} {de}"),
@@ -680,7 +681,7 @@ pub fn invitation(lang: Lang, brand: &Brand, i: &Invitation<'_>) -> Content {
         intro.push(' ');
         intro.push_str(&de_en(
             lang,
-            format!("Dort meldet man sich über {sso} an; ein eigenes Passwort für {product} brauchst du nicht."),
+            format!("Dort meldest du dich über {sso} an; ein eigenes Passwort für {product} brauchst du nicht."),
             format!("There you sign in through {sso}; you do not need a password of your own for {product}."),
         ));
     }
@@ -804,7 +805,7 @@ pub fn password_reset(lang: Lang, brand: &Brand, r: &Reset<'_>) -> Content {
             ),
             de_en(
                 lang,
-                format!("Nicht erwartet? Frag {admin}, bevor du den Link benutzt."),
+                format!("Nicht erwartet? Frage {admin}, bevor du den Link benutzt."),
                 format!("Not expected? Ask {admin} before you use the link."),
             ),
             de_en(
@@ -892,7 +893,7 @@ pub fn password_elsewhere(lang: Lang, brand: &Brand, provider: Option<&str>) -> 
             ),
             de_en(
                 lang,
-                "Dein Passwort änderst du dort. Wenn du nicht weißt, wie, frag deine IT.",
+                "Dein Passwort änderst du dort. Wenn du nicht weißt, wie, frage deine IT.",
                 "You change your password there. If you do not know how, ask your IT.",
             ),
         ],
@@ -963,7 +964,7 @@ pub fn second_factor_notice(
             de_en(lang, "Anmeldung mit einem Wiederherstellungscode", "Signed in with a recovery code"),
             de_en(
                 lang,
-                format!("Dein Konto bei {product} wurde mit einem Wiederherstellungscode angemeldet."),
+                format!("Bei deinem Konto bei {product} hat sich jemand mit einem Wiederherstellungscode angemeldet."),
                 format!("Your account at {product} was signed in with a recovery code."),
             ),
             not_you(lang),
@@ -1006,12 +1007,12 @@ pub fn second_factor_notice(
                 lang,
                 format!(
                     "In einer Sitzung, die bei deinem Konto bei {product} angemeldet ist, wurde dein Passwort \
-                     mehrmals hintereinander falsch eingegeben. Unter Konto > Anmeldung und Sicherheit siehst du \
+                     mehrmals hintereinander falsch eingegeben. Unter Einstellungen > Anmeldung und Sicherheit siehst du \
                      deine Sitzungen und beendest die, die du nicht kennst."
                 ),
                 format!(
                     "In a session signed in to your account at {product}, your password was entered wrongly several \
-                     times in a row. Under Account > Sign-in and security you see your sessions and end the ones you \
+                     times in a row. Under Settings > Sign-in and security you see your sessions and end the ones you \
                      do not know."
                 ),
             ),
@@ -1081,7 +1082,7 @@ pub fn break_glass_sign_in(
             de_en(lang, "War das abgesprochen? Dann ist nichts zu tun.", "Was that agreed on? Then there is nothing to do."),
             de_en(
                 lang,
-                "Wenn nicht: prüfe das Audit-Log und die Anmeldung über die Anbieter, und ändere das Passwort des \
+                "Wenn nicht: prüfe das Audit-Log und die Anmeldung über die Anbieter und ändere das Passwort des \
                  Notfall-Admins.",
                 "If not: check the audit log and the sign-in through providers, and change the break-glass admin's \
                  password.",
@@ -1544,17 +1545,26 @@ pub fn added_to_org(lang: Lang, brand: &Brand, actor: &str, org: &str, role: &st
                 "{actor} added you to the organization {org} as a server admin. You find it in the organization menu."
             ),
         )],
-        facts: vec![(de_en(lang, "Organisation", "Organization"), org.to_string()), (de_en(lang, "Rolle", "Role"), role.to_string())],
+        facts: vec![
+            (de_en(lang, "Organisation", "Organization"), org.to_string()),
+            (de_en(lang, "Rolle", "Role"), role.to_string()),
+        ],
         button: link.map(|link| {
             let product = &brand.product;
             (de_en(lang, format!("{product} öffnen"), format!("Open {product}")), link.to_string())
         }),
         note: Some((
-            de_en(lang, "Beim ersten Öffnen gelten die Anmelderegeln der Organisation.", "The organization's sign-in rules apply when you first open it."),
             de_en(
                 lang,
-                "Nicht erwartet? Dann frag die Server-Admins deiner Firma. Verlassen kannst du die Organisation unter Konto.",
-                "Not expected? Then ask your company's server admins. You can leave the organization under Account.",
+                "Beim ersten Öffnen gelten die Anmelderegeln der Organisation.",
+                "The organization's sign-in rules apply when you first open it.",
+            ),
+            de_en(
+                lang,
+                "Nicht erwartet? Dann frage die Server-Admins deiner Firma. Verlassen kannst du die Organisation unter \
+                 Einstellungen > Profil und Sprache.",
+                "Not expected? Then ask your company's server admins. You can leave the organization under \
+                 Settings > Profile and language.",
             ),
         )),
         why: de_en(
@@ -1810,7 +1820,7 @@ mod tests {
     fn an_sso_invitation_names_the_provider_and_still_leads_to_the_invitation_page() {
         let c = invitation(Lang::De, &brand(), &invitation_of(&["Müller SSO"]));
         let text = c.text.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(text.contains("Dort meldet man sich über Müller SSO an"), "{text}");
+        assert!(text.contains("Dort meldest du dich über Müller SSO an"), "{text}");
         assert!(text.contains("Anmeldung: Müller SSO, mit deinem Firmenkonto"), "{text}");
         assert!(text.contains("Der Knopf führt zu Kalzit, nicht direkt zu Müller SSO."), "{text}");
         assert_eq!(urls(&c.html), vec!["https://kalzit.example.com/invite#abc"; 3]);
@@ -1909,6 +1919,8 @@ mod tests {
     #[test]
     fn short_links_name_their_end_and_span() {
         assert_eq!(span(60 * 60_000, Lang::De), "60 Minuten");
+        assert_eq!(span(60_000, Lang::De), "1 Minute");
+        assert_eq!(span(60_000, Lang::En), "1 minute");
         assert_eq!(span(24 * 3_600_000, Lang::En), "24 hours");
         let reset = Reset {
             link: "https://kalzit.example.com/r#t",

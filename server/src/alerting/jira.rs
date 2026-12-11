@@ -1075,7 +1075,7 @@ pub fn description(settings: &JiraSettings, message: &Payload, digest: &Digest, 
     blocks.push(Block::Links(digest.buttons.clone()));
     if let Some(previous) = previous {
         blocks.push(Block::Paragraph(match digest.lang {
-            Lang::De => format!("Vorher: {previous}"),
+            Lang::De => format!("Vorheriger Vorgang: {previous}"),
             Lang::En => format!("Before: {previous}"),
         }));
     }

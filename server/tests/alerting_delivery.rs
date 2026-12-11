@@ -1680,7 +1680,7 @@ async fn jira_opens_one_issue_per_alert_and_comments_until_it_is_closed() {
     let issues = jira.issues();
     assert_eq!(issues.len(), 2);
     assert_eq!(issues[1].key, "OPS-2");
-    assert!(issues[1].fields["description"].to_string().contains("Vorher: OPS-1"));
+    assert!(issues[1].fields["description"].to_string().contains("Vorheriger Vorgang: OPS-1"));
     let kept: String =
         sqlx::query_scalar("SELECT issue_key FROM alert_jira_issues").fetch_one(&t.state.db).await.unwrap();
     assert_eq!(kept, "OPS-2");

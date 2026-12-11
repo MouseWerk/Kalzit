@@ -200,14 +200,14 @@ fn t(lang: Lang, key: &str) -> &'static str {
         }
         "previous" => {
             if de {
-                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}, Version {version}) importiert. Mit --replace {id} --replace-version {version} wird es ersetzt; ohne entsteht eine Kopie."
+                "Dieses Grafana-Dashboard ist schon als „{title}“ ({id}, Version {version}) importiert. Mit --replace {id} --replace-version {version} wird es ersetzt; ohne entsteht eine Kopie."
             } else {
                 "This Grafana dashboard is already imported as \"{title}\" ({id}, version {version}). --replace {id} --replace-version {version} replaces it; without it a copy is made."
             }
         }
         "sources_header" => {
             if de {
-                "Datenquelle in der Datei      Typ            Verwendungen  Vorschlag in Kalzit"
+                "Datenquelle in der Datei      Art            Verwendungen  Vorschlag in Kalzit"
             } else {
                 "Data source in the file       Type           Uses          Suggested in Kalzit"
             }
@@ -235,7 +235,7 @@ fn t(lang: Lang, key: &str) -> &'static str {
         }
         "previous_copy_only" => {
             if de {
-                "Dieses Grafana-Dashboard ist schon als \"{title}\" ({id}) importiert. Ersetzen darfst du es nicht, deshalb entsteht eine Kopie."
+                "Dieses Grafana-Dashboard ist schon als „{title}“ ({id}) importiert. Ersetzen darfst du es nicht, deshalb entsteht eine Kopie."
             } else {
                 "This Grafana dashboard is already imported as \"{title}\" ({id}). You may not replace it, so a copy is made."
             }
@@ -805,13 +805,16 @@ pub fn report_text(lang: Lang, report: &ImportReport) -> String {
 
 /// `--map GRAFANA=KALZIT`: a Grafana data source (uid, name, `${DS_X}` input or `default`) to a
 /// Kalzit data source, by its id or its name ([`resolve_mapping`]).
-pub fn parse_mapping(raw: &[String]) -> Result<BTreeMap<String, String>> {
+pub fn parse_mapping(raw: &[String], lang: Lang) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for m in raw {
-        let (from, to) =
-            m.rsplit_once('=').with_context(|| format!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE"))?;
+        let wrong = || match lang {
+            Lang::De => format!("--map {m}: erwartet GRAFANA=KALZIT_DATENQUELLE"),
+            Lang::En => format!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE"),
+        };
+        let (from, to) = m.rsplit_once('=').with_context(wrong)?;
         if from.trim().is_empty() || to.trim().is_empty() {
-            bail!("--map {m}: expected GRAFANA=KALZIT_DATA_SOURCE");
+            bail!(wrong());
         }
         out.insert(from.trim().to_string(), to.trim().to_string());
     }
@@ -820,12 +823,16 @@ pub fn parse_mapping(raw: &[String]) -> Result<BTreeMap<String, String>> {
 
 /// `--input NAME=VALUE`: the value of a constant an export for another instance asks for
 /// (`__inputs` of type `constant`), as Grafana asks on its import.
-pub fn parse_inputs(raw: &[String]) -> Result<BTreeMap<String, String>> {
+pub fn parse_inputs(raw: &[String], lang: Lang) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for i in raw {
-        let (name, value) = i.split_once('=').with_context(|| format!("--input {i}: expected NAME=VALUE"))?;
+        let wrong = || match lang {
+            Lang::De => format!("--input {i}: erwartet NAME=WERT"),
+            Lang::En => format!("--input {i}: expected NAME=VALUE"),
+        };
+        let (name, value) = i.split_once('=').with_context(wrong)?;
         if name.trim().is_empty() {
-            bail!("--input {i}: expected NAME=VALUE");
+            bail!(wrong());
         }
         out.insert(name.trim().to_string(), value.to_string());
     }
@@ -882,7 +889,11 @@ async fn org_sources(client: &Client, org: &str) -> Result<Vec<OrgSource>> {
 /// The mapping with each Kalzit side as an id (GI-34): an id stays, a name (any case) becomes the
 /// id of the one source of that name; a name several sources share must be given as an id. What
 /// is neither goes to the server as it is, which names it in its answer.
-pub fn resolve_mapping(mapping: &BTreeMap<String, String>, sources: &[OrgSource]) -> Result<BTreeMap<String, String>> {
+pub fn resolve_mapping(
+    mapping: &BTreeMap<String, String>,
+    sources: &[OrgSource],
+    lang: Lang,
+) -> Result<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     for (grafana, kalzit) in mapping {
         let id = if sources.iter().any(|s| s.id == *kalzit) {
@@ -893,11 +904,18 @@ pub fn resolve_mapping(mapping: &BTreeMap<String, String>, sources: &[OrgSource]
             match named.as_slice() {
                 [one] => one.id.clone(),
                 [] => kalzit.clone(),
-                several => bail!(
-                    "--map {grafana}={kalzit}: {} data sources have that name ({}); give the id",
-                    several.len(),
-                    several.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")
-                ),
+                several => {
+                    let (n, ids) =
+                        (several.len(), several.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", "));
+                    match lang {
+                        Lang::De => {
+                            bail!("--map {grafana}={kalzit}: {n} Datenquellen heißen so ({ids}); gib die ID an")
+                        }
+                        Lang::En => {
+                            bail!("--map {grafana}={kalzit}: {n} data sources have that name ({ids}); give the id")
+                        }
+                    }
+                }
             }
         };
         out.insert(grafana.clone(), id);
@@ -1010,7 +1028,7 @@ pub async fn import_grafana(conn: &Connection, job: GrafanaImport) -> Result<Str
         }
         return Ok(sources_text(lang, &file_list, &org_list));
     }
-    let mapping = resolve_mapping(&mapping, &org_list)?;
+    let mapping = resolve_mapping(&mapping, &org_list, lang)?;
     let placeholder = if lang == Lang::De { super::grafana::PLACEHOLDER_DE } else { super::grafana::PLACEHOLDER_EN };
     let mut body = json!({ "dashboard": dashboard, "datasources": mapping, "folderId": folder_id, "dryRun": dry_run,
                            "placeholder": placeholder });
@@ -1248,14 +1266,19 @@ mod tests {
             source("04", "logs", "loki", false),
         ];
         let raw = ["a=01".into(), "b=shop db".into(), "c=unknown".into()];
-        let m = resolve_mapping(&parse_mapping(&raw).unwrap(), &org).unwrap();
+        let m = resolve_mapping(&parse_mapping(&raw, Lang::En).unwrap(), &org, Lang::En).unwrap();
         assert_eq!((m["a"].as_str(), m["b"].as_str(), m["c"].as_str()), ("01", "02", "unknown"));
-        let e = resolve_mapping(&parse_mapping(&["d=Logs".into()]).unwrap(), &org).unwrap_err().to_string();
+        let d = parse_mapping(&["d=Logs".into()], Lang::En).unwrap();
+        let e = resolve_mapping(&d, &org, Lang::En).unwrap_err().to_string();
         assert!(e.contains("03, 04"), "{e}");
+        let e = resolve_mapping(&d, &org, Lang::De).unwrap_err().to_string();
+        assert_eq!(e, "--map d=Logs: 2 Datenquellen heißen so (03, 04); gib die ID an");
 
-        let inputs = parse_inputs(&["CLUSTER=eu-1".into(), "EMPTY=".into()]).unwrap();
+        let inputs = parse_inputs(&["CLUSTER=eu-1".into(), "EMPTY=".into()], Lang::En).unwrap();
         assert_eq!((inputs["CLUSTER"].as_str(), inputs["EMPTY"].as_str()), ("eu-1", ""));
-        assert!(parse_inputs(&["novalue".into()]).is_err());
+        assert!(parse_inputs(&["novalue".into()], Lang::En).is_err());
+        let e = parse_inputs(&["novalue".into()], Lang::De).unwrap_err().to_string();
+        assert_eq!(e, "--input novalue: erwartet NAME=WERT");
         let filled = with_inputs(
             json!({ "__inputs": [{ "name": "CLUSTER", "type": "constant", "value": "x" },
                                  { "name": "DS_P", "type": "datasource" }] }),
@@ -1297,10 +1320,12 @@ mod tests {
 
     #[test]
     fn mappings_and_servers_are_checked() {
-        let m = parse_mapping(&["prom-uid=0199".into(), "${DS_PG}=0200".into()]).unwrap();
+        let m = parse_mapping(&["prom-uid=0199".into(), "${DS_PG}=0200".into()], Lang::En).unwrap();
         assert_eq!(m["${DS_PG}"], "0200");
-        assert!(parse_mapping(&["nothing".into()]).is_err());
-        assert!(parse_mapping(&["=x".into()]).is_err());
+        assert!(parse_mapping(&["nothing".into()], Lang::En).is_err());
+        assert!(parse_mapping(&["=x".into()], Lang::En).is_err());
+        let e = parse_mapping(&["=x".into()], Lang::De).unwrap_err().to_string();
+        assert_eq!(e, "--map =x: erwartet GRAFANA=KALZIT_DATENQUELLE");
         let token = || "kz_sa_test".to_string();
         assert!(client_with("https://kalzit.example.com", String::new()).is_err());
         assert!(client_with("http://kalzit.example.com", token()).is_err());

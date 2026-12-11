@@ -131,13 +131,13 @@ const DE: Words = Words {
     more_series: "weitere Reihen nicht gezeigt.",
     more_documents: "weitere Dokumente oder Zeilen nicht gezeigt.",
     more_nodes: "weitere Knoten nicht gezeigt.",
-    more_edges: "weitere Beziehungen nicht gezeigt.",
+    more_edges: "weitere Kanten nicht gezeigt.",
     more_spans: "weitere Spans nicht gezeigt; als Tabelle mit dem Schritt spanTable.",
     more_bars: "weitere Kategorien nicht gezeigt.",
     document: "Dokument",
     not_drawn: "Dieser Panel-Typ wird im PDF noch nicht gezeichnet; die Werte als Tabelle:",
-    shape_mismatch: "Das Panel zeigt eine andere Ergebnisform als die Abfrage liefert",
-    filters_not_applied: "Die Freien Filter gelten für eine andere Datenquelle und engen dieses Panel nicht ein.",
+    shape_mismatch: "Das Panel zeigt eine andere Form, als die Abfrage liefert",
+    filters_not_applied: "Die Ad-hoc-Filter gelten für eine andere Datenquelle und schränken dieses Panel nicht ein.",
 };
 
 const EN: Words = Words {
