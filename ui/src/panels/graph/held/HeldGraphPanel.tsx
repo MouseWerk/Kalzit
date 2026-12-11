@@ -911,18 +911,22 @@ export function HeldGraphPanel({
           isPulled: (nodeId) => state.pulled.some((p) => p.id === nodeId),
           saved,
           restore,
-          table: () => (
-            <HeldTable
-              held={held}
-              levels={state.levels}
-              expand={[...state.expand, ...state.open.map((o) => o.group)]}
-              caption={caption}
-              words={words}
-              title={title}
-              name={nameOf}
-              onLost={setSearchLost}
-            />
-          ),
+          // A snapshot keeps only what was drawn: its graph's own table shows that.
+          table:
+            held.source !== undefined && held.source.rows === undefined
+              ? null
+              : () => (
+                  <HeldTable
+                    held={held}
+                    levels={state.levels}
+                    expand={[...state.expand, ...state.open.map((o) => o.group)]}
+                    caption={caption}
+                    words={words}
+                    title={title}
+                    name={nameOf}
+                    onLost={setSearchLost}
+                  />
+                ),
           // Visitors and snapshot readers keep the panel's groups: G opens nothing there.
           openLevels: () => {
             if (frozen === undefined && held.source?.fixedLevels !== true) setLevelsOpen(true);

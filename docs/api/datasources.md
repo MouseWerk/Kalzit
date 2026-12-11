@@ -3876,6 +3876,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
 | `graph.filter_unsupported` | | edge filters and formatted time filters do not work on a held result yet |
 | `graph.search_invalid` | | the search text is empty or too long |
+| `graph.rows_invalid` | `max` | a table request of a held result names too many node ids or keys (`max`), or its text filter is too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
 | `jira.version_untested` | `version` | warning of a passed Jira test: a Data Center release older than 10.3 |

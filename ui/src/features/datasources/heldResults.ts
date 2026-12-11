@@ -56,6 +56,8 @@ export interface HeldSource {
   summary: (body: SummaryBody, signal?: AbortSignal) => Promise<HeldSummary>;
   open: (body: OpenBody, signal?: AbortSignal) => Promise<HeldOpened>;
   search: (body: SearchBody, signal?: AbortSignal) => Promise<{ hits: HeldHit[]; total: number }>;
+  /** Pages of its tables (frame 14); without, the panel shows the drawn graph's own table. */
+  rows?: (body: HeldRowsRequest, signal?: AbortSignal) => Promise<HeldRows>;
   /** Visitors and snapshot readers see the groups as the panel shows them: no other levels. */
   fixedLevels: boolean;
   /** A snapshot's view: open on load, read-only; what was closed stays closed (D19). */
@@ -341,7 +343,20 @@ export async function fetchRows(
   body: HeldRowsRequest,
   signal?: AbortSignal,
 ): Promise<HeldRows> {
-  const answer = await send("POST", resultPath(held, "rows"), body, signal);
+  if (held.source !== undefined) {
+    if (held.source.rows === undefined) throw invalid("rows");
+    return held.source.rows(body, signal);
+  }
+  return rowsAt(resultPath(held), body, signal);
+}
+
+/** `fetchRows` for the result at `path`. */
+export async function rowsAt(
+  path: string,
+  body: HeldRowsRequest,
+  signal?: AbortSignal,
+): Promise<HeldRows> {
+  const answer = await send("POST", `${path}/rows`, body, signal);
   if (
     !isRecord(answer) ||
     answer.table !== body.table ||

@@ -3,7 +3,13 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet, QueryResponse } from "../../api/generated/shapes";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
-import { fetchSummary, type HeldGraphSet, heldOf, openHeld } from "../datasources/heldResults";
+import {
+  fetchRows,
+  fetchSummary,
+  type HeldGraphSet,
+  heldOf,
+  openHeld,
+} from "../datasources/heldResults";
 import { heldViewOf, useRememberedView } from "../datasources/heldViews";
 import {
   graphViewsOf,
@@ -149,6 +155,9 @@ describe("a snapshot's frozen graph", () => {
       maxNodes: 0,
     });
     expect(unknown).toEqual({ nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 });
+    // A snapshot keeps no tables: they are not asked for.
+    expect(held.source?.rows).toBeUndefined();
+    await expect(fetchRows(held, { table: "groups", levels: [] })).rejects.toThrow();
     // Nothing of it asks the server.
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -211,6 +220,9 @@ describe("a public link's large graph", () => {
     if (held === undefined) return;
     await fetchSummary(held, { levels: [{ by: "label" }], expand: [] });
     expect(paths[1]).toBe("/api/public/dashboards/tok/graph/results/r_ab_1/summary");
+    // Its tables come from the link's routes too (frame 14).
+    await fetchRows(held, { table: "groups", levels: [{ by: "label" }] }).catch(() => undefined);
+    expect(paths[2]).toBe("/api/public/dashboards/tok/graph/results/r_ab_1/rows");
   });
 
   it("reads again when the result is gone and closes the page when the link is", async () => {

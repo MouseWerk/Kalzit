@@ -12,6 +12,7 @@ import {
   type HeldSummary,
   heldOf,
   openAt,
+  rowsAt,
   searchAt,
   summaryAt,
 } from "../datasources/heldResults";
@@ -60,6 +61,7 @@ export function publicHeldSource(
     summary: (body, signal) => guarded(() => summaryAt(path, body, signal)),
     open: (body, signal) => guarded(() => openAt(path, body, signal)),
     search: (body, signal) => guarded(() => searchAt(path, body, signal)),
+    rows: (body, signal) => guarded(() => rowsAt(path, body, signal)),
     fixedLevels: true,
   };
 }

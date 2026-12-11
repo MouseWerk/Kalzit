@@ -3583,7 +3583,7 @@ export function GraphPanelBody({
               />
             )}
           </div>
-        ) : held !== null ? (
+        ) : held !== null && held.table !== null ? (
           // A held result's tables are worked out on the server, a page at a time (frame 14).
           held.table()
         ) : (

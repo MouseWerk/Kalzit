@@ -72,8 +72,11 @@ export interface HeldCanvas {
    * (an exploration's) besides those kept by id.
    */
   restore: (saved: SavedHeld | null, keys?: readonly HeldKeyMatch[]) => void;
-  /** The tables of the held result (frame 14), drawn in place of the graph's own tables. */
-  table: () => ReactNode;
+  /**
+   * The tables of the held result (frame 14), drawn in place of the graph's own tables; null
+   * where they cannot be read (a snapshot keeps only what was drawn).
+   */
+  table: (() => ReactNode) | null;
   /** G: opens "Gruppen" (frame 25). */
   openLevels: () => void;
   /**

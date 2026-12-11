@@ -210,12 +210,7 @@ struct LinkResult {
 
 /// The result `id` when the link of `token` works now and holds it for one of its panels, with
 /// the link's organization and the panel's saved levels.
-async fn link_result(
-    state: &AppState,
-    info: &RequestInfo,
-    token: &str,
-    id: &str,
-) -> ApiResult<LinkResult> {
+async fn link_result(state: &AppState, info: &RequestInfo, token: &str, id: &str) -> ApiResult<LinkResult> {
     use crate::graph_hold::{Gone, Origin, Owner};
     let (row, link) = open_link(state, info, token).await?;
     let now = state.clock.monotonic_ms();
@@ -287,9 +282,10 @@ async fn public_result_summary(
 ) -> Response {
     let answer = async {
         let JsonBody(req) = body?;
-        let summary =
-            visitor_work(&state, &info, &token, &id, req.levels.clone(), move |h| crate::graph_hold::groups::summary(h, &req))
-                .await?;
+        let summary = visitor_work(&state, &info, &token, &id, req.levels.clone(), move |h| {
+            crate::graph_hold::groups::summary(h, &req)
+        })
+        .await?;
         Ok::<_, ApiError>(Json(summary))
     };
     public(answer.await)
@@ -304,8 +300,9 @@ async fn public_result_open(
     let answer = async {
         let JsonBody(req) = body?;
         let levels = req.levels.clone();
-        let lines = visitor_work(&state, &info, &token, &id, levels, move |h| super::graph_results::opened_body(h, &req))
-            .await?;
+        let lines =
+            visitor_work(&state, &info, &token, &id, levels, move |h| super::graph_results::opened_body(h, &req))
+                .await?;
         Ok::<_, ApiError>(super::graph_results::lines_response(lines))
     };
     public(answer.await)
@@ -320,8 +317,9 @@ async fn public_result_search(
     let answer = async {
         let JsonBody(req) = body?;
         let levels = req.levels.clone();
-        let found = visitor_work(&state, &info, &token, &id, levels, move |h| crate::graph_hold::groups::search(h, &req))
-            .await?;
+        let found =
+            visitor_work(&state, &info, &token, &id, levels, move |h| crate::graph_hold::groups::search(h, &req))
+                .await?;
         Ok::<_, ApiError>(Json(found))
     };
     public(answer.await)
@@ -338,7 +336,8 @@ async fn public_result_rows(
     let answer = async {
         let JsonBody(req) = body?;
         let levels = req.levels.clone();
-        let rows = visitor_work(&state, &info, &token, &id, levels, move |h| crate::graph_hold::rows::rows(h, &req)).await?;
+        let rows =
+            visitor_work(&state, &info, &token, &id, levels, move |h| crate::graph_hold::rows::rows(h, &req)).await?;
         Ok::<_, ApiError>(Json(rows))
     };
     public(answer.await)
