@@ -259,7 +259,7 @@ test.describe("Large graph results on the canvas", () => {
     await expect(card.getByText(t("graphCanvas.reading.title"))).toBeVisible({ timeout: STEP_MS });
     await card.getByRole("button", { name: t("graphCanvas.reading.stop") }).click();
     // Nothing was read yet, so nothing is kept: the read says it was stopped.
-    await expect(result.getByText(t("datasources.reason.graph.cancelled")).first()).toBeVisible({
+    await expect(result.getByText(t("errors.readStopped")).first()).toBeVisible({
       timeout: STEP_MS,
     });
     await expect(card).toBeHidden();
