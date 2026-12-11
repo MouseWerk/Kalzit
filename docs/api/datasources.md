@@ -2557,9 +2557,10 @@ asks a data source.
   (needs `data:export`): the result as a file, made on the server from what it holds, with the
   export limits, slots and audit entry of every export (`data.exported`, without ids or values).
   `format` `graphml`, `json`, `csvNodes` or `csvEdges` writes the whole result, or with `nodes`
-  (at most 50,000 ids) only those nodes and the edges between them ("Nur Gezeichnetes"); groups
-  never stand in it as nodes. `csvGroups` and `csvBundles` write the groups or bundles of the
-  view (`levels`, `filters`, `expand`) as a table. A result whose read ended early says
+  (at most 50,000 ids, else `422` with `export.too_many_nodes`) only those nodes and the edges
+  between them ("Nur Gezeichnetes"); groups never stand in it as nodes. `csvGroups` and
+  `csvBundles` write the groups or bundles of the view (`levels`, `filters`, `expand`) as a
+  table. A result whose read ended early says
   "Incomplete" in a GraphML file's header. A public link's result is never exported.
 
 `filters` are the panel's graph filters (`docs/api/dashboards.md`), node and edge filters alike;
@@ -3661,6 +3662,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `export.frame_missing` | `frame` | no result with this reference id after the steps (`field: frame`) |
 | `export.format_unsupported` | `shape`, `format` | the format does not write results of this shape (`field: format`); a step makes a table |
 | `export.scope_too_large` | `max` | a graph's `graph` scope names more than `max` nodes (`field: graph`) |
+| `export.too_many_nodes` | `max` | a held graph result's export names more than `max` nodes (`field: nodes`) |
 | `export.too_many_rows` | `max` | Excel takes at most `max` rows |
 | `export.too_many_columns` | `max` | Excel takes at most `max` columns |
 | `export.too_many_events` | `max` | an audit log export would hold more than `max` events (docs/api/settings-dashboards.md) |
