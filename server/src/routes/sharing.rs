@@ -1264,6 +1264,9 @@ mod held_snapshot {
     /// saves, confirmed by freezing the view without it.
     pub type FitBy = (String, String, usize);
 
+    /// The open groups of a frozen view: id, caption and the bytes they seem to add.
+    type OpenGroups = Vec<(String, String, usize)>;
+
     /// Open groups confirmed by freezing again without them, the smallest first (frame 16).
     const MAX_FIT_TRIES: usize = 3;
 
@@ -1308,7 +1311,7 @@ mod held_snapshot {
         let first = order.iter().find(|r| response.results.get(*r).is_some_and(large)).cloned();
         let mut results = serde_json::Map::new();
         // The view's graph, to freeze it again without one of its open groups.
-        let mut drawn: Option<(String, frozen::Freezer, Vec<(String, String, usize)>)> = None;
+        let mut drawn: Option<(String, frozen::Freezer, OpenGroups)> = None;
         for (ref_id, outcome) in response.results {
             if !large(&outcome) {
                 results.insert(ref_id, serde_json::to_value(&outcome).map_err(internal)?);
