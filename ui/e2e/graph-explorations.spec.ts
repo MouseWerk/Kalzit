@@ -51,8 +51,9 @@ function stepOfAna(scope: Locator, count = 1): Locator {
     });
 }
 
-async function exploreAna(page: Page, source: string): Promise<Locator> {
-  await page.goto("/explore", { timeout: STEP_MS });
+async function exploreAna(page: Page, sourceId: string, source: string): Promise<Locator> {
+  // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+  await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
   await selectOption(
     page.getByLabel(t("explore.datasource")),
     { label: source },
@@ -69,6 +70,7 @@ test.describe("Neo4j explorations", () => {
   test.use({ viewport: { width: 1440, height: 1200 } });
 
   let sourceName = "";
+  let sourceId = "";
   let savedId = "";
   let savedTitle = "";
 
@@ -77,7 +79,7 @@ test.describe("Neo4j explorations", () => {
     sourceName = unique("Shop graph (Neo4j, explorations)");
     const owner = await Api.owner();
     try {
-      const sourceId = await owner.createSource(
+      sourceId = await owner.createSource(
         sourceName,
         "neo4j",
         { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
@@ -128,7 +130,7 @@ test.describe("Neo4j explorations", () => {
 
   test("Explore saves what the explorer loaded as an exploration", async ({ page }) => {
     await signInOwner(page);
-    const result = await exploreAna(page, sourceName);
+    const result = await exploreAna(page, sourceId, sourceName);
     const resultTitle = t("explore.result");
     // Explore starts with the explorer off; a click then only selects.
     const explorerSwitch = result.getByRole("button", {

@@ -15,7 +15,8 @@ test("an Explore query is saved, found in the list, opened again and linked into
     await signInOwner(page);
 
     // Explore: run a query and save it as an analysis.
-    await page.goto("/explore");
+    // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+    await page.goto(`/explore?source=${world.sourceId}`);
     await selectOption(page.getByLabel(t("explore.datasource")), { label: world.sourceName });
     await fillQuery(page, SQL.series);
     await page.getByRole("button", { name: t("explore.run") }).click();
