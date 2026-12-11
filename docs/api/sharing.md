@@ -157,6 +157,23 @@ every source of its panels, all as they are now.
   Any other field (variables, limits, cursors, refresh) is `422 request.body_invalid`; no free
   query can be sent. The range is rounded up to whole minutes before it runs, so visitors of the
   same link share the creator's cached answers.
+- `POST /public/dashboards/{token}/panels/{panelId}/query/stream` with the same body: the panel's
+  graph queries as a stream (docs/api/datasources.md, "Streamed graph queries"), as network and
+  hierarchy panels read them. A graph result too large to go to the browser whole is held on the
+  server once per link and panel for all its visitors (board Graph087, D18), within the
+  organization's hold limits and a quarter of `graph.hold_max_server_bytes` for all public links
+  together (`graph.hold_busy` otherwise); the next visitor with the same stored content, values
+  and range is served from it without a read. A changed dashboard, panel or value releases it.
+- `GET /public/dashboards/{token}/graph/results/{resultId}` and `POST .../summary`, `.../open`,
+  `.../search`: the held result of one of the link's panels, as the organization's routes of
+  docs/api/datasources.md answer them, with the link checked as above on every request. Visitors
+  see the groups as the panel shows them: levels other than by label are `403`. A result the link
+  does not hold (another link's included) answers `404 graph.result_gone`; a link that stopped
+  working answers `sharing.unavailable` like every other public route. This work runs in the
+  organization's query slots for visitors (`429 sharing.busy` as below) and in turns of its own,
+  apart from the members' work on held results (the stream's overview of a held result too); a
+  request that waits 10 seconds for such a turn is refused the same way. A slot and a turn stay
+  taken until the work ends, also when the visitor goes away before it.
 
 `PublicDashboard` holds what draws the dashboard: title, time zone and week settings, rows, and
 per panel its id, type, title, description, grid, row, own range or shift, its shown queries as
@@ -193,7 +210,15 @@ panels and other layouts keep no place.
 
 Every graph panel's answers hold only what the panel shows, put together over its queries as
 the page does. Network and hierarchy panels: the nodes they draw (cut to `nodeLimit`), each
-edge once when both ends of its last copy are drawn, no paths. A path panel (no `nodeLimit`; it
+edge once when both ends of its last copy are drawn, no paths. A network or hierarchy panel read
+as a stream or frozen in a snapshot whose graph is larger than the server sends whole (5,000
+nodes or 20,000 edges once trimmed, as the stream decides) draws that graph as groups of all its
+nodes (board Graph087, D18): no node of it is cut for `nodeLimit`, while hidden queries, steps
+and properties are trimmed as described here. The panel's other graphs are cut as the canvas
+cuts them, to `nodeLimit` less the places the held graph's overview takes (one per label group;
+none of their nodes when the overview takes every place).
+A graph that is large only by edges whose ends the panel does not draw is not held and is cut
+like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of
 those edges; the paths after the 50th stay as empty paths, so the page can say how many there
 are; a step of a shown path no result holds stays, and the page shows its bare id. A path panel
@@ -243,7 +268,56 @@ query rights for a public one)
 
 Only `timeRange` (absolute) is required. Panels run one after another as the caller; the
 dashboard as shared and the answers together may be at most `sharing.snapshot_max_bytes`
-(`422 sharing.snapshot_too_large` with `max`). `201 { snapshot: SnapshotSummary, token? }`; a
+(`422 sharing.snapshot_too_large` with `max` and `size`).
+
+Network and hierarchy panels read as a stream does, within the organization's hold limits
+(`503 graph.hold_busy` when the server's memory for large graph results is full). A graph result
+larger than the server sends whole is not stored whole (board Graph087, D19): the snapshot keeps
+what the panel's canvas draws, given per panel id in `graphViews`:
+
+```json
+{
+  "graphViews": {
+    "g1": {
+      "levels": [{ "by": "label" }],
+      "expand": [],
+      "open": [{ "group": "g:Produkt", "max": 19200, "edges": 100000, "partial": false }],
+      "pulled": [{ "id": "c7", "path": ["g:Kunde"] }]
+    }
+  }
+}
+```
+
+`levels`, `expand`, `open` and `pulled` are the canvas's (docs/api/datasources.md, "Held graph
+results"; at most 3 levels, 500 divided or open groups and 1,000 pulled-out nodes, `422`
+otherwise). Its open groups' `max` and its pulled-out nodes together draw at most the panel's
+`nodeLimit` (`422 graph.draw_budget` with `nodes` and `max`). A public snapshot groups by label
+alone, as visitors do: other levels would show the values of a property the panel may not show
+(`422 graph.level_invalid`, field `graphViews`). The `path` of a pulled-out node is not kept as
+sent: the server works it out from the result and leaves out a node the result does not hold.
+An open group's `edges` is the edge budget it was opened with; the pulled-out nodes are frozen
+with the open groups' nodes beside them, as the canvas asks for them. The edges between two open
+groups a bundle joins (the bundled arcs) are frozen as the canvas asks for them too: per pair, the
+later group's edge budget less its own inner edges, shared evenly among the earlier groups it is
+joined to; of those, only edges whose two ends the snapshot draws (an open group's node or a pulled-out one)
+are kept, so a group opened in part brings no edge to a node it did not draw.
+Freezing runs off the request threads within `datasources.query_timeout_secs` (`504
+query_timeout`) and stops when the request goes away. The view applies to the first such graph of the panel; a panel without one, and any
+further large graph, keeps its overview by label with nothing open. Levels the result cannot
+divide by fall back to that overview; open groups the overview does not draw are left out; a
+group that grew since the canvas drew it keeps its best connected nodes within its places.
+
+Such a graph is stored in the `graph` shape with what is drawn in `nodes` and `edges` (trimmed as
+for visitors) and a `frozen` entry: `levels`, `expand`, `open`, `pulled`, the `summary` of the
+groups and bundles, `answers` (one per open group, one per pair of open groups with the edges
+between them, and one for the pulled-out nodes, each
+`{ group?, between?, nodes, edges, nodesOf, edgesOf, missing }` with positions into `nodes` and
+`edges`; `between` names the pair) and `complete`. Groups that were closed stay closed: their
+nodes are not in the snapshot. When the snapshot would be too large and closing one open group
+of a graph makes it fit, the refusal names the smallest such group: `size`, `panelId`, `group`,
+`groupCaption` and `groupBytes` (what closing the group saves: the view is frozen again without it,
+for at most the three smallest groups that seem to make it fit, while a quarter of the query time
+is left; when none does or the time runs out, the refusal names no group). `201 { snapshot: SnapshotSummary, token? }`; a
 public snapshot's page is `/public/snapshots/{token}`. Without `expiresAt` an internal snapshot
 stays 7 days, a public one 30.
 
@@ -298,7 +372,7 @@ UI, with `message` as the English fallback.
 | `sharing.window_invalid` | `min`, `max` | `maxWindowMs` outside 1 minute to the longest expiry |
 | `sharing.range_invalid` | | the link's `timeRange` is not `now`, relative or ISO |
 | `sharing.window_exceeded` | `maxWindowMs` | a visitor's range does not lie within the last `maxWindowMs` |
-| `sharing.snapshot_too_large` | `max` | the snapshot would be larger than `sharing.snapshot_max_bytes` |
+| `sharing.snapshot_too_large` | `max`, `size`; with `panelId`, `group`, `groupCaption`, `groupBytes` when closing a group makes it fit | the snapshot would be larger than `sharing.snapshot_max_bytes` |
 | `sharing.public_links_active` | `links` | `403 forbidden`: the save reaches active public links and the caller lacks `dashboards:public` |
 | `sharing.revoked` | | `409 conflict`: the link or snapshot was revoked; revoking is final |
 | `sharing.expired` | | `409 conflict`: the link or snapshot has expired |

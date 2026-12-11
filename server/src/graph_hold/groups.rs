@@ -977,7 +977,9 @@ pub fn checked_levels(levels: &[Level]) -> ApiResult<Vec<Level>> {
 }
 
 /// The nodes of a held result divided by a view's levels: each kept node's steps, top first.
-struct Grouped {
+/// Built once per request; a snapshot's freeze builds it once for all its openings
+/// (`frozen::freeze`).
+pub(super) struct Grouped {
     levels: Vec<Level>,
     dividers: Vec<Divider>,
     /// Per node: whether it is in the view at all (hiding filters leave nodes out).
@@ -990,7 +992,7 @@ struct Grouped {
 }
 
 impl Grouped {
-    fn of(held: &Held, view: View<'_>, work: &Work) -> ApiResult<Self> {
+    pub(super) fn of(held: &Held, view: View<'_>, work: &Work) -> ApiResult<Self> {
         if let Some(f) = view.filters {
             check_filters(f, work.limits)?;
         }
@@ -1026,6 +1028,13 @@ impl Grouped {
         Ok(Self { levels, dividers, keep, passes, paths, steps })
     }
 
+    /// The group path of the node `id` (top first, as a search hit gives it); `None` for a node
+    /// the result does not hold or the view leaves out.
+    pub(super) fn path_of(&self, held: &Held, id: &str) -> Option<&[String]> {
+        let i = *held.index.by_id.get(id)? as usize;
+        self.keep[i].then(|| self.paths[i].as_slice())
+    }
+
     /// The drawn group of node `i`: its top group, or deeper while the group above is expanded.
     fn drawn<'a>(&'a self, i: usize, expand: &HashSet<&str>) -> Option<&'a str> {
         let path = &self.paths[i];
@@ -1059,7 +1068,23 @@ pub fn summary_with(
         );
     }
     let g = Grouped::of(held, req.view(partitions), work)?;
-    let expand: HashSet<&str> = req.expand.iter().map(String::as_str).collect();
+    summary_in(held, &g, &req.expand, partitions)
+}
+
+/// `summary` over the groups `g` already divided, with the partitions its community and
+/// component levels were divided by (for where each was worked out).
+pub(super) fn summary_in(
+    held: &Held,
+    g: &Grouped,
+    expand: &[String],
+    partitions: &Partitions,
+) -> ApiResult<GraphSummary> {
+    if expand.len() > MAX_EXPAND {
+        return Err(
+            invalid("expand", "graph.level_invalid", format!("at most {MAX_EXPAND} groups")).param("max", MAX_EXPAND)
+        );
+    }
+    let expand: HashSet<&str> = expand.iter().map(String::as_str).collect();
     let dims = g.passes.dims();
     #[derive(Default)]
     struct Count {
@@ -1153,7 +1178,7 @@ pub fn summary_with(
             Some(LevelPlace { level: at, ran_in: part.ran_in, reason: part.reason.clone(), communities: part.count })
         })
         .collect();
-    Ok(GraphSummary { levels: g.levels, groups, bundles, totals, complete: held.complete, places })
+    Ok(GraphSummary { levels: g.levels.clone(), groups, bundles, totals, complete: held.complete, places })
 }
 
 /// The label groups of a result being read (board frame 3: growing groups while reading).
@@ -1200,14 +1225,22 @@ pub fn open<'a>(held: &'a Held, req: &OpenRequest) -> ApiResult<Opened<'a>> {
 
 /// `open` with the partitions of the request's community and component levels, within `work`.
 pub fn open_with<'a>(held: &'a Held, req: &OpenRequest, partitions: &Partitions, work: &Work) -> ApiResult<Opened<'a>> {
+    if req.ids.len() > MAX_IDS {
+        return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
+    }
+    let g = Grouped::of(held, req.view(partitions), work)?;
+    open_in(held, &g, req)
+}
+
+/// `open` within the groups `g` already divided by `req`'s levels and filters.
+pub(super) fn open_in<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest) -> ApiResult<Opened<'a>> {
     let max_nodes = req.max_nodes.unwrap_or(DRAW_MAX_NODES).min(DRAW_MAX_NODES);
     let max_edges = req.max_edges.unwrap_or(DRAW_MAX_EDGES).min(DRAW_MAX_EDGES);
     if req.ids.len() > MAX_IDS {
         return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
     }
-    let g = Grouped::of(held, req.view(partitions), work)?;
     if !req.between.is_empty() {
-        return between(held, &g, req, max_edges);
+        return between(held, g, req, max_edges);
     }
     let mut members: Vec<u32> = Vec::new();
     if let Some(group) = &req.group {
@@ -1401,29 +1434,17 @@ pub fn members_topo(held: &Held, members: &[bool]) -> (Topo, Vec<u32>) {
             global.push(i as u32);
         }
     }
-    let n = global.len();
-    let mut topo = Topo {
-        n,
-        edge_at: Vec::new(),
-        ends: Vec::new(),
-        weight: Vec::new(),
-        out: vec![Vec::new(); n],
-        inn: vec![Vec::new(); n],
-    };
+    let (mut edge_at, mut ends) = (Vec::new(), Vec::new());
     for (at, &(a, b)) in held.index.ends.iter().enumerate() {
         let (Some(&la), Some(&lb)) = (local.get(a as usize), local.get(b as usize)) else { continue };
         if la == u32::MAX || lb == u32::MAX {
             continue;
         }
-        let (la, lb) = (la as usize, lb as usize);
-        let k = topo.ends.len();
-        topo.edge_at.push(at);
-        topo.ends.push((la, lb));
-        topo.weight.push(1.0);
-        topo.out[la].push((lb, k));
-        topo.inn[lb].push((la, k));
+        edge_at.push(at);
+        ends.push((la as usize, lb as usize));
     }
-    (topo, global)
+    let weight = vec![1.0; ends.len()];
+    (Topo::from_edges(global.len(), edge_at, ends, weight), global)
 }
 
 /// Numbers communities by size: per node of the result, the place of its community (0 the

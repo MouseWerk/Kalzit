@@ -125,6 +125,10 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         let m = req.query["edges"].as_u64().unwrap_or(0) as usize;
         let pause = req.query["pauseMs"].as_u64().unwrap_or(0);
         let every = req.query["every"].as_u64().unwrap_or(1_000).max(1) as usize;
+        // `"edgeProps": true`: each edge has a property `menge` (a panel shows none of an edge's).
+        let edge_props = req.query["edgeProps"].as_bool() == Some(true);
+        // Node and edge ids start with `prefix`, so two queries of a panel can read other nodes.
+        let prefix = req.query["prefix"].as_str().unwrap_or_default().to_string();
         let mut g =
             GraphBuilder::new(GraphLimits::from_settings(&json!({}), req.limits.max_rows, req.limits.budget.clone()));
         let mut rows = 0;
@@ -144,7 +148,7 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
                 ("name".to_string(), json!(format!("{label} {i}"))),
                 ("land".to_string(), json!(["DE", "AT", "CH"][i % 3])),
             ]);
-            if !g.add_node(Node { id: format!("n{i}"), labels: vec![label.into()], properties }) {
+            if !g.add_node(Node { id: format!("{prefix}n{i}"), labels: vec![label.into()], properties }) {
                 break;
             }
             row().await;
@@ -152,11 +156,15 @@ impl crate::datasources::DataSourcePlugin for BigGraph {
         for j in 0..m {
             let (from, to) = (j % n.max(1), (j * 7 + 1) % n.max(1));
             let edge = Edge {
-                id: format!("e{j}"),
+                id: format!("{prefix}e{j}"),
                 edge_type: "KAUFT".into(),
-                from: format!("n{from}"),
-                to: format!("n{to}"),
-                properties: BTreeMap::new(),
+                from: format!("{prefix}n{from}"),
+                to: format!("{prefix}n{to}"),
+                properties: if edge_props {
+                    BTreeMap::from([("menge".to_string(), json!(format!("Menge {j}")))])
+                } else {
+                    BTreeMap::new()
+                },
             };
             if !g.add_edge(edge, &[], &[]) {
                 break;
@@ -1168,3 +1176,7 @@ async fn held_results_group_by_communities_filter_and_export_on_the_server() {
     assert!(r.status.is_client_error(), "{}", r.text());
     t.finish().await;
 }
+
+#[cfg(test)]
+#[path = "graph_share_tests.rs"]
+mod share;

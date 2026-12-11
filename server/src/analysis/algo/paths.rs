@@ -5,13 +5,15 @@
 //! the result, so the server finds the same path every time; a library may find another path of
 //! the same length.
 
+use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeSet, BinaryHeap, HashMap, VecDeque};
 
 use serde_json::json;
 
 use super::{
-    Bounds, Budget, Outcome, Topo, direction_of, node_place, notice, number, path_of, summary, with_node_values,
+    Bounds, Budget, Outcome, Topo, direction_of, node_place, notice, number, path_of, set_node_values, set_property,
+    summary,
 };
 use crate::analysis::{Direction, PathMode, StepKind};
 use crate::datasources::detail::Detail;
@@ -451,9 +453,10 @@ pub fn edges_along(topo: &Topo, nodes: &[usize], direction: Direction) -> Option
 
 /// The graph of the paths found (all of it with `keep_all`), the nodes on them with their place
 /// along them, in edges from the start, as the property `name` (the least where a node lies on
-/// several), and the summary.
+/// several), and the summary. A graph the step may keep (`Cow::Owned`) gets the places written
+/// into it; otherwise only what the answer holds is copied.
 pub fn finish(
-    graph: &GraphSet,
+    graph: Cow<'_, GraphSet>,
     topo: &Topo,
     name: &str,
     keep_all: bool,
@@ -470,22 +473,34 @@ pub fn finish(
             on_path[*k] = true;
         }
     }
-    let marked = with_node_values(graph, name, |i| order[i].map(|o| json!(o)));
-    let listed: Vec<_> = paths.iter().map(|(n, e)| path_of(graph, topo, n, e)).collect();
+    let place = |i: usize| order[i].map(|o| json!(o));
+    let listed: Vec<_> = paths.iter().map(|(n, e)| path_of(&graph, topo, n, e)).collect();
     let mut out = if keep_all {
-        GraphSet { paths: Some(listed), ..marked }
+        let mut out = graph.into_owned();
+        set_node_values(&mut out, &[(name, &place)]);
+        out.paths = Some(listed);
+        out
     } else {
-        let nodes: Vec<_> =
-            marked.nodes.iter().enumerate().filter(|(i, _)| order[*i].is_some()).map(|(_, n)| n.clone()).collect();
+        let nodes: Vec<_> = graph
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| order[*i].is_some())
+            .map(|(i, n)| {
+                let mut n = n.clone();
+                set_property(&mut n.properties, name, place(i));
+                n
+            })
+            .collect();
         let edges: Vec<_> =
-            (0..topo.m()).filter(|k| on_path[*k]).map(|k| marked.edges[topo.edge_at[k]].clone()).collect();
+            (0..topo.m()).filter(|k| on_path[*k]).map(|k| graph.edges[topo.edge_at[k]].clone()).collect();
         GraphSet {
             schema: crate::analysis::graph::schema_of(&nodes, &edges),
             nodes,
             edges,
             paths: Some(listed),
-            truncated: marked.truncated.clone(),
-            notices: marked.notices.clone(),
+            truncated: graph.truncated.clone(),
+            notices: graph.notices.clone(),
             suggested: None,
         }
     };

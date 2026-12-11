@@ -30,6 +30,7 @@ let SigmaClass: typeof import("sigma").default;
 let createRenderer: typeof import("./SigmaCanvas").createRenderer;
 let countRedraws: typeof import("./SigmaCanvas").countRedraws;
 let collidingLabels: typeof import("./labelRoom").collidingLabels;
+let displayDataOf: typeof import("./labelRoom").displayDataOf;
 let drawnFrame: typeof import("./labelRoom").drawnFrame;
 let keysStamp: typeof import("./labelRoom").keysStamp;
 let SigmaCanvas: typeof import("./SigmaCanvas").SigmaCanvas;
@@ -40,7 +41,7 @@ beforeAll(async () => {
   // Sigma reads WebGL constants while its module loads, so it loads after the stand-in.
   SigmaClass = (await import("sigma")).default;
   ({ countRedraws, createRenderer, FramedSigma, SigmaCanvas } = await import("./SigmaCanvas"));
-  ({ collidingLabels, drawnFrame, keysStamp } = await import("./labelRoom"));
+  ({ collidingLabels, displayDataOf, drawnFrame, keysStamp } = await import("./labelRoom"));
 });
 
 afterAll(() => restore());
@@ -370,6 +371,32 @@ describe("labels with room, on every frame", () => {
     // The test hook reads the frame from the renderer: every node with the shape it is drawn
     // with.
     expect(drawnFrame(renderer)?.nodes.map((n) => n.shape)).toEqual(["circle", "circle", "square"]);
+    renderer.kill();
+  });
+
+  it("reads the renderer's display data in place, the same as its copy", () => {
+    const view = crowdedView();
+    const live: { current: LiveProps } = {
+      current: { ratioBucket: 0, props: canvasProps(view, { current: null }) },
+    };
+    const handover = handOver(view, Float32Array.from([0, 0, 0.1, 0, 50, 50]), (graph) =>
+      createRenderer(graph, host(), live),
+    );
+    const renderer = handover.renderer;
+    renderer.refresh();
+    const read = displayDataOf(renderer);
+    for (const key of ["0", "1", "2"]) {
+      expect(read(key)).toEqual(renderer.getNodeDisplayData(key));
+      // Not a copy: the renderer's own data, read again without copying.
+      expect(read(key)).toBe(read(key));
+    }
+    expect(read("9")).toBeUndefined();
+    // A renderer without that cache (another Sigma) is read through its copies.
+    const copy = { x: 1, y: 2 };
+    const other = { getNodeDisplayData: (key: string) => (key === "0" ? copy : undefined) };
+    const fallback = displayDataOf(other as unknown as typeof renderer);
+    expect(fallback("0")).toBe(copy);
+    expect(fallback("1")).toBeUndefined();
     renderer.kill();
   });
 

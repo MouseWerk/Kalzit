@@ -11,7 +11,7 @@ import {
 import type { StepKind } from "../../../analysis/steps";
 import { isRecord } from "../../../api/client";
 import type { GraphSet } from "../../../api/generated/shapes";
-import { Button } from "../../../components/Button";
+import { Button, buttonClass } from "../../../components/Button";
 import { Card, CardBody } from "../../../components/Card";
 import { Checkbox } from "../../../components/Checkbox";
 import { Input } from "../../../components/Field";
@@ -39,6 +39,7 @@ import { isComposingKey } from "../../../lib/ime";
 import { type DateLocale, dateTimeFormat } from "../../../lib/regionalFormat";
 import { usePanelHost } from "../../host";
 import "../../panels.css";
+import { useRememberedView } from "../../../features/datasources/heldViews";
 import type { PanelGraph } from "../../types";
 import { nodeCaption } from "../adapter";
 import { useBoxSize } from "../canvas/useBoxSize";
@@ -114,6 +115,7 @@ const SEARCH_KEY = "graph-held-search";
 
 /** The question or note over the canvas after an attempt to open (frame 9) or a lost result. */
 type Message =
+  | { kind: "frozen"; name: string; nodes: number }
   | { kind: "tooLarge"; group: string; name: string; nodes: number; free: number }
   | { kind: "full"; group: string; name: string; nodes: number; free: number }
   | { kind: "expired" }
@@ -216,7 +218,12 @@ export function HeldGraphPanel({
   // One held result is drawn per panel (the first); the others are said, and released with the
   // panel's next read like it.
   const moreHeld = graphs.filter((g, i) => i !== heldAt && heldOf(g.graph) !== undefined).length;
-  const [state, setState] = useState<HeldState>(initialHeld);
+  const frozen = held.source?.frozen;
+  // A snapshot opens as it was frozen (D19).
+  const [state, setState] = useState<HeldState>(() =>
+    frozen === undefined ? initialHeld() : { ...frozen, trail: null },
+  );
+  useRememberedView(held.resultId, frozen === undefined ? state : null);
   const [message, setMessage] = useState<Message | null>(null);
   const [announcement, setAnnouncement] = useState("");
   // The card open over the canvas: groups, filters, time or the file.
@@ -570,9 +577,13 @@ export function HeldGraphPanel({
     onBesideChanged(besideKey);
   }, [besideKey]);
   // A smaller limit (the window narrowed to a phone's): open groups close, the latest first,
-  // then the pulled-out nodes, until what is drawn fits; a note says so.
+  // then the pulled-out nodes, until what is drawn fits; a note says so. A snapshot's view stays
+  // as it was frozen: what closes there could not open again.
   const over =
-    data !== undefined && taken > limit && (state.open.length > 0 || pulledIds.length > 0);
+    frozen === undefined &&
+    data !== undefined &&
+    taken > limit &&
+    (state.open.length > 0 || pulledIds.length > 0);
   const onOver = useEffectEvent(() => {
     setState((s) =>
       s.open.length > 0
@@ -616,6 +627,11 @@ export function HeldGraphPanel({
   function open(id: string) {
     const group = groupOf(id);
     if (group === undefined) return;
+    if (frozen !== undefined) {
+      // What was closed when the snapshot was made is not in it.
+      setMessage({ kind: "frozen", name: groupName(group, words), nodes: composed?.nodes ?? 0 });
+      return;
+    }
     setMessage(null);
     const plan = planOpen(group, limit, taken);
     const name = groupName(group, words);
@@ -674,6 +690,7 @@ export function HeldGraphPanel({
   }
 
   function close(id: string) {
+    if (frozen !== undefined) return;
     const name = nameOf(id);
     change(t("graphCanvas.step.closedOne", { name }), closeGroup(state, id));
     setAnnouncement(t("graphCanvas.held.announce.closed", { name }));
@@ -773,9 +790,14 @@ export function HeldGraphPanel({
           view: composed.view,
           open,
           close,
-          pullBack: (nodeId, name) => pullBack(nodeId, name),
+          pullBack: (nodeId, name) => {
+            if (frozen === undefined) pullBack(nodeId, name);
+          },
           isPulled: (nodeId) => state.pulled.some((p) => p.id === nodeId),
-          openLevels: () => setLevelsOpen(true),
+          // Visitors and snapshot readers keep the panel's groups: G opens nothing there.
+          openLevels: () => {
+            if (frozen === undefined && held.source?.fixedLevels !== true) setLevelsOpen(true);
+          },
           setRecorder: (record) => {
             recorder.current = record;
           },
@@ -893,45 +915,65 @@ export function HeldGraphPanel({
             </>
           )}
         </p>
-        <div className="graph-held__tools">
-          <Button size="small" aria-expanded={levelsOpen} onClick={() => toggle("levels")}>
-            {t("graphCanvas.held.groups")}
-          </Button>
-          <Button size="small" aria-expanded={card === "filters"} onClick={() => toggle("filters")}>
-            {sentFilters.filters.length === 0
-              ? t("graphCanvas.held.filters.open")
-              : t("graphCanvas.held.filters.openCount", {
-                  count: number.format(sentFilters.filters.length),
-                })}
-          </Button>
-          <Button
-            size="small"
-            aria-expanded={card === "time"}
-            aria-pressed={timeSet}
-            onClick={() => toggle("time")}
-          >
-            {t("graphCanvas.held.time.open")}
-          </Button>
-          {host.exportData?.allowed === true || host.exportsHeld === true ? (
-            <Button size="small" aria-expanded={card === "export"} onClick={() => toggle("export")}>
-              {t("graphCanvas.held.export.open")}
-            </Button>
-          ) : null}
-          {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
-            <Button size="small" variant="ghost" onClick={closeAll}>
-              {t("graphCanvas.held.closeAll")}
-            </Button>
-          ) : null}
-        </div>
-        <HeldSearch
-          held={held}
-          levels={state.levels}
-          filters={filtersBody.filters}
-          caption={caption}
-          words={words}
-          onShow={pull}
-          onLost={setSearchLost}
-        />
+        {frozen === undefined ? (
+          <>
+            <div className="graph-held__tools">
+              {held.source?.fixedLevels === true ? null : (
+                <Button size="small" aria-expanded={levelsOpen} onClick={() => toggle("levels")}>
+                  {t("graphCanvas.held.groups")}
+                </Button>
+              )}
+              {/* Filters, time and files work on the organization's routes only: a public link's
+                  visitors keep the panel's own filters (D18). */}
+              {held.source !== undefined ? null : (
+                <>
+                  <Button
+                    size="small"
+                    aria-expanded={card === "filters"}
+                    onClick={() => toggle("filters")}
+                  >
+                    {sentFilters.filters.length === 0
+                      ? t("graphCanvas.held.filters.open")
+                      : t("graphCanvas.held.filters.openCount", {
+                          count: number.format(sentFilters.filters.length),
+                        })}
+                  </Button>
+                  <Button
+                    size="small"
+                    aria-expanded={card === "time"}
+                    aria-pressed={timeSet}
+                    onClick={() => toggle("time")}
+                  >
+                    {t("graphCanvas.held.time.open")}
+                  </Button>
+                  {host.exportData?.allowed === true || host.exportsHeld === true ? (
+                    <Button
+                      size="small"
+                      aria-expanded={card === "export"}
+                      onClick={() => toggle("export")}
+                    >
+                      {t("graphCanvas.held.export.open")}
+                    </Button>
+                  ) : null}
+                </>
+              )}
+              {state.open.length > 0 || state.expand.length > 0 || state.pulled.length > 0 ? (
+                <Button size="small" variant="ghost" onClick={closeAll}>
+                  {t("graphCanvas.held.closeAll")}
+                </Button>
+              ) : null}
+            </div>
+            <HeldSearch
+              held={held}
+              levels={state.levels}
+              filters={filtersBody.filters}
+              caption={caption}
+              words={words}
+              onShow={pull}
+              onLost={setSearchLost}
+            />
+          </>
+        ) : null}
       </div>
       {trail.length === 0 ? null : (
         <nav className="graph-held__path" aria-label={t("graphCanvas.held.path")}>
@@ -1010,6 +1052,7 @@ export function HeldGraphPanel({
             setMessage(null);
             reread();
           }}
+          dashboardHref={frozen?.dashboardHref}
         />
       )}
       <p className="visually-hidden" role="status">
@@ -1060,6 +1103,7 @@ function HeldMessage({
   onDivide,
   onCloseAll,
   onReread,
+  dashboardHref,
 }: {
   message: Message;
   /** A panel narrower than 280 px: the note is a line, not a box over the canvas (frame 15). */
@@ -1069,11 +1113,14 @@ function HeldMessage({
   onDivide: () => void;
   onCloseAll: () => void;
   onReread: () => void;
+  dashboardHref?: string | undefined;
 }) {
   const { t, language, dateLocale } = useI18n();
   const number = new Intl.NumberFormat(language);
   const Note = narrow ? NoteLine : Notice;
   switch (message.kind) {
+    case "frozen":
+      return <FrozenNote name={message.name} nodes={message.nodes} dashboardHref={dashboardHref} />;
     case "tooLarge":
       return (
         <Note
@@ -1159,6 +1206,36 @@ function HeldMessage({
         </Note>
       );
   }
+}
+
+/** A closed group of a snapshot (frame 16, "Im Snapshot"). */
+function FrozenNote({
+  name,
+  nodes,
+  dashboardHref,
+}: {
+  name: string;
+  nodes: number;
+  dashboardHref?: string | undefined;
+}) {
+  const { t, language } = useI18n();
+  return (
+    <Notice
+      className="graph-held__message"
+      actions={
+        dashboardHref === undefined ? undefined : (
+          <a className={buttonClass({ size: "small" })} href={dashboardHref}>
+            {t("graphCanvas.held.toDashboard")}
+          </a>
+        )
+      }
+    >
+      {t("graphCanvas.held.frozenClosed", {
+        name,
+        count: new Intl.NumberFormat(language).format(nodes),
+      })}
+    </Notice>
+  );
 }
 
 /**

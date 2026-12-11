@@ -802,6 +802,8 @@
   "graphCanvas.held.noDataExport": "Die Daten eines großen Ergebnisses exportierst du über „Daten exportieren“ über der Fläche. Bilder gehen hier.",
   "graphCanvas.held.moreHeld": "Weitere große Ergebnisse dieses Panels ({count}) zeichnet Kalzit hier nicht; nur das erste.",
   "graphCanvas.held.reread": "Neu lesen",
+  "graphCanvas.held.frozenClosed": "{name} war beim Erstellen geschlossen. Der Snapshot hält die Übersicht und {count} gezeigte Knoten. Um {name} zu öffnen, öffne das Dashboard.",
+  "graphCanvas.held.toDashboard": "Zum Dashboard",
   "graphCanvas.held.announce.opened": "{name} geöffnet: {nodes} Knoten. {taken} von {limit} Plätzen belegt.",
   "graphCanvas.held.announce.divided": "{name} ({nodes} Knoten) zeigt seine nächste Ebene.",
   "graphCanvas.held.announce.closed": "{name} geschlossen.",

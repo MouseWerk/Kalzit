@@ -11,61 +11,64 @@
   "platforms": {
     "windows": {
       "server/algorithms/articulation-points/100k": {
-        "median": 1218.16
+        "median": 262.79
       },
       "server/algorithms/betweenness/5k": {
         "median": 1272.54
       },
       "server/algorithms/bridges/100k": {
-        "median": 1264.98
+        "median": 302.11
       },
       "server/algorithms/closeness/5k": {
         "median": 570.5
       },
       "server/algorithms/cycles/100k": {
-        "median": 1015.95
+        "median": 275.61
       },
       "server/algorithms/eigenvector/100k": {
-        "median": 3642.27
+        "median": 1323.26
       },
       "server/algorithms/k-core/100k": {
-        "median": 1180.53
+        "median": 289.57
       },
       "server/algorithms/label-propagation/100k": {
-        "median": 1840.55
+        "median": 564.67
       },
       "server/algorithms/leiden/100k": {
-        "median": 2321.85
+        "median": 1643.72
       },
       "server/algorithms/link-prediction/20k": {
-        "median": 173.36
+        "median": 41.35
       },
       "server/algorithms/louvain/100k": {
-        "median": 1947.63
+        "median": 1370.02
+      },
+      "server/algorithms/pagerank-borrowed/100k": {
+        "median": 774.85
       },
       "server/algorithms/pagerank/100k": {
-        "median": 1251.63
+        "median": 339.36
       },
       "server/algorithms/reachable/100k": {
-        "median": 1074.18
+        "median": 297.86
       },
       "server/algorithms/shortest-path/100k": {
-        "median": 1112.63
+        "median": 332.24
       },
       "server/algorithms/similarity/20k": {
-        "median": 314.35
+        "median": 252.66
       },
       "server/algorithms/strongly-connected/100k": {
-        "median": 1177.26
+        "median": 230.19
       },
       "server/algorithms/triangles/100k": {
-        "median": 2162.17
+        "median": 246.95
       },
       "server/algorithms/weakly-connected/100k": {
-        "median": 983.4
+        "median": 166.39
       },
       "server/algorithms/weighted-path/100k": {
-        "median": 1355.3
+        "median": 473.98
       },
       "server/result/build/100k": {
         "median": 1258.87
@@ -80,10 +83,10 @@
         "median": 459.61
       },
       "ui/graph/first-draw/20k": {
-        "median": 1992.6
+        "median": 1524.7
       },
       "ui/graph/first-draw/5k": {
-        "median": 1636.3
+        "median": 1280
       },
       "ui/graph/force-iteration/20k": {
         "median": 118.94
