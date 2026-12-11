@@ -17,7 +17,7 @@ import { Gallery } from "./Gallery";
 
 const container = document.getElementById("root");
 if (container === null) {
-  throw new Error("__kit.html is missing the #root element");
+  throw new Error("kitGallery/index.html is missing the #root element");
 }
 
 // The kit's tabs and breadcrumbs read the router; this one has the gallery as its only page.
