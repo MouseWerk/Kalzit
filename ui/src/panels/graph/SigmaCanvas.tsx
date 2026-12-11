@@ -4,6 +4,7 @@ import Sigma from "sigma";
 import {
   extremityArrow,
   layerFill,
+  pathCurved,
   pathLine,
   pathLoop,
   sdfCircle,
@@ -39,6 +40,8 @@ import {
 import { readScene } from "./export/readScene";
 import type { Scene } from "./export/scene";
 import { handOver } from "./handover";
+import { type DetailLevel, detailFor, FrameWatch, nodeSizeOnScreen } from "./held/detail";
+import { arcCurvature, placeRings, type Ring, ringRadiusPx } from "./held/rings";
 import { installLabelPickingFix } from "./labelPicking";
 import { drawnFrame, installLabelRoom, type LabelFrame, shownLabelsStamp } from "./labelRoom";
 import { edgeLabelsOn } from "./options";
@@ -258,10 +261,23 @@ export interface SigmaCanvasProps {
   onReady?: ((ready: boolean) => void) | undefined;
   /** Shown instead of the renderer's own hint when a gesture needs a modifier key. */
   onGestureHint: (gesture: "wheel" | "touch") => void;
+  /**
+   * The detail level drawn (board Graph087, frame 10); absent or null draws everything. Only a
+   * held result's drawing has levels: a graph the browser holds whole stays as it was.
+   */
+  detail?: DetailLevel | null | undefined;
+  /** Told the level the zoom gives, and how many nodes are in the picture, once the camera rests. */
+  onDetail?: ((auto: { level: DetailLevel; inView: number }) => void) | undefined;
+  /** Told once when drawing stays below 20 frames a second for 3 s (frame 9). */
+  onSlow?: (() => void) | undefined;
+  /** Whether single edges and names rest while the picture moves; absent: above 5,000 edges. */
+  restEdges?: boolean | undefined;
   ref?: Ref<CanvasHandle>;
 }
 
 const ZOOM_DURATION = 200;
+/** The camera rests this long before the detail level is measured again, in ms. */
+const DETAIL_SETTLE_MS = 120;
 
 /** What the renderer's reducers and events read: the newest props of the canvas. */
 export interface LiveProps {
@@ -275,6 +291,8 @@ export interface LiveProps {
   dragging?: boolean;
   /** Shows the dashed outline where a dragged node stood, or takes it away (null). */
   onGhost?: (ghost: Ghost | null) => void;
+  /** The rings of a held result's open groups, by view index, as last placed (held/rings.ts). */
+  rings?: Map<number, Ring>;
 }
 
 /** Where a dragged node stood when the drag began, on the canvas in px. */
@@ -360,8 +378,90 @@ function place(renderer: Sigma, graph: Graph, live: { current: LiveProps }, keep
   const { width, height } = renderer.getDimensions();
   const placed = placement(p, width, height, live.current.budget ?? LABEL_BUDGET);
   live.current.placed = placed;
+  const rings = ringsOf(p, placed.positions);
+  live.current.rings = rings;
   if (!keepBox) renderer.setCustomBBox(placed.bbox);
   applyPositionsTo(graph, placed.positions);
+  if (rings.size > 0) refreshRings(renderer, graph, p);
+}
+
+/** Places a held result's rings in the middle of their opened nodes (held/rings.ts). */
+function ringsOf(p: SigmaCanvasProps, positions: Float32Array): Map<number, Ring> {
+  if (!p.view.nodes.some((node) => node.heldOpen === true)) return new Map();
+  return placeRings(p.view, positions, (i) => p.visibility.nodes[i] === 1);
+}
+
+/** The rings and the arcs between them follow where their nodes stand: drawn again. */
+function refreshRings(renderer: Sigma, graph: Graph, p: SigmaCanvasProps): void {
+  const nodes: string[] = [];
+  p.view.nodes.forEach((node, i) => {
+    if (node.heldOpen === true && graph.hasNode(String(i))) nodes.push(String(i));
+  });
+  const edges: string[] = [];
+  p.view.edges.forEach((edge, i) => {
+    if (edge.arc !== undefined && graph.hasEdge(`e${i}`)) edges.push(`e${i}`);
+  });
+  renderer.scheduleRefresh({ partialGraph: { nodes, edges }, skipIndexation: true });
+}
+
+/** A ring's size as the renderer takes it, for its radius on screen at the camera now. */
+function ringSize(renderer: Sigma, ring: Ring, nodeScale: number): number {
+  const a = renderer.graphToViewport({ x: ring.x, y: ring.y });
+  const b = renderer.graphToViewport({ x: ring.x + 1, y: ring.y });
+  const pxPerUnit = Math.hypot(b.x - a.x, b.y - a.y);
+  const px = ringRadiusPx({ ...ring, size: ring.size * nodeScale }, pxPerUnit);
+  const unit = renderer.scaleSize(1);
+  return unit > 0 ? px / unit : px;
+}
+
+/** The bend of an edge between two open groups through their common waist (frame 11). */
+function curvatureOf(
+  graph: Graph,
+  edge: { source: number; target: number },
+  arc: readonly [number, number],
+): number | undefined {
+  const at = (i: number) => {
+    const key = String(i);
+    if (!graph.hasNode(key)) return null;
+    return {
+      x: graph.getNodeAttribute(key, "x") as number,
+      y: graph.getNodeAttribute(key, "y") as number,
+    };
+  };
+  const s = at(edge.source);
+  const t = at(edge.target);
+  const a = at(arc[0]);
+  const b = at(arc[1]);
+  if (s === null || t === null || a === null || b === null) return undefined;
+  return arcCurvature(s, t, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+}
+
+/**
+ * The detail level the zoom gives (held/detail.ts): how large a node is on screen, from the
+ * middle size of the opened nodes, no larger than the room each node in the picture has.
+ */
+function measureDetail(
+  renderer: Sigma,
+  p: SigmaCanvasProps,
+  nodeScale: number,
+): { level: DetailLevel; inView: number } {
+  const { width, height } = renderer.getDimensions();
+  const sizes: number[] = [];
+  let inView = 0;
+  for (let i = 0; i < p.view.nodes.length; i++) {
+    const node = p.view.nodes[i];
+    if (node === undefined || node.node < 0 || p.visibility.nodes[i] !== 1) continue;
+    sizes.push(node.size);
+    const data = renderer.getNodeDisplayData(String(i));
+    if (data === undefined) continue;
+    const at = renderer.framedGraphToViewport(data);
+    if (at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height) inView++;
+  }
+  if (sizes.length === 0) return { level: "full", inView: 0 };
+  sizes.sort((a, b) => a - b);
+  const middle = sizes[Math.floor(sizes.length / 2)] as number;
+  const px = renderer.scaleSize(middle * nodeScale);
+  return { level: detailFor(nodeSizeOnScreen(px, width * height, inView)), inView };
 }
 
 /** Where a node or an edge is on the page (CanvasTarget); an edge at `pointer` when given. */
@@ -440,7 +540,9 @@ export function createRenderer(
         layers: [layerFill(), layerRuleBorder(), layerRuleIcon()],
       },
       edges: {
-        paths: [pathLine(), pathLoop()],
+        // Curved for the edges between two open groups of a held result, bundled through a
+        // common waist (board Graph087, frame 11).
+        paths: [pathLine(), pathLoop(), pathCurved()],
         extremities: [extremityArrow()],
         // The plain color, and dashes for the edges a style rule draws dashed or dotted.
         layers: ruleEdgeLayers(),
@@ -464,7 +566,7 @@ export function createRenderer(
       allowInvalidContainer: true,
       // Wheel and one-finger touch scroll the page; Ctrl or two fingers zoom and pan the graph.
       gestureTarget: "shared",
-      hideEdgesOnMove: live.current.props.view.edges.length > 5_000,
+      hideEdgesOnMove: live.current.props.restEdges ?? live.current.props.view.edges.length > 5_000,
       hideLabelsOnMove: true,
       // Which labels show is decided by zoom level (labelAllowed), not by node size, and the
       // ones that would cover something are left out per frame (labelRoom.ts): the renderer's
@@ -491,16 +593,28 @@ export function createRenderer(
       stagePadding: STAGE_PADDING,
       ...motionSettings(live.current.props.reducedMotion),
     },
-    nodeReducer: (key, data) =>
-      nodeDisplay(
-        Number(key),
+    nodeReducer: (key, data) => {
+      const index = Number(key);
+      const ring = live.current.rings?.get(index);
+      return nodeDisplay(
+        index,
         data,
         live.current.props,
         built?.getCamera().ratio ?? 1,
         live.current.budget,
         live.current.placed?.nodeScale,
-      ),
-    edgeReducer: (key, data) => edgeDisplay(Number(key.slice(1)), data, live.current.props),
+        ring === undefined || built === null
+          ? undefined
+          : ringSize(built, ring, live.current.placed?.nodeScale ?? 1),
+      );
+    },
+    edgeReducer: (key, data) => {
+      const index = Number(key.slice(1));
+      const p = live.current.props;
+      const edge = p.view.edges[index];
+      const bend = edge?.arc === undefined ? undefined : curvatureOf(graph, edge, edge.arc);
+      return edgeDisplay(index, data, p, bend);
+    },
   });
   built = renderer;
   // The box placed for this graph before the renderer existed (the first drawing fits it).
@@ -729,7 +843,35 @@ export function createRenderer(
   };
   renderer.on("resize", check);
   const project = (x: number, y: number) => renderer.graphToViewport({ x, y });
-  renderer.on("afterRender", () => live.current.props.onFrame?.(project));
+  // The frame-rate hint (board Graph087, frame 9): only where the panel asks for it.
+  const frames = new FrameWatch();
+  renderer.on("afterRender", () => {
+    live.current.props.onFrame?.(project);
+    if (live.current.props.onSlow !== undefined && frames.frame(performance.now())) {
+      live.current.props.onSlow();
+    }
+  });
+  // The detail level the zoom gives, once the camera rests (frame 10: said on a change, never
+  // in between). The rings do not wait for the rest: they are sized again on every camera
+  // update and resize.
+  let detailTimer: ReturnType<typeof setTimeout> | undefined;
+  const detailNow = () => {
+    const p = live.current.props;
+    if (p.onDetail === undefined) return;
+    p.onDetail(measureDetail(renderer, p, live.current.placed?.nodeScale ?? 1));
+  };
+  const onCameraChange = () => {
+    if ((live.current.rings?.size ?? 0) > 0)
+      refreshRings(renderer, renderer.getGraph(), live.current.props);
+    if (live.current.props.onDetail === undefined) return;
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(detailNow, DETAIL_SETTLE_MS);
+  };
+  renderer.getCamera().on("updated", onCameraChange);
+  renderer.on("resize", onCameraChange);
+  setTimeout(() => {
+    if (!killed) detailNow();
+  }, 0);
   // Labels by zoom level: refresh the reducers when the camera crosses into another level.
   const onCamera = ({ ratio }: { ratio: number }) => {
     const bucket = Math.round(Math.log2(Math.max(ratio, 1e-3)) * 2);
@@ -753,6 +895,8 @@ export function createRenderer(
     removeBadges();
     removeSuggestions();
     renderer.getCamera().off("updated", onCamera);
+    renderer.getCamera().off("updated", onCameraChange);
+    clearTimeout(detailTimer);
     // Sigma's own pointer handling refreshes the renderer a moment after a drag ends
     // (setTimeout in its mouse captor, which kill() does not clear), and so may anything else
     // still holding it: a killed renderer has no programs left and would throw. Drawing on it
@@ -924,6 +1068,22 @@ export function SigmaCanvas(props: SigmaCanvasProps) {
   useEffect(() => {
     sigmaRef.current?.refresh({ skipIndexation: true });
   }, [emphasis, faded, suggested, showSuggested]);
+
+  // Another detail level draws every node and edge anew (board Graph087, frame 10).
+  const detail = props.detail;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the reducers read the props through `live`; this triggers the redraw
+  useEffect(() => {
+    sigmaRef.current?.refresh({ skipIndexation: true });
+  }, [detail]);
+
+  // Single edges rest while the picture moves: set by hand, else from 5,000 edges on.
+  const restEdges = props.restEdges;
+  useEffect(() => {
+    sigmaRef.current?.setSetting(
+      "hideEdgesOnMove",
+      restEdges ?? live.current.props.view.edges.length > 5_000,
+    );
+  }, [restEdges]);
 
   // The style changes what every node and edge draws; edge labels need the renderer's setting.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reducers read the props through `live`; these trigger the redraw

@@ -34,6 +34,8 @@ export interface GraphPalette {
    */
   tones?: Record<StatusTone, string>;
   tonesDimmed?: Record<StatusTone, string>;
+  /** Forced colours (Windows high contrast): tints go, edges and text carry the meaning. */
+  forced?: boolean;
 }
 
 export const STATUS_TONES = ["good", "warning", "critical"] as const;
@@ -93,10 +95,9 @@ export function readPalette(root: HTMLElement): GraphPalette {
     return element === null ? "" : getComputedStyle(element).color;
   };
   const rgb = (name: string, fallback: Rgb): Rgb => toRgb(probe(name)) ?? fallback;
-  const dim =
-    typeof window.matchMedia === "function" && window.matchMedia("(forced-colors: active)").matches
-      ? FORCED_DIM
-      : DIM;
+  const forced =
+    typeof window.matchMedia === "function" && window.matchMedia("(forced-colors: active)").matches;
+  const dim = forced ? FORCED_DIM : DIM;
   const background = rgb("bg", [255, 255, 255]);
   const series = Array.from({ length: GRAPH_COLORS }, (_, i) => rgb(`${i + 1}`, [102, 102, 102]));
   const neutral = rgb("neutral", [120, 120, 120]);
@@ -115,6 +116,7 @@ export function readPalette(root: HTMLElement): GraphPalette {
       string
     >;
   return {
+    forced,
     tones: tonesOf(tones),
     tonesDimmed: tonesOf(tones.map((c) => mix(c, background, dim))),
     series: series.map(hex),

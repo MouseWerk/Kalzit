@@ -295,4 +295,148 @@
     gap: var(--space-1);
     font-variant-numeric: tabular-nums;
   }
+
+  /* Under 280 px a note is a line of text with its buttons, never a box over the canvas. */
+  .graph-held__line,
+  .graph-detail__line {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .graph-held__line--danger {
+    color: var(--danger-text);
+  }
+
+  /*
+   * Groups growing while a read streams (frame 14): the discs fill the panel, the card moves to
+   * the top left. Each disc is its group's chart colour as a quiet tint with a thin edge.
+   */
+  .graph-reading--discs {
+    position: relative;
+    isolation: isolate;
+    place-items: start;
+  }
+
+  .graph-reading__discs {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-below);
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .graph-reading__disc--1 {
+    color: var(--chart-1);
+  }
+
+  .graph-reading__disc--2 {
+    color: var(--chart-2);
+  }
+
+  .graph-reading__disc--3 {
+    color: var(--chart-3);
+  }
+
+  .graph-reading__disc--4 {
+    color: var(--chart-4);
+  }
+
+  .graph-reading__disc--5 {
+    color: var(--chart-5);
+  }
+
+  .graph-reading__disc--6 {
+    color: var(--chart-6);
+  }
+
+  .graph-reading__disc--7 {
+    color: var(--chart-7);
+  }
+
+  .graph-reading__disc--8 {
+    color: var(--chart-8);
+  }
+
+  .graph-reading__disc > circle {
+    fill: currentcolor;
+    fill-opacity: 0.15;
+    stroke: currentcolor;
+    stroke-width: 1;
+  }
+
+  .graph-reading__disc-name,
+  .graph-reading__disc-inner {
+    fill: var(--text);
+    font-size: var(--font-size-xs);
+    text-anchor: middle;
+  }
+
+  .graph-reading__disc-inner {
+    fill: var(--text-muted);
+  }
+
+  .graph-reading__bundle {
+    stroke: var(--text-muted);
+    stroke-linecap: round;
+    stroke-opacity: 0.5;
+  }
+
+  @media (forced-colors: active) {
+    .graph-reading__disc > circle {
+      fill: none;
+      stroke: CanvasText;
+    }
+
+    .graph-reading__bundle {
+      stroke: CanvasText;
+    }
+  }
+
+  .graph-reading--narrow {
+    place-items: center start;
+  }
+
+  .graph-reading__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  /* The detail menu bottom left of a held result's canvas (frame 10), under what was hidden. */
+  .graph-canvas__start {
+    grid-column: 1;
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .graph-detail {
+    pointer-events: auto;
+  }
+
+  @container graph-canvas (max-width: 40rem) {
+    .graph-canvas__bottom > .graph-canvas__start {
+      grid-row: 2;
+      grid-column: 1;
+    }
+  }
+
+  /* The frame-rate hint (frame 9): once per session, top left over the canvas. */
+  .graph-detail__dock {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: var(--space-2);
+    z-index: var(--z-sticky);
+    max-inline-size: min(100% - var(--space-4), var(--size-graph-levels-card));
+  }
+
+  .graph-detail__actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
 }
