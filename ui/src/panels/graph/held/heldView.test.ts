@@ -4,6 +4,7 @@ import { buildGraphModel } from "../model";
 import { buildView } from "../view";
 import {
   ancestry,
+  betweenPairs,
   closeBelow,
   closeGroup,
   compose,
@@ -12,9 +13,11 @@ import {
   groupNodeId,
   initialHeld,
   isBelow,
+  missingGroups,
   pendingDraw,
   planOpen,
   prune,
+  rereadChange,
   rootLabel,
 } from "./heldView";
 
@@ -98,14 +101,17 @@ describe("a held result's groups on the canvas", () => {
   it("draws groups as clusters with their counts and bundles as one edge each", () => {
     const opened = [
       {
-        nodes: [
-          { id: "p1", labels: ["Produkt"], properties: {} },
-          { id: "p2", labels: ["Produkt"], properties: {} },
-        ],
-        edges: [{ id: "e1", type: "KAUFT", from: "p1", to: "p2", properties: {} }],
-        nodesOf: 2,
-        edgesOf: 1,
-        missing: 0,
+        group: "g:Produkt",
+        data: {
+          nodes: [
+            { id: "p1", labels: ["Produkt"], properties: {} },
+            { id: "p2", labels: ["Produkt"], properties: {} },
+          ],
+          edges: [{ id: "e1", type: "KAUFT", from: "p1", to: "p2", properties: {} }],
+          nodesOf: 2,
+          edgesOf: 1,
+          missing: 0,
+        },
       },
     ];
     const state = { ...initialHeld(), open: [{ group: "g:Produkt", max: 3, partial: false }] };
@@ -150,11 +156,14 @@ describe("a held result's groups on the canvas", () => {
       summary,
       [
         {
-          nodes: [{ id: "k7", labels: ["Kunde"], properties: {} }],
-          edges: [],
-          nodesOf: 1,
-          edgesOf: 0,
-          missing: 0,
+          group: null,
+          data: {
+            nodes: [{ id: "k7", labels: ["Kunde"], properties: {} }],
+            edges: [],
+            nodesOf: 1,
+            edgesOf: 0,
+            missing: 0,
+          },
         },
       ],
       state,
@@ -202,5 +211,134 @@ describe("a held result's groups on the canvas", () => {
     expect(pendingDraw(withEdges, open, [false, false], 2)).toEqual({ nodes: 505, edges: 1_000 });
     // Once a group's nodes are there, the canvas counts them instead.
     expect(pendingDraw(withEdges, open, [true, false], 0)).toEqual({ nodes: 3, edges: 0 });
+  });
+
+  it("puts opened nodes in their group's ring and bundles the edges between open groups", () => {
+    const node = (id: string, label: string) => ({ id, labels: [label], properties: {} });
+    const edge = (id: string, from: string, to: string) => ({
+      id,
+      type: "KAUFT",
+      from,
+      to,
+      properties: {},
+    });
+    const state = {
+      ...initialHeld(),
+      open: [
+        { group: "g:Kunde", max: 10, partial: true },
+        { group: "g:Produkt", max: 3, partial: false },
+      ],
+    };
+    const part = (group: string, nodes: ReturnType<typeof node>[]) => ({
+      group,
+      data: { nodes, edges: [], nodesOf: nodes.length, edgesOf: 0, missing: 0 },
+    });
+    const between = (edgesOf: number) => ({
+      group: null,
+      between: ["g:Kunde", "g:Produkt"] as const,
+      data: {
+        nodes: [],
+        // k9 is not drawn (the group opened in part): its edge stays out.
+        edges: [edge("b1", "k1", "p1"), edge("b2", "p2", "k1"), edge("b3", "k9", "p1")],
+        nodesOf: 0,
+        edgesOf,
+        missing: 0,
+      },
+    });
+    const opened = [
+      part("g:Kunde", [node("k1", "Kunde")]),
+      part("g:Produkt", [node("p1", "Produkt"), node("p2", "Produkt")]),
+    ];
+    const many = compose(summary, [...opened, between(2_400)], state, { schema }, words);
+    expect([...(many.view.members ?? new Map())]).toEqual([
+      ["k1", "g:Kunde"],
+      ["p1", "g:Produkt"],
+      ["p2", "g:Produkt"],
+    ]);
+    expect(many.graph.edges.map((e) => e.id).filter((id) => id.startsWith("b"))).toEqual([
+      "b1",
+      "b2",
+    ]);
+    expect([...(many.view.arcs ?? new Map()).keys()]).toEqual(["b1", "b2"]);
+    // Below 2,000 edges, or switched off in "Gruppen", they run straight.
+    const few = compose(summary, [...opened, between(40)], state, { schema }, words);
+    expect(few.view.arcs?.size).toBe(0);
+    const off = compose(summary, [...opened, between(2_400)], state, { schema }, words, {
+      on: false,
+      from: 2_000,
+    });
+    expect(off.view.arcs?.size).toBe(0);
+
+    const model = buildGraphModel([many.graph], { nodeLimit: 100, caption: "" });
+    const view = buildView(model, {
+      sizes: new Float32Array(model.nodes.length).fill(4),
+      widths: new Float32Array(model.edges.length).fill(1),
+      groups: Int32Array.from(model.nodes, (n) => n.label),
+      cluster: false,
+      open: new Set(),
+      clusterCaption: () => "unused",
+      unlabelled: "none",
+      held: many.view,
+    });
+    const ring = view.nodes.findIndex((n) => n.held === "g:Produkt");
+    expect(view.nodes[ring]?.heldOpen).toBe(true);
+    const p1 = view.nodes.find((n) => n.key === "n:p1");
+    expect(p1?.within).toBe(ring);
+    const arcs = view.edges.filter((e) => e.arc !== undefined);
+    expect(arcs).toHaveLength(2);
+    const kunde = view.nodes.findIndex((n) => n.held === "g:Kunde");
+    expect(arcs[0]?.arc).toEqual([kunde, ring]);
+  });
+
+  it("asks for the edges between open groups that a bundle joins, within the free edges", () => {
+    const withInner: HeldSummary = {
+      ...summary,
+      groups: [group("g:Kunde", 900), group("g:Produkt", 3, { innerEdges: 100 })],
+    };
+    expect(betweenPairs(withInner, [{ group: "g:Kunde", max: 9, partial: true }], 5_000)).toEqual(
+      [],
+    );
+    expect(
+      betweenPairs(
+        withInner,
+        [
+          { group: "g:Kunde", max: 9, partial: true },
+          { group: "g:Produkt", max: 3, partial: false, edges: 1_000 },
+        ],
+        5_000,
+      ),
+    ).toEqual([{ pair: ["g:Kunde", "g:Produkt"], maxEdges: 900 }]);
+    // Groups no bundle joins ask for nothing.
+    const apart: HeldSummary = { ...withInner, bundles: [] };
+    expect(
+      betweenPairs(
+        apart,
+        [
+          { group: "g:Kunde", max: 9, partial: true },
+          { group: "g:Produkt", max: 3, partial: false },
+        ],
+        5_000,
+      ),
+    ).toEqual([]);
+    expect(betweenPairs(null, [], 5_000)).toEqual([]);
+  });
+
+  it("names what a new read no longer has and says how the count changed", () => {
+    const state = {
+      ...initialHeld(),
+      expand: ["g:Kunde", "g:Lieferant"],
+      open: [
+        { group: "g:Produkt", max: 3, partial: false },
+        { group: "g:Rabatt", max: 3, partial: false },
+      ],
+    };
+    const divided: HeldSummary = {
+      ...summary,
+      groups: [group("g:Kunde/land=DE", 9), group("g:Produkt", 3)],
+    };
+    expect(missingGroups(state, divided)).toEqual(["g:Rabatt", "g:Lieferant"]);
+    expect(rereadChange(100_000, 100_240)).toEqual({ kind: "more", by: 240 });
+    expect(rereadChange(100_240, 100_000)).toEqual({ kind: "fewer", by: 240 });
+    expect(rereadChange(5, 5)).toEqual({ kind: "same", by: 0 });
   });
 });

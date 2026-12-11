@@ -172,7 +172,12 @@ export function frozenHeldSource(
   };
   return {
     summary: async () => entry.summary,
-    open: async (body) => answerOf(body.group),
+    // The freeze keeps the open groups and the pulled-out nodes, not the edges between two open
+    // groups: a snapshot answers those with none, never with another answer's nodes.
+    open: async (body) =>
+      body.between === undefined
+        ? answerOf(body.group)
+        : { nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 },
     // A snapshot's page has no search: it would find nodes the snapshot does not hold.
     search: async () => ({ hits: [], total: 0 }),
     fixedLevels: true,

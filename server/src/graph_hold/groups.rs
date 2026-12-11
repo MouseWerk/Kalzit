@@ -119,6 +119,10 @@ pub struct OpenRequest {
     /// refusal.
     #[serde(default)]
     pub partial: bool,
+    /// Two open groups: only the edges between their nodes, in both directions, within
+    /// `max_edges` (the bundled arcs between open groups, board Graph087 frame 11). No nodes.
+    #[serde(default)]
+    pub between: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -810,6 +814,9 @@ pub(super) fn open_in<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest) -> Api
     if req.ids.len() > MAX_IDS {
         return Err(invalid("ids", "graph.level_invalid", format!("at most {MAX_IDS} ids")).param("max", MAX_IDS));
     }
+    if !req.between.is_empty() {
+        return between(held, g, req, max_edges);
+    }
     let mut members: Vec<u32> = Vec::new();
     if let Some(group) = &req.group {
         let Some((depth, _)) = g.steps.get(group) else {
@@ -874,6 +881,36 @@ pub(super) fn open_in<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest) -> Api
         edges_of,
         missing,
     })
+}
+
+/// The edges between the nodes of two groups, both ways, in result order within `max_edges`;
+/// `edges_of` counts them all. The groups are named alone: no nodes, no ids, no single group.
+fn between<'a>(held: &'a Held, g: &Grouped, req: &OpenRequest, max_edges: usize) -> ApiResult<Opened<'a>> {
+    let [first, second] = req.between.as_slice() else {
+        return Err(invalid("between", "graph.level_invalid", "between names exactly two groups"));
+    };
+    if req.group.is_some() || !req.ids.is_empty() || first == second {
+        return Err(invalid("between", "graph.level_invalid", "between names two other groups and nothing else"));
+    }
+    let side = |group: &String| -> ApiResult<Vec<bool>> {
+        let Some((depth, _)) = g.steps.get(group) else {
+            return Err(invalid("between", "graph.group_unknown", "the result has no such group"));
+        };
+        Ok(g.paths.iter().map(|path| path.get(*depth) == Some(group)).collect())
+    };
+    let (a, b) = (side(first)?, side(second)?);
+    let mut edges = Vec::new();
+    let mut edges_of = 0;
+    for (e, &(from, to)) in held.graph.edges.iter().zip(&held.index.ends) {
+        let (from, to) = (from as usize, to as usize);
+        if (a[from] && b[to]) || (b[from] && a[to]) {
+            edges_of += 1;
+            if edges.len() < max_edges {
+                edges.push(e);
+            }
+        }
+    }
+    Ok(Opened { nodes: Vec::new(), edges, nodes_of: 0, edges_of, missing: 0 })
 }
 
 /// `graph.draw_budget`: `nodes` do not fit into `max` free places; `next` whether the group divides

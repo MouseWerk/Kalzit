@@ -124,6 +124,14 @@ describe("a snapshot's frozen graph", () => {
     expect(pulled.nodes.map((n) => n.id)).toEqual(["k3"]);
     // A group that was closed is not in the snapshot.
     await expect(openHeld(held, { levels: [], group: "g:Kunde", maxNodes: 9 })).rejects.toThrow();
+    // The edges between two open groups were not frozen: none, never the pulled-out nodes.
+    const between = await openHeld(held, {
+      levels: [],
+      between: ["g:Kunde", "g:Produkt"],
+      maxNodes: 0,
+      maxEdges: 9,
+    });
+    expect(between).toEqual({ nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 });
     // Nothing of it asks the server.
     expect(fetch).not.toHaveBeenCalled();
   });

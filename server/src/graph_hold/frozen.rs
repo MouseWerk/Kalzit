@@ -233,6 +233,7 @@ fn freeze_held(
             max_nodes: Some(o.max),
             max_edges: o.edges,
             partial: o.partial,
+            between: Vec::new(),
         };
         let opened = match groups::open_in(held, g, &req) {
             Ok(opened) => opened,
@@ -272,6 +273,7 @@ fn freeze_held(
             ids,
             max_edges: view.pulled_edges,
             partial: false,
+            between: Vec::new(),
         };
         stop.check()?;
         let opened = groups::open_in(held, g, &req)?;

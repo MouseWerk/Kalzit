@@ -41,6 +41,8 @@ export interface OpenBody {
   /** The edges still free on the canvas; more answer `409 graph.draw_budget`. */
   maxEdges?: number;
   partial?: boolean;
+  /** Two open groups: only the edges between them, no nodes (the bundled arcs, frame 11). */
+  between?: readonly [string, string];
 }
 
 export interface SearchBody {
