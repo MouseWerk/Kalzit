@@ -1192,6 +1192,20 @@ async fn visitors_tables_and_saved_levels_keep_to_the_panels_stored_filters() {
         let groups = r.json();
         let ids: Vec<&str> = groups["rows"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
         assert!(ids.contains(&"g:Kunde/land=DE") && !ids.iter().any(|g| g.starts_with("g:Kunde/land=A")), "{ids:?}");
+        // The bundles join only groups of shown nodes: below Kunde, only DE.
+        let r = t
+            .send(Method::POST, &path("rows"), Some(with(json!({ "table": "bundles", "expand": ["g:Kunde"] }))), None)
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let bundles = r.json();
+        let rows = bundles["rows"].as_array().unwrap();
+        assert!(!rows.is_empty(), "{bundles}");
+        for row in rows {
+            for end in ["from", "to"] {
+                let group = row[end].as_str().unwrap();
+                assert!(group == "g:Produkt" || group == "g:Kunde/land=DE", "{row}");
+            }
+        }
         // The saved levels: below Kunde only DE, and its nodes are all there is to open or find.
         let s = t.send(Method::POST, &path("summary"), Some(with(json!({ "expand": ["g:Kunde"] }))), None).await;
         assert_eq!(s.status, StatusCode::OK, "{}", s.text());

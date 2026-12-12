@@ -250,13 +250,16 @@ pub fn rows_with(held: &Held, req: &RowsRequest, partitions: &Partitions, work: 
             Rows::Edges { total: chosen.len(), next: next(end, chosen.len()), rows, ends }
         }
         Table::Bundles => {
-            let summary = groups::summary(
+            // Within the request's work (its deadline and its stop) and its levels' partitions.
+            let summary = groups::summary_with(
                 held,
                 &SummaryRequest {
                     levels: req.levels.clone(),
                     filters: req.filters.clone(),
                     expand: req.expand.clone(),
                 },
+                partitions,
+                work,
             )?;
             let mut all = summary.bundles;
             if let Some(sort) = &req.sort {
