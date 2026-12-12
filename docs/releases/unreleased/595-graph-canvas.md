@@ -8,7 +8,6 @@
 - A full memory for large graph results says so in plain words and is not retried on its own; an expired result is read again with a short note, and the view keeps its levels. A lost right to the data source is said plainly, and nothing is read again.
 - Closing the tab, cancelling a read or running the query again releases the large result on the server at once; leaving Explore or a dashboard releases it a few seconds later, so viewing a panel alone or going back keeps it. Each copy of a repeated panel keeps its own result.
 - The canvas counts groups that are still opening against its limit, and on phones draws at most 5,000 nodes and 25,000 edges; narrowing the window to a phone's closes open groups that no longer fit and says so.
-- Filters, the time bar and the data export are not available for large results yet; the panel says so, and pictures can still be exported.
 
 ## Checklist for Windows (manual)
 

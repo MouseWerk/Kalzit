@@ -37,7 +37,8 @@ test("Explore adds a panel to an existing dashboard", { tag: "@smoke" }, async (
   await owner.createDashboard(regionDashboard(title, world.sourceId));
   await owner.dispose();
   await signInOwner(page);
-  await page.goto("/explore");
+  // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+  await page.goto(`/explore?source=${world.sourceId}`);
   await selectOption(page.getByLabel(t("explore.datasource")), { label: world.sourceName });
   await fillQuery(page, SQL.series);
   // Typing opened the query's completions; close them as a person would before moving on, so

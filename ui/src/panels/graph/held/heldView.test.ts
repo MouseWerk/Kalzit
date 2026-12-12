@@ -26,12 +26,16 @@ const words: GroupWords = {
   rest: () => "More",
   none: (key) => (key === undefined ? "No label" : `without ${key}`),
   range: (min, max) => `${min} to ${max}`,
-  caption: (name, nodes, { open, pulled }) =>
+  caption: (name, nodes, { open, pulled, matched }) =>
     open
       ? `${name} (${nodes}, open)`
-      : pulled > 0
-        ? `${name} (${nodes - pulled}+${pulled})`
-        : `${name} (${nodes})`,
+      : matched !== undefined
+        ? `${name} (${matched} of ${nodes})`
+        : pulled > 0
+          ? `${name} (${nodes - pulled}+${pulled})`
+          : `${name} (${nodes})`,
+  community: (n) => `Community ${n}`,
+  component: (n) => `Part ${n}`,
 };
 
 function group(id: string, nodes: number, extra: Partial<HeldGroup> = {}): HeldGroup {
@@ -111,6 +115,8 @@ describe("a held result's groups on the canvas", () => {
           nodesOf: 2,
           edgesOf: 1,
           missing: 0,
+          fadedNodes: [],
+          fadedEdges: [],
         },
       },
     ];
@@ -163,6 +169,8 @@ describe("a held result's groups on the canvas", () => {
             nodesOf: 1,
             edgesOf: 0,
             missing: 0,
+            fadedNodes: [],
+            fadedEdges: [],
           },
         },
       ],
@@ -172,6 +180,43 @@ describe("a held result's groups on the canvas", () => {
     );
     expect(composed.view.groups.get(groupNodeId("g:Kunde"))?.caption).toBe("Kunde (78399+1)");
     expect(composed.nodes).toBe(1);
+  });
+
+  it("names communities and components by their place and says what matches", () => {
+    expect(groupName({ ...group("g:c=3", 9), kind: "community", caption: "3" }, words)).toBe(
+      "Community 3",
+    );
+    expect(groupName({ ...group("g:k=1", 9), kind: "component", caption: "1" }, words)).toBe(
+      "Part 1",
+    );
+    const dimmed = {
+      ...summary,
+      groups: summary.groups.map((g) => (g.id === "g:Kunde" ? { ...g, matched: 31_360 } : g)),
+    };
+    const composed = compose(
+      dimmed,
+      [
+        {
+          group: "g:Produkt",
+          data: {
+            nodes: [{ id: "p1", labels: ["Produkt"], properties: {} }],
+            edges: [],
+            nodesOf: 1,
+            edgesOf: 0,
+            missing: 0,
+            fadedNodes: ["p1"],
+            fadedEdges: [],
+          },
+        },
+      ],
+      initialHeld(),
+      { schema },
+      words,
+    );
+    expect(composed.view.groups.get(groupNodeId("g:Kunde"))?.caption).toBe(
+      "Kunde (31360 of 78400)",
+    );
+    expect([...(composed.view.faded?.nodes ?? [])]).toEqual(["p1"]);
   });
 
   it("closes along the path and lets go of groups the overview lost", () => {
@@ -231,7 +276,15 @@ describe("a held result's groups on the canvas", () => {
     };
     const part = (group: string, nodes: ReturnType<typeof node>[]) => ({
       group,
-      data: { nodes, edges: [], nodesOf: nodes.length, edgesOf: 0, missing: 0 },
+      data: {
+        nodes,
+        edges: [],
+        nodesOf: nodes.length,
+        edgesOf: 0,
+        missing: 0,
+        fadedNodes: [],
+        fadedEdges: [],
+      },
     });
     const between = (edgesOf: number) => ({
       group: null,
@@ -243,6 +296,8 @@ describe("a held result's groups on the canvas", () => {
         nodesOf: 0,
         edgesOf,
         missing: 0,
+        fadedNodes: [],
+        fadedEdges: [],
       },
     });
     const opened = [
@@ -268,6 +323,11 @@ describe("a held result's groups on the canvas", () => {
       from: 2_000,
     });
     expect(off.view.arcs?.size).toBe(0);
+    // With dimming filters the server names the edges between that do not match: drawn faded.
+    const base = between(2_400);
+    const dimmed = { ...base, data: { ...base.data, fadedEdges: ["b2"] } };
+    const faded = compose(summary, [...opened, dimmed], state, { schema }, words);
+    expect([...(faded.view.faded?.edges ?? [])]).toEqual(["b2"]);
 
     const model = buildGraphModel([many.graph], { nodeLimit: 100, caption: "" });
     const view = buildView(model, {

@@ -108,7 +108,7 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
     const page = await pageAs(email, password);
 
     // Off: Explore has no AI buttons.
-    await page.goto("/explore");
+    await page.goto(`/explore?source=${sourceId}`);
     await selectOption(page.getByLabel(t("explore.datasource")), { label: sourceName });
     await fillQuery(page, SQL.regions);
     await expect(page.getByRole("button", { name: t("ai.call.explain") })).toHaveCount(0);
@@ -145,7 +145,7 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
     await expect(access).toBeChecked();
 
     // Explain: the first call shows the notice, then the answer streams in.
-    await page.goto("/explore");
+    await page.goto(`/explore?source=${sourceId}`);
     await selectOption(page.getByLabel(t("explore.datasource")), { label: sourceName });
     await fillQuery(page, SQL.regions);
     await page.getByRole("button", { name: t("ai.call.explain") }).click();

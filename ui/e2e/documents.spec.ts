@@ -36,8 +36,9 @@ test("MongoDB in Explore: stages with a preview, the schema, the distribution ov
   const hosts = serviceAddress("KALZIT_E2E_MONGODB");
   const name = unique("Bestellungen");
   const owner = await Api.owner();
+  let sourceId = "";
   try {
-    await owner.createSource(
+    sourceId = await owner.createSource(
       name,
       "mongodb",
       { hosts, database: MONGO_FIXTURE.database, user: MONGO_FIXTURE.user },
@@ -51,7 +52,8 @@ test("MongoDB in Explore: stages with a preview, the schema, the distribution ov
   const run = page.getByRole("button", { name: de("explore.run") });
 
   await test.step("open the collection in Explore and run it without stages", async () => {
-    await page.goto("/explore", { timeout: STEP_MS });
+    // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
     await selectOption(
       page.getByLabel(de("explore.datasource")),
       { label: name },

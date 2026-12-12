@@ -3,6 +3,7 @@ import { FAKE_GRAPH_SCHEMA } from "../src/features/datasources/test/fakeGraph";
 import { Api, unique } from "./support/api";
 import { fulfillLines } from "./support/graphStream";
 import { t } from "./support/i18n";
+import { selectOption } from "./support/select";
 import { expect, signInOwner, test } from "./support/test";
 import { fillQuery } from "./support/ui";
 
@@ -179,6 +180,180 @@ test.describe("Large graph results on the canvas", () => {
         timeout: STEP_MS,
       })
       .toMatchObject({ levels: [{ by: "label" }, { by: "property" }] });
+  });
+
+  test("groups by community, filters and exports on the server", {
+    tag: "@smoke",
+  }, async ({ page }) => {
+    await signInOwner(page);
+    const asked: { path: string; body: unknown }[] = [];
+    await page.route(/\/api\/orgs\/[^/]+\/query\/stream(\?.*)?$/, (route) =>
+      fulfillLines(route, heldLines("r_e2e_analysis")),
+    );
+    await page.route(/\/api\/orgs\/[^/]+\/graph\/results\/r_e2e_analysis(\/\w+)?$/, (route) => {
+      const request: Request = route.request();
+      const path = new URL(request.url()).pathname;
+      const body = request.method() === "POST" ? request.postDataJSON() : null;
+      asked.push({ path, body });
+      if (path.endsWith("/summary")) {
+        const community = body?.levels?.[0]?.by === "community";
+        const filtered = body?.filters !== undefined;
+        return route.fulfill({
+          json: {
+            ...SUMMARY,
+            ...(community
+              ? {
+                  levels: body.levels,
+                  groups: [
+                    { ...group("g:c=1", "1", 61_000), kind: "community" },
+                    { ...group("g:c=2", "2", 36_600), kind: "community" },
+                  ],
+                  bundles: [],
+                  places: [
+                    { level: 0, ranIn: "server", reason: "algorithm.no_library", communities: 2 },
+                  ],
+                }
+              : {}),
+            totals: {
+              ...SUMMARY.totals,
+              ...(filtered ? { matchedNodes: 31_360, allNodes: 97_600 } : {}),
+            },
+          },
+        });
+      }
+      if (path.endsWith("/distribution")) {
+        return route.fulfill({
+          json:
+            body?.property === undefined
+              ? {
+                  catalog: [
+                    {
+                      target: { kind: "node", label: "Customer" },
+                      property: "country",
+                      kind: "text",
+                      inScope: 78_400,
+                      withValue: 78_400,
+                      distinct: 2,
+                    },
+                  ],
+                }
+              : {
+                  kind: "text",
+                  inScope: 78_400,
+                  withValue: 78_400,
+                  values: [
+                    { value: "DE", count: 31_360 },
+                    { value: "AT", count: 47_040 },
+                  ],
+                  distinct: 2,
+                },
+        });
+      }
+      if (request.method() === "GET") {
+        // The state, saying this person may have communities worked out (an editor in Explore).
+        return route.fulfill({
+          json: {
+            id: "r_e2e_analysis",
+            nodes: 97_600,
+            edges: 431_600,
+            bytes: 180_000_000,
+            complete: true,
+            readAt: Date.now(),
+            readMs: 4_200,
+            expiresInS: 900,
+            schema: { labels: [], edgeTypes: [], propertyKeys: {} },
+            mayWorkOut: true,
+          },
+        });
+      }
+      if (path.endsWith("/export")) {
+        return route.fulfill({
+          body: '<?xml version="1.0"?><graphml/>',
+          headers: {
+            "Content-Type": "application/graphml+xml",
+            "Content-Disposition": 'attachment; filename="graph.graphml"',
+          },
+        });
+      }
+      return route.fulfill({ status: 204 });
+    });
+    await run(page, sourceId);
+    const result = page.getByRole("region", { name: t("explore.result") });
+    const groupsButton = result.getByRole("button", {
+      name: t("graphCanvas.held.groups"),
+      exact: true,
+    });
+    await expect(groupsButton).toBeVisible({ timeout: STEP_MS });
+
+    // Communities as the first level (frame 5): asked first, as they take time (D7), then
+    // worked out on the server, which says where.
+    await groupsButton.click();
+    const levels = result.getByRole("region", { name: t("graphCanvas.held.levels.title") });
+    await selectOption(
+      levels.getByRole("combobox", { name: t("graphCanvas.held.levels.by", { n: 1 }) }),
+      {
+        value: "c:louvain",
+      },
+    );
+    await levels
+      .getByRole("button", { name: t("graphCanvas.held.levels.askConfirm"), exact: true })
+      .click();
+    await expect
+      .poll(() => asked.filter((a) => a.path.endsWith("/summary")).at(-1)?.body, {
+        timeout: STEP_MS,
+      })
+      .toEqual({ levels: [{ by: "community", algorithm: "louvain" }], expand: [] });
+    await expect(
+      result.getByText(t("graphCanvas.held.place.server", { n: 1, count: "2" }), { exact: false }),
+    ).toBeVisible({ timeout: STEP_MS });
+    await levels.getByRole("button", { name: t("graphCanvas.held.levels.done") }).click();
+
+    // A filter from the whole result's values, counted on the server (frame 13).
+    await result
+      .getByRole("button", { name: t("graphCanvas.held.filters.open"), exact: true })
+      .click();
+    const filters = result.getByRole("region", { name: t("graphCanvas.held.filters.title") });
+    await selectOption(filters.getByRole("combobox", { name: t("graphCanvas.held.filters.add") }), {
+      value: "n:Customer|country",
+    });
+    await filters
+      .getByRole("checkbox", {
+        name: t("graphCanvas.held.filters.valueCount", { value: "DE", count: "31,360" }),
+      })
+      .check();
+    await filters.getByRole("button", { name: t("graphCanvas.held.filters.apply") }).click();
+    await expect(
+      result.getByText(t("graphCanvas.held.matched", { matched: "31,360", all: "97,600" })),
+    ).toBeVisible({ timeout: STEP_MS });
+    expect(asked.filter((a) => a.path.endsWith("/summary")).at(-1)?.body).toMatchObject({
+      filters: {
+        mode: "dim",
+        filters: [
+          {
+            target: { kind: "node", label: "Customer" },
+            property: "country",
+            condition: { kind: "values", values: ["DE"] },
+          },
+        ],
+      },
+    });
+    await filters.getByRole("button", { name: t("graphCanvas.held.levels.done") }).click();
+
+    // The whole result as a file, made on the server (frame 16).
+    await result
+      .getByRole("button", { name: t("graphCanvas.held.export.open"), exact: true })
+      .click();
+    const files = result.getByRole("region", { name: t("graphCanvas.held.export.title") });
+    const download = page.waitForEvent("download");
+    await files
+      .getByRole("button", { name: t("graphCanvas.held.export.action"), exact: true })
+      .click();
+    expect((await download).suggestedFilename()).toBe("graph.graphml");
+    expect(asked.find((a) => a.path.endsWith("/export"))?.body).toMatchObject({
+      format: "graphml",
+      language: "en",
+      levels: [{ by: "community", algorithm: "louvain" }],
+    });
   });
 
   test("says when the memory for large results is full, without asking again on its own", async ({

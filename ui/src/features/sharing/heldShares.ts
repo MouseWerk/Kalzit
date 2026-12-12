@@ -119,6 +119,9 @@ interface FrozenAnswer {
   nodesOf: number;
   edgesOf: number;
   missing: number;
+  /** With the panel's dimming filters: the positions drawn pale. */
+  fadedNodes?: number[];
+  fadedEdges?: number[];
 }
 
 /** The `frozen` entry of a snapshot's graph (`server/src/graph_hold/frozen.rs`). */
@@ -165,6 +168,13 @@ export function frozenHeldSource(
     nodesOf: answer.nodesOf,
     edgesOf: answer.edgesOf,
     missing: answer.missing,
+    // The panel's dimming filters, as frozen.
+    fadedNodes: (answer.fadedNodes ?? []).flatMap((at) =>
+      nodes[at] === undefined ? [] : [nodes[at].id],
+    ),
+    fadedEdges: (answer.fadedEdges ?? []).flatMap((at) =>
+      edges[at] === undefined ? [] : [edges[at].id],
+    ),
   });
   const answerOf = (group: string | undefined): HeldOpened => {
     const answer = entry.answers.find((a) => a.group === group && a.between === undefined);
@@ -181,7 +191,7 @@ export function frozenHeldSource(
         ((x.between[0] === a && x.between[1] === b) || (x.between[0] === b && x.between[1] === a)),
     );
     return answer === undefined
-      ? { nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0 }
+      ? { nodes: [], edges: [], nodesOf: 0, edgesOf: 0, missing: 0, fadedNodes: [], fadedEdges: [] }
       : shown(answer);
   };
   return {
@@ -270,13 +280,13 @@ export function graphViewsOf(
       }
       const held = heldOf(outcome.result.graph as GraphSet);
       const view = held === undefined ? undefined : heldViewOf(held.resultId);
-      if (view === undefined || views[panelId] !== undefined) continue;
+      if (held === undefined || view === undefined || views[panelId] !== undefined) continue;
       const shut = closed[panelId] ?? [];
       const open = view.open.filter((o) => !shut.includes(o.group));
       const labelled = view.levels.length <= 1 && view.levels.every((l) => l.by === "label");
       views[panelId] =
         !byLabel || labelled
-          ? { ...view, open }
+          ? { ...view, open, result: held.resultId }
           : {
               levels: [],
               expand: [],

@@ -44,9 +44,11 @@ async function boxOf(locator: Locator): Promise<Box> {
 /** Runs the shop query in Explore and waits for the drawing; skips where WebGL is missing. */
 async function drawnResult(
   page: Page,
+  sourceId: string,
   source: string,
 ): Promise<{ result: Locator; stage: Locator }> {
-  await page.goto("/explore", { timeout: STEP_MS });
+  // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+  await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
   await selectOption(
     page.getByLabel(t("explore.datasource")),
     { label: source },
@@ -79,6 +81,7 @@ async function choose(result: Locator, names: readonly string[]): Promise<void> 
 
 test.describe("Explore result height and the graph's floating parts", () => {
   let sourceName = "";
+  let sourceId = "";
   let graphAnalysis = "";
   let graphTemplate = "";
 
@@ -87,7 +90,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     sourceName = unique("Shop graph for the result height");
     const owner = await Api.owner();
     try {
-      const sourceId = await owner.createSource(
+      sourceId = await owner.createSource(
         sourceName,
         "neo4j",
         { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
@@ -180,7 +183,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     }) => {
       await page.setViewportSize(viewport);
       await signInOwner(page);
-      const { result, stage } = await drawnResult(page, sourceName);
+      const { result, stage } = await drawnResult(page, sourceId, sourceName);
       // The result tab's box (the Inspect tab's is hidden and has no role then).
       const panel = result.getByRole("tabpanel");
       // The page fits the window: nothing to scroll, and the result's box ends at the main area's
@@ -216,7 +219,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 1400 });
     await signInOwner(page);
-    const { result } = await drawnResult(page, sourceName);
+    const { result } = await drawnResult(page, sourceId, sourceName);
     const main = page.locator("#main");
     /** The room left below a tab's box, down to the main area's bottom. */
     const below = async (panel: Locator) => {
@@ -269,7 +272,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     }) => {
       await page.setViewportSize(viewport);
       await signInOwner(page);
-      const { result, stage } = await drawnResult(page, sourceName);
+      const { result, stage } = await drawnResult(page, sourceId, sourceName);
       await choose(result, ["Ana", "Ben"]);
       await expect(stage).toBeVisible();
       await stage.scrollIntoViewIfNeeded();
@@ -308,7 +311,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await signInOwner(page);
-    const { result } = await drawnResult(page, sourceName);
+    const { result } = await drawnResult(page, sourceId, sourceName);
     const tools = result.getByRole("group", { name: /./ }).filter({
       has: page.getByRole("button", { name: t("graphCanvas.tools.more"), exact: true }),
     });
@@ -329,7 +332,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     // "More" (rowFold.ts).
     await page.setViewportSize({ width: 1920, height: 1000 });
     await signInOwner(page);
-    const { result, stage } = await drawnResult(page, sourceName);
+    const { result, stage } = await drawnResult(page, sourceId, sourceName);
     await stage.scrollIntoViewIfNeeded();
     const tools = result.getByRole("group", { name: /./ }).filter({
       has: page.getByRole("button", { name: t("graphCanvas.tool.rect"), exact: true }),
@@ -377,7 +380,7 @@ test.describe("Explore result height and the graph's floating parts", () => {
     // "More" (rowFold.ts).
     await page.setViewportSize({ width: 1920, height: 1000 });
     await signInOwner(page);
-    const { result, stage } = await drawnResult(page, sourceName);
+    const { result, stage } = await drawnResult(page, sourceId, sourceName);
     await stage.scrollIntoViewIfNeeded();
     const ring = (target: Locator) =>
       target.evaluate((s) => {
@@ -456,8 +459,14 @@ test.describe("a result sized by its content", () => {
   }
 
   /** Runs a SQL query on the fixture's source in Explore and waits for the table. */
-  async function exploreTable(page: Page, sourceName: string, sql: string): Promise<Locator> {
-    await page.goto("/explore", { timeout: STEP_MS });
+  async function exploreTable(
+    page: Page,
+    sourceId: string,
+    sourceName: string,
+    sql: string,
+  ): Promise<Locator> {
+    // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
     await selectOption(
       page.getByLabel(t("explore.datasource")),
       { label: sourceName },
@@ -493,6 +502,7 @@ test.describe("a result sized by its content", () => {
       // Explore: four rows of a table, all drawn, no empty frame below them.
       let result = await exploreTable(
         page,
+        world.sourceId,
         world.sourceName,
         SHORT_TABLE.replace(" WHERE $__timeFilter(ts)", ""),
       );
@@ -544,7 +554,7 @@ test.describe("a result sized by its content", () => {
     expect(scroll.rows).toBeLessThan(100);
 
     // Explore: the same, below the query.
-    result = await exploreTable(page, world.sourceName, LONG_LABELS);
+    result = await exploreTable(page, world.sourceId, world.sourceName, LONG_LABELS);
     scroll = await tableScroll(result);
     expect(scroll.scrolls).toBe(true);
     expect(scroll.rows).toBeLessThan(100);
@@ -578,7 +588,7 @@ test.describe("a result sized by its content", () => {
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await signInOwner(page);
-    const result = await exploreTable(page, world.sourceName, LONG_LABELS);
+    const result = await exploreTable(page, world.sourceId, world.sourceName, LONG_LABELS);
     const tab = result.getByRole("tabpanel");
     const remPx = await page.evaluate(() =>
       Number.parseFloat(getComputedStyle(document.documentElement).fontSize),

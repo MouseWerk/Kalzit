@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::graph_results::{Lane, blocking_in};
+use super::graph_results::{Lane, blocking_in, blocking_within};
 use super::support::QueryParams;
 use super::table::{RouteDef, route};
 use crate::app::AppState;
@@ -103,13 +103,147 @@ pub(crate) enum Origins {
     Panel {
         dashboard_id: String,
         panel_id: String,
+        /// Each `refId`'s data source, as the run resolved it (variables included).
+        sources: Arc<std::sync::Mutex<BTreeMap<String, String>>>,
+        /// What it is read for (`graph_hold::request_key`).
+        request: String,
     },
     Link {
         key: String,
+        /// The panel's stored filters as a held result takes them (`groups::held_part`): what
+        /// goes with the groups to visitors keeps to them (D2).
+        filters: LinkFilters,
     },
 }
 
+/// A public link's panel's stored filters as its held result takes them; the place of a hiding
+/// filter it cannot take (`groups::held_part`).
+pub(crate) type LinkFilters = Result<Option<crate::dashboards::graph_filters::GraphFilters>, usize>;
+
+/// What goes with a held result's groups to whom it is held for: for a public link's visitors,
+/// within the panel's stored filters.
+enum Overview {
+    Shown {
+        summary: Option<groups::GraphSummary>,
+        /// What a hiding set leaves of the result (`groups::shown_of`), for the end line.
+        shown: Option<groups::Shown>,
+        /// Whether its paths and suggested edges go too: not when filters hide part of it.
+        extras: bool,
+    },
+    /// The panel hides by a filter the held result does not take, or the work on its hiding
+    /// filters failed: nothing of the result goes out.
+    Refused(ApiError),
+}
+
+/// The `422 graph.filter_unsupported` of a panel that hides by a filter a held result does not
+/// take, with the filter's place in the panel's set.
+pub(crate) fn unsupported_filter(at: usize) -> ApiError {
+    ApiError::validation(
+        "the panel hides nodes by a lifetime or a time read from other values, which a large result does not take",
+    )
+    .with_field("filters")
+    .because("graph.filter_unsupported")
+    .param("filter", at)
+}
+
+/// The overview of `held` and what goes with it, within `filters` (none for members).
+async fn overview_of(state: &AppState, held: &Arc<Held>, filters: Option<&LinkFilters>) -> Overview {
+    let set = match filters {
+        Some(Err(at)) => return Overview::Refused(unsupported_filter(*at)),
+        Some(Ok(set)) => set.clone(),
+        None => None,
+    };
+    let hiding = set.as_ref().is_some_and(|s| s.mode == crate::dashboards::graph_filters::FilterMode::Hide);
+    let h = held.clone();
+    let work = move || {
+        let shown = match &set {
+            Some(set) => groups::shown_of(&h, set)?,
+            None => None,
+        };
+        let req = groups::SummaryRequest { filters: set, ..Default::default() };
+        Ok((groups::summary(&h, &req), shown))
+    };
+    // A visitor waits for the visitors' lane only the public wait, as for every other answer.
+    let worked = if matches!(held.owner, Owner::Link { .. }) {
+        blocking_within(Lane::Visitors, state.sharing.public_wait(), crate::sharing::busy, work).await
+    } else {
+        blocking_in(Lane::Members, work).await
+    };
+    overview_from(worked, hiding)
+}
+
+/// The overview from the work on it. When that work fails and the panel hides part of the
+/// result, nothing of the result goes out: what the hiding set leaves is not known, so the raw
+/// counts and schema would show what it hides (D2). The failure goes out instead.
+fn overview_from(
+    worked: crate::error::ApiResult<(crate::error::ApiResult<groups::GraphSummary>, Option<groups::Shown>)>,
+    hiding: bool,
+) -> Overview {
+    match worked {
+        Ok((summary, shown)) => {
+            let summary = summary.map_err(|e| tracing::warn!("the summary of a held graph result: {}", e.message)).ok();
+            Overview::Shown { summary, extras: shown.is_none(), shown }
+        }
+        Err(e) if hiding => Overview::Refused(e),
+        Err(e) => {
+            tracing::warn!("the overview of a held graph result: {}", e.message);
+            Overview::Shown { summary: None, shown: None, extras: false }
+        }
+    }
+}
+
+/// The notices of a result whose panel hides part of it, as its visitors get them: only that
+/// the read ended early, without params; others may name or count what is hidden.
+pub(crate) fn notices_within_hiding(notices: Vec<crate::shapes::Notice>) -> Vec<crate::shapes::Notice> {
+    notices
+        .into_iter()
+        .filter(|n| n.code == "graph.incomplete")
+        .map(|n| crate::shapes::Notice { params: None, ..n })
+        .collect()
+}
+
+/// Puts what a hiding set leaves of a result in its `end` line; a refused one, or one whose work
+/// failed, leaves nothing.
+fn end_within(end: &mut Value, shown: Option<&groups::Shown>, refused: bool) {
+    if refused {
+        end["nodes"] = 0.into();
+        end["edges"] = 0.into();
+        end["schema"] = serde_json::to_value(crate::shapes::GraphSchema::default()).unwrap_or(Value::Null);
+    } else if let Some(shown) = shown {
+        end["nodes"] = shown.nodes.into();
+        end["edges"] = shown.edges.into();
+        end["schema"] = serde_json::to_value(&shown.schema).unwrap_or(Value::Null);
+    }
+}
+
 impl Origins {
+    /// The data source the query `ref_id` read, where community levels may run in its library;
+    /// none for a public link (its levels run on the server).
+    fn source(&self, ref_id: &str) -> Option<String> {
+        use crate::locks::MutexExt;
+        match self {
+            Origins::Free(sources) => sources.get(ref_id).cloned(),
+            Origins::Panel { sources, .. } => sources.lock_or_recover().get(ref_id).cloned(),
+            Origins::Link { .. } => None,
+        }
+    }
+
+    /// A public link's panel's stored filters.
+    fn link_filters(&self) -> Option<&LinkFilters> {
+        match self {
+            Origins::Link { filters, .. } => Some(filters),
+            _ => None,
+        }
+    }
+
+    /// What a panel's run is read for.
+    fn request(&self) -> Option<String> {
+        match self {
+            Origins::Panel { request, .. } => Some(request.clone()),
+            _ => None,
+        }
+    }
+
     fn of(&self, ref_id: &str) -> Origin {
         match self {
             Origins::Free(sources) => Origin::Free {
@@ -119,10 +253,10 @@ impl Origins {
                     None => sources.values().cloned().collect(),
                 },
             },
-            Origins::Panel { dashboard_id, panel_id } => {
+            Origins::Panel { dashboard_id, panel_id, .. } => {
                 Origin::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() }
             }
-            Origins::Link { key } => Origin::Link { key: key.clone() },
+            Origins::Link { key, .. } => Origin::Link { key: key.clone() },
         }
     }
 }
@@ -204,12 +338,27 @@ async fn panel(
     let owner = Owner::Person { org_id: ctx.org_id.clone(), user_id: ctx.user.id.clone() };
     let replaces = replaced(&state, &owner, params.replaces.as_deref());
     check_room(&state, &limits, replaces.as_deref())?;
-    let origins = Origins::Panel { dashboard_id: dashboard_id.clone(), panel_id: panel_id.clone() };
+    let sources: Arc<std::sync::Mutex<BTreeMap<String, String>>> = Arc::default();
+    let request = crate::graph_hold::request_key(
+        &shown,
+        &req.time_range,
+        &crate::sharing::current_variables(&model, &req.variables),
+    );
+    let origins = Origins::Panel {
+        dashboard_id: dashboard_id.clone(),
+        panel_id: panel_id.clone(),
+        sources: sources.clone(),
+        request,
+    };
     let job: Job = {
         let state = state.clone();
         Box::pin(async move {
+            use crate::locks::MutexExt;
             let started = Instant::now();
             let ran = query::run_stored_panel_sourced(&state, &ctx, &model, &shown, req, AllRights::Reader).await;
+            if let Ok((_, ran_sources)) = &ran {
+                *sources.lock_or_recover() = ran_sources.clone();
+            }
             if let Ok((response, _)) = &ran {
                 let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
                 let run = crate::usage::PanelRun::of(response, ms);
@@ -360,7 +509,9 @@ impl Driver {
         complete: bool,
     ) -> ApiResult<Arc<Held>> {
         let origin = self.hold.origins.of(ref_id);
-        let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms());
+        let held = Held::new(id, ref_id.to_string(), self.hold.owner.clone(), origin, graph, complete, self.ms())
+            .with_source(self.hold.origins.source(ref_id))
+            .with_request(self.hold.origins.request());
         let (now, read_at) = (self.state.clock.monotonic_ms(), self.state.clock.now_ms());
         let replaces = self.hold.replaces.as_deref();
         let results = &self.state.graph_results;
@@ -461,14 +612,24 @@ impl Driver {
         };
         let expires = held.expires_in_ms(self.state.clock.monotonic_ms()) / 1000;
         self.send(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })).await;
-        self.extras(ref_id, &held).await;
-        let summary = summary_of(&held).await;
-        match summary {
-            Ok(summary) => {
-                self.send(&summary_line(ref_id, false, &summary)).await;
+        let notices = match overview_of(&self.state, &held, self.hold.origins.link_filters()).await {
+            Overview::Refused(e) => {
+                let error = crate::datasources::api_error_body(e);
+                self.send(&json!({ "type": "error", "refId": ref_id, "error": error })).await;
+                end_within(&mut end, None, true);
+                Vec::new()
             }
-            Err(e) => tracing::warn!("the summary of a held graph result: {}", e.message),
-        }
+            Overview::Shown { summary, shown, extras } => {
+                if extras {
+                    self.extras(ref_id, &held).await;
+                }
+                if let Some(summary) = summary {
+                    self.send(&summary_line(ref_id, false, &summary)).await;
+                }
+                end_within(&mut end, shown.as_ref(), false);
+                if shown.is_some() { notices_within_hiding(notices) } else { notices }
+            }
+        };
         self.notices(ref_id, &notices).await;
         end["held"] = Value::Bool(true);
         end["resultId"] = Value::String(held.id.clone());
@@ -506,14 +667,6 @@ fn extra_lines(ref_id: &str, held: &Held) -> Vec<Value> {
     lines
 }
 
-/// The overview by label of `held`, in the turns of whom it is held for: a public link's in the
-/// visitors' (`graph_results::Lane`).
-async fn summary_of(held: &Arc<Held>) -> crate::error::ApiResult<groups::GraphSummary> {
-    let lane = if matches!(held.owner, Owner::Link { .. }) { Lane::Visitors } else { Lane::Members };
-    let held = held.clone();
-    blocking_in(lane, move || groups::summary(&held, &Default::default())).await
-}
-
 /// A `summary` line: the groups of a query's result, `partial` while it is still being read.
 pub(crate) fn summary_line(ref_id: &str, partial: bool, summary: &groups::GraphSummary) -> Value {
     let mut v = serde_json::to_value(summary).unwrap_or(Value::Null);
@@ -526,14 +679,15 @@ pub(crate) fn summary_line(ref_id: &str, partial: bool, summary: &groups::GraphS
 }
 
 /// The answer for a result a public link's panel already holds (D18): its lines without a read.
-pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
+/// Its overview and what goes with it keep to the panel's stored `filters`, as when it was read.
+pub(crate) async fn replay(state: &AppState, held: Arc<Held>, filters: &LinkFilters) -> Response {
     let ref_id = held.ref_id.clone();
     let expires = held.expires_in_ms(state.clock.monotonic_ms()) / 1000;
     let mut lines = vec![
         line(&json!({ "type": "start", "refId": ref_id, "resultId": held.id })),
         line(&json!({ "type": "held", "refId": ref_id, "resultId": held.id, "expiresInS": expires })),
     ];
-    lines.extend(extra_lines(&ref_id, &held).iter().map(line));
+    let overview = overview_of(state, &held, Some(filters)).await;
     let mut end = json!({
         "type": "end",
         "refId": ref_id,
@@ -548,8 +702,21 @@ pub(crate) async fn replay(state: &AppState, held: Arc<Held>) -> Response {
     if let Some(t) = held.graph.truncated.as_ref().and_then(|t| serde_json::to_value(t).ok()) {
         end["truncated"] = t;
     }
-    if let Ok(summary) = summary_of(&held).await {
-        lines.push(line(&summary_line(&ref_id, false, &summary)));
+    match overview {
+        Overview::Refused(e) => {
+            let error = crate::datasources::api_error_body(e);
+            lines.push(line(&json!({ "type": "error", "refId": ref_id, "error": error })));
+            end_within(&mut end, None, true);
+        }
+        Overview::Shown { summary, shown, extras } => {
+            if extras {
+                lines.extend(extra_lines(&ref_id, &held).iter().map(line));
+            }
+            if let Some(summary) = summary {
+                lines.push(line(&summary_line(&ref_id, false, &summary)));
+            }
+            end_within(&mut end, shown.as_ref(), false);
+        }
     }
     lines.push(line(&end));
     lines.push(line(&json!({ "type": "done" })));
@@ -624,4 +791,45 @@ async fn drive(state: AppState, hold: Hold, job: Job, tx: mpsc::Sender<Bytes>) {
         }
     }
     driver.send(&json!({ "type": "done" })).await;
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::*;
+
+    fn notice(code: &str) -> crate::shapes::Notice {
+        crate::shapes::Notice {
+            severity: crate::shapes::NoticeSeverity::Warning,
+            code: code.into(),
+            params: Some(BTreeMap::from([("label".to_string(), "Kunde".to_string())])),
+            text: code.into(),
+        }
+    }
+
+    #[test]
+    fn failed_work_on_a_hiding_set_refuses_and_on_others_shows_nothing_extra() {
+        let failed = || Err(crate::sharing::busy());
+        match overview_from(failed(), true) {
+            Overview::Refused(e) => assert_eq!(e.reason.map(|r| r.code).as_deref(), Some("sharing.busy")),
+            Overview::Shown { .. } => panic!("a failed hiding set must refuse"),
+        }
+        assert!(matches!(
+            overview_from(failed(), false),
+            Overview::Shown { summary: None, shown: None, extras: false }
+        ));
+        // Refused: nothing of the result in the end line.
+        let mut end = json!({ "nodes": 6_000, "edges": 50, "schema": { "labels": ["Kunde"], "edgeTypes": ["KAUFT"] } });
+        end_within(&mut end, None, true);
+        assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)));
+        assert_eq!(end["schema"]["labels"], json!([]));
+    }
+
+    #[test]
+    fn a_hiding_set_keeps_only_that_the_read_ended_early() {
+        let kept = notices_within_hiding(vec![notice("graph.columns_omitted"), notice("graph.incomplete")]);
+        assert_eq!(
+            kept.iter().map(|n| (n.code.as_str(), n.params.is_none())).collect::<Vec<_>>(),
+            [("graph.incomplete", true)]
+        );
+    }
 }

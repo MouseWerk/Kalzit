@@ -306,9 +306,15 @@ impl Topo {
             ends.push((a, b));
             weights.push(w);
         }
+        Ok(Self::from_edges(n, edge_at, ends, weights))
+    }
+
+    /// The topology of `n` nodes and these kept edges: per edge its place in the graph's
+    /// `edges`, its start and end, and its weight.
+    pub fn from_edges(n: usize, edge_at: Vec<usize>, ends: Vec<(usize, usize)>, weight: Vec<f64>) -> Self {
         let out = Adjacency::build(n, ends.iter().enumerate().map(|(k, &(a, b))| (a, (b, k))));
         let inn = Adjacency::build(n, ends.iter().enumerate().map(|(k, &(a, b))| (b, (a, k))));
-        Ok(Topo { n, edge_at, ends, weight: weights, out, inn })
+        Topo { n, edge_at, ends, weight, out, inn }
     }
 
     /// The topology a step reads: its weight and edge types.
@@ -495,8 +501,12 @@ pub fn bounds(kind: &StepKind, limits: &AlgoLimits) -> Result<Bounds, Detail> {
 /// Refuses a graph above the step's limits, before anything is built for it.
 pub fn check_size(kind: &StepKind, graph: &GraphSet, limits: &AlgoLimits) -> Result<(), Detail> {
     bounds(kind, limits)?;
-    let n = graph.nodes.len();
-    let m = graph.edges.len();
+    check_counts(kind, graph.nodes.len(), graph.edges.len(), limits)
+}
+
+/// Refuses `n` nodes and `m` edges above the step's limits of nodes and memory: `check_size` for
+/// a graph that is only counted (the community levels of a held result, `graph_hold::groups`).
+pub fn check_counts(kind: &StepKind, n: usize, m: usize, limits: &AlgoLimits) -> Result<(), Detail> {
     let max = if costly(kind) { (limits.max_nodes / 5).max(1) } else { limits.max_nodes };
     if n > max {
         return Err(Detail::new(
