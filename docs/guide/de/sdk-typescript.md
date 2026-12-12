@@ -5,7 +5,7 @@
 `@kalzit/sdk` (`sdk/typescript` im Repository) ist ein typisierter Client für die öffentliche API
 von Kalzit, für Node 22 und neuer und für Browser. Er meldet sich mit dem Token eines Dienstkontos
 an, liest Dashboards, Datenquellen und Alert-Regeln und führt Abfragen aus, deren Ergebnisse ihre
-eigene Datenform behalten: ein Frame, eine Menge von Dokumenten, ein Graph oder ein Trace (Tempo,
+eigene Form behalten: eine Tabelle (`frame`), eine Menge von Dokumenten, ein Graph oder ein Trace (Tempo,
 Jaeger), nie von selbst umgewandelt. Seine Typen werden aus dem Server erzeugt
 (`server/src/shapes.rs`), dieselben wie in der Oberfläche.
 
@@ -86,13 +86,13 @@ const firing = await kalzit.alerts.rules({ state: "firing" });
 | `query(queries, range, options?)`, `queryOne(query, range)` | `POST /api/orgs/{orgId}/query` | `datasources:query` |
 | `alerts.rules(filter?)`, `alerts.rule(id)` | `GET .../alerting/rules[/{id}]` | `alerts:read` |
 | `alerts.pause(id)`, `alerts.resume(id)` | `POST .../alerting/rules/{id}/pause|resume` | `alerts:write` |
-| `request(method, path, body?)` | jede Route unter `/api` | wie die Route es sagt |
+| `request(method, path, body?)` | jede Route unter `/api` | was die Route verlangt |
 
 Listen werden Seite für Seite gelesen (`pages()` liefert jedes Element). Eine Antwort auf Abfragen
-enthält je `refId` ein Ergebnis: ein Resultat oder einen Fehler, sodass eine fehlschlagende
+enthält je `refId` ein Ergebnis: Daten oder einen Fehler, sodass eine fehlschlagende
 Abfrage die anderen nicht scheitern lässt; `resultOf` und `queryOne` werfen den Fehler. `asFrame`,
-`asDocuments`, `asGraph` und `asTrace` lehnen ein Ergebnis anderer Datenform ab: Dokumente oder
-einen Graphen in eine Tabelle zu verwandeln ist ein ausdrücklicher Schritt der Abfrage, nie des
+`asDocuments`, `asGraph` und `asTrace` lehnen ein Ergebnis anderer Form ab: Dokumente oder
+einen Graphen in eine Tabelle zu verwandeln, ist ein ausdrücklicher Schritt der Abfrage, nie des
 Clients.
 
 ## Fehler

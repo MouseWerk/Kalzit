@@ -13,7 +13,7 @@ Lege unter **Datenquellen** > **Datenquelle hinzufügen** eine Datenquelle der A
 
 | Einstellung | Bedeutung |
 |---|---|
-| WebSocket-URL | Etwa `ws://graph.intern:8182/gremlin`, oder `wss://...` mit TLS |
+| WebSocket-URL | Etwa `ws://graph.intern:8182/gremlin` oder `wss://...` mit TLS |
 | Traversal-Quelle | Der Name, unter dem der Server den Graphen anbietet; leer `g` |
 | Benutzername, Passwort | Für Server mit Anmeldung (SASL PLAIN); das Passwort wird verschlüsselt gespeichert |
 | CA-Zertifikat | Eine eigene CA in PEM, für `wss://` mit einem Zertifikat deiner CA |
@@ -56,10 +56,10 @@ Unix-Millisekunden, `__interval_ms` das Intervall. Prädikate (`gt(5)`, `P.withi
 (`__.out()` oder `out()` in einem Schritt) schreibst du wie in der Gremlin-Konsole. Ein
 abschließendes `.toList()` fällt weg, `.next()` wird zu `limit(1)`.
 
-Knoten werden Knoten (ihre Id als Text, ihr Label, ihre Eigenschaften), Kanten werden Kanten, und
+Knoten werden Knoten (ihre ID als Text, ihr Label, ihre Eigenschaften), Kanten werden Kanten, und
 ein `path()` bleibt ein Pfad. `elementMap()`, `valueMap()`, `project()` und andere Werte liefern
 Dokumente; Zählungen und Einzelwerte sind `{"value": ...}`. Sendet der Server Knoten und Kanten
-ohne ihre Eigenschaften (manche Konfigurationen senden nur Id und Label), liest Kalzit die
+ohne ihre Eigenschaften (manche Konfigurationen senden nur ID und Label), liest Kalzit die
 Eigenschaften mit einem zweiten lesenden Traversal nach.
 
 ## Schema und Explore
@@ -70,7 +70,7 @@ Label. Mehr Beispiele stehen im Abfragesprachen-Leitfaden ([Gremlin](query-langu
 
 ## Wenn etwas nicht klappt
 
-- **ist kein Schritt, den Kalzit ausführt**: der Schritt steht nicht auf der Liste der lesenden
+- **ist kein Schritt, den Kalzit ausführt**: Der Schritt steht nicht auf der Liste der lesenden
   Schritte (darunter Graph-Algorithmen, die einen Graph-Computer brauchen).
 - **Gremlin Server hat das Traversal abgelehnt, weil es Daten ändern würde**: die
   `ReadOnlyStrategy` des Servers hat einen ändernden Schritt gefunden.

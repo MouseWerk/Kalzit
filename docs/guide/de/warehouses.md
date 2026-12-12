@@ -13,14 +13,14 @@ Warehouses rechnen ab, was Abfragen lesen oder wie lange sie laufen. Deshalb:
   ändern unter **Cache** in den Einstellungen der Datenquelle),
 - bricht Kalzit eine Abfrage im Warehouse ab, wenn es nicht mehr auf sie wartet (das Zeitlimit ist
   abgelaufen, oder Panel oder Anfrage wurden geschlossen), und schickt das Zeitlimit für Abfragen
-  als eigenes Limit an das Warehouse,
+  als eigene Grenze an das Warehouse,
 - fragt Kalzit, wo die API es erlaubt, höchstens eine Zeile mehr ab als das Zeilenlimit,
 - schätzt Kalzit jede BigQuery-Abfrage zuerst in einem kostenlosen Probelauf und lehnt sie ab, wenn
   sie über **Höchstens abgerechnete Bytes je Abfrage** der Datenquelle liegt.
 
 ## Nur lesender Zugriff
 
-Datenquellen sind nur lesbar. Kalzit lehnt auf dem Server alles außer einer
+Kalzit greift auf Datenquellen nur lesend zu. Kalzit lehnt auf dem Server alles außer einer
 `SELECT`-/`WITH`-Anweisung ab, bevor sie das Warehouse erreicht, und lehnt auch Funktionen ab, die
 Dateien, Stages oder Secrets lesen, andere Server abfragen, HTTP-Anfragen schicken oder KI-Modelle
 aufrufen (siehe die
@@ -29,7 +29,7 @@ ist die zweite Linie. **Die eigentliche Grenze ist ein Login, das nur lesen kann
 
 ### BigQuery
 
-Leg für Kalzit ein Dienstkonto an und gib ihm nur:
+Lege für Kalzit ein Dienstkonto an und gib ihm nur:
 
 - **BigQuery Data Viewer** (`roles/bigquery.dataViewer`) auf den Datasets, die Kalzit lesen darf,
   und
@@ -120,7 +120,7 @@ openssl rsa -in kalzit_key.p8 -pubout -out kalzit_key.pub
 ALTER USER kalzit_reader SET RSA_PUBLIC_KEY = 'MIIBIjANBgkqh...';
 ```
 
-Füge den Inhalt von `kalzit_key.p8` unter **Privater Schlüssel** ein. Kalzit speichert ihn
+Füge den Inhalt von `kalzit_key.p8` unter **Privater Schlüssel (PEM)** ein. Kalzit speichert ihn
 verschlüsselt, der Schlüssel selbst darf also nicht verschlüsselt sein. Anweisungen laufen in UTC
 und tragen das Tag `kalzit` (`QUERY_TAG`).
 
@@ -140,7 +140,7 @@ und tragen das Tag `kalzit` (`QUERY_TAG`).
 Schreib SQL im Dialekt des Warehouse. Makros und Variablen funktionieren wie bei jeder SQL-Quelle
 ([Abfragesprachen](query-languages.md#bigquery)); so erreichen sie das jeweilige Warehouse:
 
-| | BigQuery | Snowflake | Databricks |
+| Platzhalter | BigQuery | Snowflake | Databricks |
 |---|---|---|---|
 | `$__timeFilter(col)` | `col BETWEEN TIMESTAMP_MILLIS(?) AND ...` | `col BETWEEN TO_TIMESTAMP_TZ(?, 3) AND ...` | `col BETWEEN timestamp_millis(:p1) AND ...` |
 | `$__interval` | ein `INTERVAL` | Text wie `30 seconds` | Text wie `30 seconds` (für `window()`) |
@@ -159,7 +159,7 @@ Platzhalter (`?`, `@name`), Stages (`@stage`) und `#`-Kommentare in Snowflake, r
 mit Backslash (BigQuery, Databricks) und in Databricks Tabellen, die über einen Dateipfad benannt
 sind (``parquet.`/data` ``).
 
-Die **Schema-Ansicht** zeigt Tabellen und Spalten aus `INFORMATION_SCHEMA`: in BigQuery die des
+Das **Schema** in Explore zeigt Tabellen und Spalten aus `INFORMATION_SCHEMA`: in BigQuery die des
 Standard-Datasets, sonst aller Datasets am Standort; in Snowflake und Databricks die aller Schemas
 der aktuellen Datenbank oder des aktuellen Katalogs. Die Vorlagen in **Explore** (neueste Zeilen,
 Anzahl je Wert, ein Wert über die Zeit) und der Spickzettel sind dieselben wie bei den anderen

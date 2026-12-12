@@ -23,13 +23,13 @@ Was ein Satz verwaltet, ist für normale Änderungen in der Oberfläche und der 
 verwalteten Dashboards. Manches gehört nicht zu den Dateien und bleibt frei: ob eine Alert-Regel
 pausiert ist, Stummschaltungen und der KI-Zugriff einer Datenquelle.
 
-Im Notfall kann ein Organisations-Admin eine Ressource **entsperren** (`provisioning:write`,
+Im Notfall kann ein Org-Admin eine Ressource entsperren (**Sperre lösen**, `provisioning:write`,
 protokolliert). Sie lässt sich dann bearbeiten wie jede andere, bis ihr Satz wieder angewendet
 wird: Das nächste Anwenden überschreibt sie mit dem Stand der Datei und sperrt sie wieder.
 
 In der Oberfläche trägt ein verwaltetes Dashboard, eine Datenquelle, Alert-Regel oder Rolle für
 Personen mit `provisioning:read` die Kennzeichnung **Aus Dateien verwaltet**; sie öffnet Satz,
-Datei und letzte Anwendung und enthält das Entsperren. [**Verwaltung > Provisioning**](app:/admin/provisioning) zeigt die
+Datei und letzte Anwendung und enthält **Sperre lösen**. [**Verwaltung > Provisioning**](app:/admin/provisioning) zeigt die
 Sätze, die verwalteten Ressourcen, die Anwendungen aus dem Audit-Log und wo der Server von den
 Dateien abweicht.
 
@@ -266,7 +266,7 @@ jede Änderung, die es macht, mit Satz, uid und Datei.
 
 ## API
 
-| Route | Recht | |
+| Route | Recht | Was sie tut |
 |---|---|---|
 | `GET /api/orgs/{orgId}/provisioning/resources` | `provisioning:read` | Die verwalteten Ressourcen aller Sätze mit Abweichung |
 | `POST /api/orgs/{orgId}/provisioning/plan` | `provisioning:read` | `{ set?, files: [{ path, content }], prune?, secretValues? }`, antwortet mit dem Plan |

@@ -86,8 +86,7 @@ Journal: `journalctl -u kalzit`.
 Die erste Installation legt den Secrets-Schlüssel im Credential-Speicher des Systems an, und der
 Dienst importiert ihn (`ImportCredential=`), sodass der Schlüssel weder im Datenordner noch in
 einer Umgebungsvariable liegt. Er ist mit dem Credential-Schlüssel des Hosts verschlüsselt
-(`/var/lib/systemd/credential.secret`), nicht mit einem TPM, daher funktioniert ein
-wiederhergestelltes Backup auf anderer Hardware, wenn diese Datei mit wiederhergestellt wird.
+(`/var/lib/systemd/credential.secret`), nicht mit einem TPM, daher funktioniert eine wiederhergestellte Sicherung auf anderer Hardware, wenn diese Datei mit wiederhergestellt wird.
 Sichere den Schlüssel und diese Datei zusammen mit deinen Daten: Ohne den Schlüssel lassen sich die
 gespeicherten Passwörter der Datenquellen nicht entschlüsseln. Ein Datenordner, der schon eine
 Datenbank oder eine Schlüsseldatei enthält, behält seinen Schlüssel; das Paket ersetzt nie einen.
@@ -140,11 +139,11 @@ weder die Weboberfläche noch `kalzit update apply` ersetzt das Programm. Lade d
 denselben Prozessor herunter und installiere es wie das erste:
 
 ```sh
-sudo apt install ./kalzit-<version>-linux-x64.deb   # or: sudo dnf install ./kalzit-<version>-linux-x64.rpm
+sudo apt install ./kalzit-<version>-linux-x64.deb   # oder: sudo dnf install ./kalzit-<version>-linux-x64.rpm
 ```
 
 Das Paket startet einen laufenden Dienst neu; die neue Version migriert die Datenbank bei ihrem
-ersten Start. Sichere vorher `/var/lib/kalzit` (das Paket tut es nicht); zu Backups und PostgreSQL
+ersten Start. Sichere vorher `/var/lib/kalzit` (das Paket tut es nicht); zu Sicherungen und PostgreSQL
 siehe die [Anleitung zu Updates](../../operations/de/updates.md).
 
 ### Entfernen
@@ -201,7 +200,7 @@ Kalzit lauscht im Container auf Port 3000; veröffentliche ihn auf einem beliebi
 ### Erster Start
 
 Beim ersten Start schreibt Kalzit einen einmaligen **Einrichtungscode** in den Datenordner, und
-das Log sagt, wo er liegt. Das Image hat keine Shell, gib ihn daher mit Kalzit selbst aus:
+das Log sagt, wo er liegt. Das Image hat keine Shell; gib ihn daher mit Kalzit selbst aus:
 
 ```sh
 docker exec kalzit kalzit setup-code
@@ -269,19 +268,19 @@ Kalzit verschlüsselt Passwörter und Tokens von Datenquellen mit einem Schlüss
 kommt er, in dieser Reihenfolge, aus:
 
 1. der Umgebungsvariable `KALZIT_SECRETS_KEY` (Base64 von 32 Bytes);
-2. einem **Docker Secret** namens `kalzit-secrets-key`, eingebunden unter
+2. einem **Docker-Secret** namens `kalzit-secrets-key`, eingebunden unter
    `/run/secrets/kalzit-secrets-key` (das Image liest `/run/secrets` wie systemd-Credentials):
    32 Bytes oder deren Base64. Das ist die bessere Wahl: Ein Secret taucht nicht in
    `docker inspect` auf;
 3. sonst einer Schlüsseldatei `secrets.key` im Volume, mit einer Warnung im Log.
 
 Erzeuge einen Schlüssel mit `openssl rand -base64 32`. Der Schlüssel ist nie Teil des Images.
-Bewahre eine Kopie bei deinen Backups auf: Ohne ihn lassen sich die gespeicherten Geheimnisse der
+Bewahre eine Kopie bei deinen Sicherungen auf: Ohne ihn lassen sich die gespeicherten Geheimnisse der
 Datenquellen nicht entschlüsseln. Unter Linux muss die Secret-Datei im Container für Benutzer 65532
 lesbar sein (Compose bindet sie so ein, wie sie auf dem Host ist):
 `sudo chown 65532 secrets/kalzit-secrets-key && sudo chmod 0400 secrets/kalzit-secrets-key`.
 
-**Den Schlüssel ändern.** Ein Docker Secret ist im Container schreibgeschützt, daher kann Kalzit
+**Den Schlüssel ändern.** Ein Docker-Secret ist im Container schreibgeschützt, daher kann Kalzit
 es nicht selbst ersetzen; `kalzit secrets rotate` verschlüsselt die gespeicherten Geheimnisse mit
 einem neuen Schlüssel, den du ihm gibst, und du tauschst die Datei danach aus. Mit Compose (füge
 jedem `docker compose` ein `-f` mit der Datei hinzu, mit der du gestartet hast, zum Beispiel
@@ -293,11 +292,11 @@ docker compose stop kalzit
 docker compose run --rm -e KALZIT_SECRETS_NEW_KEY="$(cat secrets/kalzit-secrets-key.new)" \
   kalzit secrets rotate
 mv secrets/kalzit-secrets-key secrets/kalzit-secrets-key.old
-mv secrets/kalzit-secrets-key.new secrets/kalzit-secrets-key   # same owner and mode as before
+mv secrets/kalzit-secrets-key.new secrets/kalzit-secrets-key   # gleicher Eigentümer und Modus wie vorher
 docker compose up -d kalzit
 ```
 
-Behalte den alten Schlüssel, solange du Backups von vor der Änderung aufbewahrst; sie brauchen ihn.
+Behalte den alten Schlüssel, solange du Sicherungen von vor der Änderung aufbewahrst; sie brauchen ihn.
 
 ### Datenbank-URL
 
@@ -307,7 +306,7 @@ dieser Reihenfolge:
 
 1. `KALZIT_DATABASE_URL`, wenn es gesetzt und nicht leer ist;
 2. die Datei, die `KALZIT_DATABASE_URL_FILE` nennt;
-3. ein **Docker Secret** namens `kalzit-database-url` (`/run/secrets/kalzit-database-url`);
+3. ein **Docker-Secret** namens `kalzit-database-url` (`/run/secrets/kalzit-database-url`);
 4. `database.url` in `kalzit.toml`.
 
 Die Datei enthält eine Zeile, `postgres://kalzit:<password>@postgres:5432/kalzit`. Zeichen mit
@@ -327,10 +326,10 @@ die Datei für Benutzer 65532 lesbar sein.
 
 ```sh
 cd deploy/docker
-cp example.env .env               # image, version and port
+cp example.env .env               # Image, Version und Port
 mkdir -p secrets
 openssl rand -base64 32 > secrets/kalzit-secrets-key
-password=$(openssl rand -hex 24)  # PostgreSQL only
+password=$(openssl rand -hex 24)  # nur PostgreSQL
 printf '%s' "$password" > secrets/postgres-password
 printf 'postgres://kalzit:%s@postgres:5432/kalzit\n' "$password" > secrets/kalzit-database-url
 sudo chown 65532 secrets/kalzit-secrets-key secrets/kalzit-database-url   # Linux
@@ -339,7 +338,7 @@ docker compose -f compose.postgres.yaml up -d
 docker compose -f compose.postgres.yaml exec kalzit kalzit setup-code
 ```
 
-Beide Dateien verwenden das Docker Secret `kalzit-secrets-key`. Mit PostgreSQL steht das
+Beide Dateien verwenden das Docker-Secret `kalzit-secrets-key`. Mit PostgreSQL steht das
 Datenbankpasswort in keiner Umgebungsvariable: PostgreSQL liest es aus dem Secret
 `postgres-password` (`POSTGRES_PASSWORD_FILE`), Kalzit liest die ganze URL aus dem Secret
 `kalzit-database-url`. `.env` und `secrets/` werden nicht eingecheckt. Kalzit kann PostgreSQL nicht
@@ -356,7 +355,7 @@ abschaltest (`server.http_addr = ""`), schlägt der Health-Check fehl; lass HTTP
 `server.redirect_http_to_https` bleiben `/healthz` und `/readyz` über HTTP erreichbar) oder ersetze
 den Health-Check in deiner Compose-Datei.
 
-`docker stop` sendet SIGTERM: Kalzit nimmt keine Anfragen mehr an, gibt offenen 10 Sekunden und
+`docker stop` sendet SIGTERM: Kalzit nimmt keine Anfragen mehr an, gibt offenen Anfragen 10 Sekunden und
 schließt die Datenbank sauber. Dockers Standard von 10 Sekunden, bevor es den Prozess beendet, ist
 knapp; die Compose-Dateien erlauben 30 (`stop_grace_period`), und `docker stop --time 30` tut
 dasselbe.
@@ -371,9 +370,9 @@ Version (mit Zugriff auf ghcr.io: `docker pull`; sonst lade das Archiv des neuen
 Container neu:
 
 ```sh
-docker pull ghcr.io/mousewerk/kalzit:0.8.6   # needs docker login ghcr.io
+docker pull ghcr.io/mousewerk/kalzit:0.8.6   # braucht docker login ghcr.io
 docker rm -f kalzit
-docker run -d --name kalzit ...   # the same command as before
+docker run -d --name kalzit ...   # derselbe Befehl wie vorher
 ```
 
 Mit Compose: `docker compose pull && docker compose up -d` (nach `docker login ghcr.io`), oder
@@ -419,7 +418,7 @@ Zugriff auf ghcr.io und für Server, die es nicht erreichen:
 |---|---|
 | `kalzit-<version>-image-linux-amd64.tar.gz` | das Image für x86-64, ein gzip-komprimiertes docker-archive |
 | `kalzit-<version>-image-linux-arm64.tar.gz` | das Image für 64-Bit-ARM |
-| `kalzit-<version>-image-SHA256SUMS` | der SHA-256 beider Archive |
+| `kalzit-<version>-image-SHA256SUMS` | die SHA-256 beider Archive |
 | `kalzit-<version>-image-SHA256SUMS.sigstore.json` | die cosign-Signatur der Prüfsummendatei |
 
 Der Release-Workflow signiert die Prüfsummendatei mit cosign auf dieselbe Weise wie das Image: Die
@@ -442,15 +441,15 @@ Eine Prüfsummendatei, die für eine andere Version oder von etwas anderem als d
 signiert wurde, scheitert am ersten Befehl; ein verändertes Archiv am zweiten. cosign lädt
 einmal die Vertrauensbasis von Sigstore; auf einem Rechner ohne Internet prüfe dort, wo cosign sie
 erreicht, oder übergib `--trusted-root <Datei>`. `docker load` und `podman load` prüfen dann
-jede Schicht gegen die `rootfs.diff_ids` der Config des Image, sodass der Config-Digest für das
+jede Schicht gegen die `rootfs.diff_ids` der Config des Images, sodass der Config-Digest für das
 ganze Image steht. Das Image ist danach als
 `ghcr.io/mousewerk/kalzit:$v` (`0.7.4`) da, und die `docker run`- und Compose-Befehle in diesem
 Abschnitt funktionieren damit, sobald sie genau diese Version als Tag verwenden (`KALZIT_VERSION`
 für Compose).
 
 Mit Zugriff auf ghcr.io kannst du ein Archiv auch mit dem cosign-signierten Image selbst
-vergleichen: Das Archiv muss genau ein Image enthalten, und der SHA-256 seiner Config muss gleich
-dem Config-Digest des Image dieser Plattform im signierten Index sein (der Digest ist der, den
+vergleichen: Das Archiv muss genau ein Image enthalten, und die SHA-256 seiner Config muss gleich
+dem Config-Digest des Images dieser Plattform im signierten Index sein (der Digest ist der, den
 `cosign verify` ausgegeben hat, siehe oben):
 
 ```sh
@@ -569,8 +568,7 @@ Wenn `%ProgramData%\Kalzit\kalzit.toml` schon existiert (eine frühere Installat
 Paket sie und überspringt die Seite mit den Einstellungen.
 
 Der Installer übernimmt nichts, was jemand anderes vorbereitet haben könnte, da der Dienst es
-ausführen, wiederherstellen oder ausliefern würde. Die Installation bricht ab, und die Meldung im
-Log des Installers und im Ereignisprotokoll sagt was, wenn:
+ausführen, wiederherstellen oder ausliefern würde. Die Installation bricht ab, und die Meldung im Log des Installers und im Ereignisprotokoll nennt den Grund, wenn:
 
 - `%ProgramData%\Kalzit` existiert, aber andere als Administratoren es ändern dürfen, oder
   `kalzit.toml` nicht von einem Administrator geschrieben wurde;
@@ -673,7 +671,7 @@ ein `kalzit service install` mit `kalzit service uninstall`.
   Ereignisprotokoll beobachten, sie finden. Jeder lokale Benutzer kann das Anwendungsprotokoll
   lesen, und es wird oft an andere Systeme weitergeleitet, während `kalzit.log` nur für
   Administratoren und den Dienst lesbar ist. Ein Eintrag dort ist daher ein kurzer, fester
-  Hinweis: die Stufe, wo in Kalzit es passiert ist, und der Ordner von `kalzit.log`, etwa
+  Hinweis: die Stufe, die Stelle in Kalzit, an der es passiert ist, und der Ordner von `kalzit.log`, etwa
   `Error in kalzit::server. See kalzit.log in C:\ProgramData\Kalzit\data\logs for the details.`
   Der Fehlertext selbst, mit Adressen, Pfaden, Abfragen, Benutzer-IDs oder dem Grund einer
   Ablehnung, bleibt in `kalzit.log`; Abstürze (Panics) werden genauso protokolliert. Eine
@@ -707,17 +705,17 @@ ein `kalzit service install` mit `kalzit service uninstall`.
 
 - **Ein neueres MSI-Paket** (der Standardweg) installiert über das vorherige: Der Dienst stoppt,
   das Programm wird ersetzt, der Dienst startet wieder; `kalzit.toml` und die Daten bleiben. Die
-  neue Version migriert die Datenbank bei ihrem ersten Start, ohne das Backup und die automatische
+  neue Version migriert die Datenbank bei ihrem ersten Start, ohne die Sicherung und die automatische
   Rückkehr des Updaters, sichere also vorher den Datenordner
   ([Sichern und wiederherstellen](backup.md)). Ein älteres Paket als das installierte wird
   abgelehnt. Die Seite Updates (Verwaltung > Updates) sagt dir, wenn ein Release erschienen ist;
-  sie kann es auch für `kalzit update apply` aus einer Eingabeaufforderung mit Administratorrechten
+  sie kann es auch für `kalzit update apply` aus einer PowerShell mit Administratorrechten
   herunterladen und prüfen (`Stop-Service Kalzit`,
   `& "C:\Program Files\Kalzit\kalzit.exe" update apply`, `Start-Service Kalzit`).
 - **Der eingebaute Updater installiert selbst** nur mit `SELFUPDATE=1` (siehe den Hinweis zu
   seinem Risiko oben): Er stoppt den Dienst geordnet, sichert die Datenbank, legt die neue
   `kalzit.exe` an ihren Platz, und der Dienststeuerungs-Manager startet sie wieder. Meldet die neue
-  Version sich nicht als gesund, kehrt Kalzit mit dem Backup zur vorherigen zurück
+  Version sich nicht als gesund, kehrt Kalzit mit der Sicherung zur vorherigen zurück
   ([Anleitung zu Updates](../../operations/de/updates.md)). Einstellungen, Apps zeigt weiter die
   Version, die das MSI-Paket installiert hat; die Seite Updates zeigt die, die läuft.
 

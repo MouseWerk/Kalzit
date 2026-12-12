@@ -13,7 +13,7 @@ jeder sendet, seinen Zeitplan, Format und Empfänger, den nächsten und den letz
 Person, mit deren Rechten er läuft. Filtere nach „Meine“ und „Mit Problemen“ (ausgesetzt oder
 letzter Lauf fehlgeschlagen) oder suche nach Bericht und Dashboard. Ausgesetzte und pausierte
 Berichte sind gedämpft und sagen das in Worten; ein ausgesetzter nennt seinen Grund unter der
-Liste. Das Zeilenmenü bearbeitet, pausiert, sendet jetzt, dupliziert und löscht. Der Eintrag
+Liste. Im Zeilenmenü kannst du bearbeiten, pausieren, jetzt senden, duplizieren und löschen. Der Eintrag
 erscheint mit `reports:read`, solange Berichte für den Server und die Organisation an sind.
 
 - **Neuer Bericht** öffnet den Editor: Name, Dashboard und Panels, Zeitraum und Variablen,
@@ -72,16 +72,16 @@ Organisation. Die API (`/api/orgs/{orgId}/reports`) steht weiter unten.
 ## So sehen die Dateien aus
 
 Die PDF ist A4 quer: ein Deckblatt mit dem Dashboard, dem Zeitraum, den Werten der Variablen und
-dem Zeitpunkt der Erstellung, danach eine Karte je Panel. Jedes Ergebnis behält seine Datenform:
+dem Zeitpunkt der Erstellung, danach eine Karte je Panel. Jedes Ergebnis behält seine Form:
 
 | Ergebnis | In der PDF |
 |---|---|
 | Tabellenergebnis (frame) in einem Zeitreihen-Panel | Linien über die Zeit, bis zu 8 Serien, mit Legende |
-| ... in einem Balken-Panel | Balken je Kategorie, bis zu 24 Kategorien |
-| ... in einem Stat-, Gauge- oder Balken-Gauge-Panel | Der Wert mit dem Reducer und der Einheit des Panels |
-| ... in einem Tabellen-Panel | Die ersten 25 Zeilen, so viele Spalten, wie passen |
+| … in einem Balkendiagramm-Panel | Balken je Kategorie, bis zu 24 Kategorien |
+| … in einem Kennzahl-, Messuhr- oder Balkenanzeige-Panel | Der Wert, berechnet wie im Panel eingestellt (**Wert**), mit seiner Einheit |
+| … in einem Tabellen-Panel | Die ersten 25 Zeilen, so viele Spalten, wie passen |
 | Dokumente | Die ersten Dokumente als eingerückter Baum, bis zu 40 Zeilen, in der eigenen Feldreihenfolge |
-| Graph | Ein statisches Layout mit bis zu 150 Knoten und 2.000 Beziehungen, nach Label gefärbt |
+| Graph | Ein statisches Layout mit bis zu 150 Knoten und 2.000 Kanten, nach Label gefärbt |
 | Trace | Ein Wasserfall mit bis zu 40 Spans in Baumreihenfolge: Dienst und Operation, Start und Dauer im Trace, Fehler in Rot |
 | Text-Panel | Sein Text |
 
@@ -119,7 +119,7 @@ ausgelassen.
   einmal; scheitert auch das, bekommt der Ersteller eine Mail mit dem Grund, höchstens eine je
   Bericht und Tag.
 - Eine geplante Zeit, die verstrich, während kein Server lief, oder ein Lauf, der 15 Minuten nach
-  seiner Zeit noch auf seinen Platz wartet, wird als „übersprungen“ aufgezeichnet und nicht
+  seiner Zeit noch auf seinen Platz wartet, wird als „ausgelassen“ aufgezeichnet und nicht
   nachgeholt. Organisationen kommen reihum dran: Bis zu vier Berichte entstehen gleichzeitig, einer
   je Organisation.
 - **Jetzt senden** stellt sofort einen Lauf in die Warteschlange, mit denselben Prüfungen.
@@ -128,13 +128,13 @@ ausgelassen.
 
 ## Adressen außerhalb der Organisation
 
-Standardmäßig gehen Berichte nur an Mitglieder. Admins der Organisation schalten
+Standardmäßig gehen Berichte nur an Mitglieder. Org-Admins schalten
 `reports.allow_external_recipients` ein und können Adressen auf Mail-Domains beschränken
 (`reports.external_domains`, zum Beispiel `example.com`). Externe Adressen brauchen außerdem die
 öffentliche Adresse des Servers (`server.public_url`). Eine Adresse, die zu einem Konto des Servers
 gehört, wird abgelehnt: Füge die Person über ihr Konto hinzu, damit die Leseprüfung gilt; eine
 Adresse, die später zu einem Konto wird, bleibt bei den Läufen außen vor. Mails an externe
-Adressen enthalten keinen Link in Kalzit außer einer Abmeldung mit einem Klick (der Link unten und
+Adressen enthalten keinen Link zu Kalzit außer einer Abmeldung mit einem Klick (der Link unten und
 die Abmelde-Schaltfläche von Mailprogrammen). Nach dem Abmelden bleibt die Adresse bei den Läufen
 dieses Berichts außen vor. Abmelde-Links funktionieren weiter, nachdem der Secrets-Schlüssel
 gewechselt wurde.
@@ -156,9 +156,9 @@ nicht lesen kannst, erscheinen bei dir nicht. Anlegen, Ändern und Löschen eine
 |---|---|---|
 | `reports.enabled` | an | Aus: Berichte bleiben erhalten, laufen aber nicht und werden nicht gesendet |
 | `reports.max_reports_per_org` | 100 | Berichte, die eine Organisation haben darf |
-| `reports.max_runs_per_org_hour` | 60 | Läufe, die eine Organisation je Stunde starten darf; weitere geplante Läufe werden als übersprungen aufgezeichnet |
+| `reports.max_runs_per_org_hour` | 60 | Läufe, die eine Organisation je Stunde starten darf; weitere geplante Läufe werden als ausgelassen aufgezeichnet |
 | `reports.max_recipients` | 20 | Empfänger je Bericht |
-| `reports.max_attachment_bytes` | 10 MB | Die größten Dateien einer Mail zusammen |
+| `reports.max_attachment_bytes` | 10 MB | Wie groß die Dateien einer Mail zusammen höchstens sein dürfen |
 | `reports.history_retention_days` | 90 | Wie lange Läufe bleiben |
 
 Einstellungen der Organisation: `reports.org_enabled` (an; eine Organisation darf Berichte nur
@@ -185,7 +185,7 @@ Ein Bericht als Body:
 
 ```json
 {
-  "name": "Lager weekly",
+  "name": "Lager wöchentlich",
   "dashboardId": "0192...",
   "panelIds": ["p1", "p4"],
   "timeRange": { "from": "now-1w/w", "to": "now-1w/w" },

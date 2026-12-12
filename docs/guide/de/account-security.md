@@ -17,19 +17,19 @@ Passwort allein niemanden mehr an: Nach dem Passwort fragt Kalzit nach einer die
   Passkeys funktionieren unter der Adresse, unter der du sie hinzugefügt hast; Kalzit muss über
   einen Hostnamen geöffnet werden, nicht über eine IP-Adresse.
 - **Authenticator-App**: eine App auf deinem Handy, die alle 30 Sekunden einen sechsstelligen
-  Code zeigt. Wähle **Einrichten**, scanne den QR-Code (oder tipp den Schlüssel von Hand ein, oder
+  Code zeigt. Wähle **Einrichten**, scanne den QR-Code (oder tippe den Schlüssel von Hand ein, oder
   öffne auf dem Handy den Link in der App) und gib den ersten Code ein. Die Codes wechseln alle
   30 Sekunden; wird einer abgelehnt, warte auf den nächsten und prüfe, ob die Uhrzeit deines
   Handys stimmt.
 - **Wiederherstellungscodes**: zehn Codes, von denen jeder einmal deinen zweiten Faktor ersetzt,
-  zum Beispiel wenn dein Handy verloren ist. Du bekommst sie mit deiner ersten Methode und siehst
+  zum Beispiel wenn du dein Handy verloren hast. Du bekommst sie mit deiner ersten Methode und siehst
   sie nur dann: Lade sie herunter, kopiere oder drucke sie, bewahre sie getrennt von deinem
   Passwort auf und setze den Haken bei „Ich habe die Codes sicher abgelegt“, um weiterzumachen.
   **Neu erstellen** ersetzt den ganzen Satz.
 
-Deine erste Methode fragt zuerst nach deinem Passwort, damit niemand, der einen deiner
+Beim Einrichten deiner ersten Methode fragt Kalzit zuerst nach deinem Passwort, damit niemand, der einen deiner
 angemeldeten Browser übernommen hat, einen eigenen zweiten Faktor einrichten kann. Meldest du dich
-nur über einen Anbieter oder einen Verzeichnisdienst an und hast kein Passwort, bittet sie dich
+nur über einen Anbieter oder einen Verzeichnisdienst an und hast kein Passwort, bittet Kalzit dich
 zuerst, dich erneut anzumelden, außer du hast dich in den letzten fünf Minuten angemeldet. Ist
 dieser Anbieter ein OpenID-Connect-Anbieter (etwa Keycloak, Entra ID oder Authentik), wähle stattdessen
 **Bei … anmelden** mit dem Namen des Anbieters: Der Anbieter fragt erneut nach deiner Anmeldung,
@@ -141,7 +141,7 @@ Ein Zurücksetzen entfernt App, Passkeys und Wiederherstellungscodes der Person 
 überall ab; bei ihrer nächsten Anmeldung richtet sie einen neuen zweiten Faktor ein, wenn einer
 Pflicht ist. Du bestätigst zuerst mit deinem eigenen zweiten Faktor, und du brauchst einen, um
 andere zurückzusetzen. Gib einen Grund für das Audit-Log an. Das Zurücksetzen wird im Audit-Log
-festgehalten, und die Person bekommt eine E-Mail, sobald ein Mailserver eingerichtet ist. Admins
+festgehalten, und die Person bekommt eine E-Mail, wenn ein Mailserver eingerichtet ist. Admins
 einer Organisation können Mitglieder zurücksetzen, die nur zu ihrer Organisation gehören und
 keine Server-Admins sind; für alle anderen braucht es einen Server-Admin. Niemand kann auf diesem
 Weg seinen eigenen zweiten Faktor zurücksetzen.

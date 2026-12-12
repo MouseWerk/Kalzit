@@ -1,8 +1,8 @@
 [English](../README.md) | Deutsch
 
-# Kalzit-Anleitung
+# Kalzit-Handbuch
 
-So arbeitest du mit Kalzit, eine Seite pro Bereich. Die Anleitung beschreibt, was die Oberfläche
+So arbeitest du mit Kalzit, eine Seite pro Bereich. Das Handbuch beschreibt, was die Oberfläche
 heute kann; die [Roadmap in der README](../../../README.md#roadmap) nennt, was noch kommt. Die
 Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 
@@ -24,8 +24,8 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [Graph-Algorithmen und Pfade](graph-algorithms.md) | Zentralität, Communities, Ähnlichkeit, Pfade, Strukturen und vorgeschlagene Kanten als Schritte; wo sie rechnen; Schnellaktionen auf der Zeichenfläche |
 | [Einen Graphen filtern](graph-filters.md) | Die Filterleiste der Graph-Panels: Bereiche, Werte-Listen und Zeiträume, Abblenden oder Ausblenden, wo Filter bleiben |
 | [Zeit im Graphen](graph-time.md) | Die Zeitleiste der Graph-Panels: woher die Zeit kommt, Bereich, Stichtag und Unterschied, Lebensdauern, Abspielen, dem Dashboard folgen |
-| [Explore](explore.md) | Freie Abfragen je Datenquellen-Typ (auch Cypher und GSQL), die drei Datenformen, Schritte und Graph-Schritte, zum Dashboard hinzufügen |
-| [Abfragesprachen für Einsteiger](query-languages.md) | Was jede Datenquelle enthält, kleine lesende Beispielabfragen je Sprache (SQL, PromQL, Flux und InfluxQL, LogQL, Lucene und JSON-DSL, MongoDB-Pipelines, Cypher, GSQL), Dateien und HTTP-JSON, und wie Zeitraum und Variablen wirken |
+| [Explore](explore.md) | Freie Abfragen je Datenquellen-Typ (auch Cypher und GSQL), die drei Formen, Schritte und Graph-Schritte, zum Dashboard hinzufügen |
+| [Abfragesprachen für Einsteiger](query-languages.md) | Was jede Datenquelle enthält, kleine lesende Beispielabfragen je Sprache (SQL, PromQL, Flux und InfluxQL, LogQL, Lucene und Query-DSL, MongoDB-Pipelines, Cypher, GSQL), Dateien und HTTP-JSON, und wie Zeitraum und Variablen wirken |
 | [Auswertungen](saved-analyses.md) | Abfragen aus Explore speichern, die Liste unter Explore, verknüpfte Dashboard-Panels, Versionen und Konflikte |
 | [Graph-Muster](graph-patterns.md) | Der Muster-Baukasten für Neo4j, Memgraph und TigerGraph, Variablen und eingefügte Werte, Suchvorlagen, das Schema als Graph und der Abfrageplan |
 | [Graph-Erkundungen](graph-explorations.md) | Speichern, was du in einem Graphen erkundet hast (Neo4j, Memgraph), wieder öffnen, Notizen, Snapshots und ihr Unterschied, Teilen |
@@ -39,13 +39,13 @@ Bezeichnungen sind so geschrieben, wie die deutsche Oberfläche sie zeigt.
 | [ArangoDB](arangodb.md), [Gremlin](gremlin.md), [Couchbase](couchbase.md) | Verbinden, der Benutzer nur mit Leserechten und die Prüfungen, Abfragen mit Variablen, Ergebnisse als Graphen oder Dokumente, Schema und Explore |
 | [Jira](jira.md) | Jira Cloud und Data Center: Anmeldung mit API-Token oder persönlichem Zugriffstoken, JQL mit maskierten Variablen, Vorgänge, Zeitreihe, Sprints und Arbeitsprotokolle, Grenzen |
 | [Zabbix](zabbix.md) | Verbinden mit einem API-Token, die lesenden Methoden, Item-Verlauf über Key oder Item-ID, der neueste Wert, Variablen |
-| [Traces](traces.md) | Die Form `trace` von Tempo und Jaeger, Span-Tabelle und Service-Karte als Schritte, Suchergebnisse, Alerts und Exporte von Traces |
+| [Traces](traces.md) | Die Form `trace` von Tempo und Jaeger, Span-Tabelle und Dienstkarte als Schritte, Suchergebnisse, Alerts und Exporte von Traces |
 | [Data-Warehouses](warehouses.md) | BigQuery, Snowflake und Databricks SQL: Rollen nur zum Lesen, Anmeldung (Schlüssel eines Dienstkontos, Workload-Identität, Schlüsselpaar, Zugriffstoken, OAuth), Kosten und Probelauf, Abfragen und Makros, Fehlersuche |
 | [Plugins](plugins.md) | Datenquellen- und Panel-Plugins aus einer Datei oder dem signierten Katalog installieren, die Prüfungen und Rechte, Status, Log, Sandbox und Netzwerk eines Plugins, vertrauenswürdige Schlüssel, unsignierte Plugins, Sperren je Organisation, Panels aus Plugins |
 | [KI](ai.md) | KI mit einem Anbieter einschalten, ein Anbieter je Funktion, Grenzen, der eigene Anbieter der Organisation, was die KI von einer Datenquelle lesen darf, der Hinweis bei der ersten Nutzung, Erklären, Entwerfen und Zusammenfassen, Fragen (Chat über deine Daten) mit Verlauf und Aufbewahrung |
 | [Anmeldung und Sicherheit](account-security.md) | Dein zweiter Faktor (Passkeys, Authenticator-App, Wiederherstellungscodes), der zweite Schritt der Anmeldung, einen zweiten Faktor auf dem Server und je Organisation verlangen, den zweiten Faktor einer Person zurücksetzen |
 | [Verwaltung](administration.md) | Organisationen, Mitglieder, Teams, Rollen und Rechte, Audit-Log, Servereinstellungen, Updates |
-| [TypeScript-SDK](sdk-typescript.md) | Der typisierte Client für Node und Browser: Token von Dienstkonten, Dashboards, Datenquellen, Abfragen in ihrer Datenform, Alerts |
+| [TypeScript-SDK](sdk-typescript.md) | Der typisierte Client für Node und Browser: Token von Dienstkonten, Dashboards, Datenquellen, Abfragen in ihrer Form, Alerts |
 | [Go-SDK](sdk-go.md) | Derselbe Client in Go |
 | [Provisioning als Code](provisioning.md) | Dashboards, Datenquellen, Rollen und Alert-Regeln als Dateien: Sätze, das Dateiformat, Verweise auf Geheimnisse, `kalzit provision plan`, `apply` und `export`, schreibgeschützte Ressourcen, Entsperren, Abweichungen |
 | [Grafana-Dashboards importieren](grafana-import.md) | Was der Import übernimmt, annähert und auslässt, der Bericht, die Zuordnung der Datenquellen, `kalzit provision import-grafana` |

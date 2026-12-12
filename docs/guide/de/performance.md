@@ -12,7 +12,7 @@ erneut öffnest, zu ihm zurückwechselst oder ein anderes Panel dasselbe fragt, 
 aus dem Speicher statt aus der Datenbank.
 
 - **Pro Person.** Eine Antwort wird für die Person behalten, die sie ausgeführt hat. Niemand sieht
-  je eine Antwort, die mit den Rechten eines anderen entstanden ist: Jede Person hat ihre eigenen
+  je eine Antwort, die mit den Rechten einer anderen Person entstanden ist: Jede Person hat ihre eigenen
   Einträge, und Kalzit prüft deine Rechte bei jedem Laden, bevor es in den Cache schaut.
 - **Aktualisieren fragt die Datenbank.** Die Schaltfläche **Aktualisieren** eines Dashboards führt
   die Abfragen immer in ihren Quellen aus und behält die neuen Antworten. Das Öffnen eines
@@ -22,7 +22,7 @@ aus dem Speicher statt aus der Datenbank.
   eine Antwort teilen. Der Schritt ist das Intervall des Panels, mindestens eine Sekunde und
   höchstens so lange, wie die Quelle Antworten behält. Der neueste Punkt kann also bis zu einen
   Schritt alt sein; mit dem Standard höchstens eine Minute.
-- **Live bleibt live.** Live-Updates (Change Streams und das Abfragen live aktualisierter
+- **Live bleibt live.** Die Live-Aktualisierung (Change Streams und das Abfragen live aktualisierter
   Dashboards), Exporte, Anmerkungen und Feldverteilungen fragen immer die Quelle.
 - **Nur Antworten.** Fehler und Zeitüberschreitungen werden nie behalten: Das nächste Laden
   versucht es erneut.
@@ -61,13 +61,13 @@ behaltenen Antworten der Organisation sofort.
 
 ## Sehen, was passiert ist
 
-Die Ansicht **Untersuchen** eines Panels (und der Tab **Untersuchen** in Explore) sagt pro Abfrage,
+Die Ansicht **Untersuchen** eines Panels (und der Reiter **Untersuchen** in Explore) sagt pro Abfrage,
 ob die Antwort aus dem Abfrage-Cache kam und wie alt sie ist, oder dass sie in der Datenquelle lief
 und wie lange sie behalten wird. API-Clients lesen den Header `X-Kalzit-Cache` (`hit`, `miss`,
 `refresh` oder `off`) und den Teil `cache` jeder Antwort; `Cache-Control: no-cache` fragt die
 Quellen direkt ([API](../../api/datasources.md#query-cache)).
 
-## Weitere Limits, die den Server ansprechbar halten
+## Weitere Grenzen, die den Server reaktionsschnell halten
 
 - Jede Abfrage hat ein Zeitlimit (standardmäßig 30 s) und ein Zeilenlimit (100.000), pro Quelle
   innerhalb des Maximums des Servers ([Datenquellen](data-sources.md#grenzen-für-jede-quelle)).

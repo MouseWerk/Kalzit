@@ -21,7 +21,7 @@ Abfrage, die noch nicht gespeichert ist:
   Visualisierung.
 - **Zeitraum mitspeichern** ist standardmäßig aus: Die Auswertung öffnet sich dann mit dem gerade
   eingestellten Zeitraum, und ein Dashboard-Panel verwendet den Zeitraum des Dashboards.
-  Eingeschaltet wird der verwendete Zeitraum mit ihr gespeichert.
+  Schaltest du es ein, wird der verwendete Zeitraum mit ihr gespeichert.
 
 Nach dem Speichern zeigt Explore Ablage und Namen der Auswertung über der Werkzeugleiste,
 „Gespeichert … von dir“ neben den Schaltflächen und eine neutrale Markierung **Geändert**, sobald
@@ -31,7 +31,7 @@ bietet:
 
 | Eintrag | Was er tut |
 |---|---|
-| Speichern unter… (Strg+Umschalt+S) | Eine Kopie unter neuem Namen und an neuer Ablage; Explore arbeitet mit der Kopie weiter |
+| Speichern unter… (Strg+Umschalt+S) | Eine Kopie unter neuem Namen und in einer anderen Ablage; Explore arbeitet mit der Kopie weiter |
 | Umbenennen und Beschreibung | Nur Name und Beschreibung; nicht gespeicherte Änderungen an der Abfrage bleiben ungespeichert |
 | Verschieben… | Eine andere Ablage, mit derselben Sichtbarkeitszeile wie im Speicherdialog |
 | Versionen und Verlauf | Jedes Speichern; vergleiche eines mit der aktuellen Version oder stelle es als neue Version wieder her |
@@ -69,9 +69,9 @@ Ablagen suchen** und **Filter zurücksetzen**.
 ![Die Liste der Auswertungen mit Ablage, Datenquelle, Eigentümer, den Dashboards, die sie verwenden, und der letzten Änderung](../../screenshots/analyses.png)
 
 **Öffnen** und der Name öffnen die Auswertung in Explore, wenn du ihre Datenquelle abfragen darfst.
-Ohne dieses Recht (Betrachter, oder eine Quelle, die nicht für dich freigegeben ist) öffnen sie sie
+Ohne dieses Recht (als Betrachter oder bei einer Quelle, die nicht für dich freigegeben ist) öffnen sie sie
 **zum Ansehen und Ausführen**: Die Seite zeigt Titel, Beschreibung, Ablage, Datenquelle und
-Zeitraum (den mitgespeicherten, oder wähle einen anderen), führt die gespeicherten Abfragen so aus,
+Zeitraum (den mitgespeicherten oder einen, den du wählst), führt die gespeicherten Abfragen so aus,
 wie sie gespeichert sind, und zeichnet das Ergebnis mit seinen Schritten und seiner
 Visualisierung; **Erneut ausführen** führt sie noch einmal aus, **Versionen und Verlauf** listet
 ihre Speicherstände. Hat die Quelle mehr Dokumente, als das Ergebnis zeigt, hängt **Weitere

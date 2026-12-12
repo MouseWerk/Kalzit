@@ -2,8 +2,7 @@
 
 # Verwaltung
 
-Organisationen, Mitglieder, Teams, Rollen, das Audit-Log, Server-Einstellungen und Updates. Bereiche
-erscheinen nur für die, die sie öffnen dürfen. API: [access](../../api/access.md),
+Organisationen, Mitglieder, Teams, Rollen, das Audit-Log, Server-Einstellungen und Updates. Jeder Bereich erscheint nur für Personen, die ihn öffnen dürfen. API: [access](../../api/access.md),
 [settings and dashboards](../../api/settings-dashboards.md) und [updates](../../api/updates.md).
 
 **Verwaltung** in der Gruppe **Organisation** listet die Bereiche, aufgeteilt in **Organisation**
@@ -85,7 +84,7 @@ Organisation kann ihre nur senken.
 - Eine Organisation behält immer mindestens einen Eigentümer. Du kannst eine Rolle nur vergeben und
   ein Mitglied nur ändern oder entfernen, wenn du dessen Rechte selbst hast.
 - Das Menü eines Mitglieds (**Mehr zu …**) hat **Passwort-Link senden**: Das Mitglied bekommt
-  dieselbe Mail wie mit **Passwort vergessen?**. Dafür braucht es einen Mailserver.
+  dieselbe Mail wie mit **Passwort vergessen?**. Dafür braucht Kalzit einen Mailserver.
 - Die Liste zeigt, woher jede Mitgliedschaft kommt (eine Einladung, von Hand hinzugefügt, SCIM
   oder eine Gruppe eines Anbieters), und markiert Server-Admins und technische Konten
   (**Technisch**). **Mit Entfernten** listet von Hand entfernte Personen, die noch in einer Gruppe
@@ -96,7 +95,7 @@ Organisation kann ihre nur senken.
 ### Einladungen
 
 **Einladen** nimmt eine oder mehrere E-Mail-Adressen (getrennt durch Komma, Leerzeichen oder
-Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tage und einmal.
+Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tage lang und nur einmal.
 
 - Mit einem Mailserver (Einstellungen > E-Mail) schickt Kalzit jeder Person eine Mail in ihrer
   Sprache (oder der Standardsprache des Servers) mit dem Link; nichts darin verfolgt, wer sie liest.
@@ -106,8 +105,7 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
   Rolle und Team, wer eingeladen hat, bis wann sie gilt und wie ihre Mail ankam (**Zugestellt** oder
   **Abgewiesen** mit der Antwort des Mailservers). **Link kopieren** kopiert einen offenen Link
   erneut; **Erneut senden** erzeugt einen neuen Link (der alte funktioniert nicht mehr) und startet
-  die sieben Tage neu; **Widerrufen** zieht sie zurück. Abgelaufene Einladungen kannst du erneut
-  einladen oder entfernen.
+  die sieben Tage neu; **Widerrufen** zieht sie zurück. Bei abgelaufenen Einladungen kannst du die Person erneut einladen oder die Einladung entfernen.
 - Links zeigen auf die öffentliche Adresse des Servers (`server.public_url` in `kalzit.toml` oder
   `KALZIT_SERVER_PUBLIC_URL`); ohne sie erzeugt Kalzit keine Links und sagt das.
 - Jede Einladung, jedes erneute Senden, jeder Widerruf, jeder kopierte Link, jede abgewiesene Mail
@@ -129,8 +127,7 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
   [Dashboards](dashboards.md#team-bereiche-und-eigentümer-teams)). Mitglieder zu so einem Team
   hinzufügen dürfen seine Team-Admins und Admins; tut es ein Admin, steht das im Audit-Log.
 - Beim Löschen eines Teams fragt Kalzit, wer übernimmt, was ihm gehört: ein anderes Team oder die
-  Organisation. Geht es an die Organisation, bleiben Inhalte mit „Nur Team“ für alle außer Admins
-  und Freigaben verborgen, bis ein Admin anders entscheidet.
+  Organisation. Geht es an die Organisation, bleiben Inhalte mit „Nur Team“ für alle außer Admins und Personen mit eigenem Zugriff verborgen, bis ein Admin anders entscheidet.
 
 ## Rollen und Rechte
 
@@ -139,7 +136,7 @@ Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tag
 | Rolle | Darf |
 |---|---|
 | Betrachter | Dashboards, Ordner und Auswertungen öffnen und ihre Daten über die gespeicherten Abfragen sehen; Alert-Zustände und Teams sehen |
-| Bearbeiter | Alles, was ein Betrachter darf, und zusätzlich Dashboards anlegen, ändern, löschen und freigeben, Ordner verwalten, eigene Abfragen in Explore ausführen und Datenquellen lesen, Auswertungen speichern, Daten exportieren, Anmerkungen setzen, Alert-Regeln und Stummschaltungen schreiben, Berichte anlegen, Mitglieder sehen |
+| Bearbeiter | Alles, was ein Betrachter darf, und zusätzlich Dashboards anlegen, ändern, löschen und teilen, Ordner verwalten, eigene Abfragen in Explore ausführen und Datenquellen lesen, Auswertungen speichern, Daten exportieren, Anmerkungen setzen, Alert-Regeln und Stummschaltungen schreiben, Berichte anlegen, Mitglieder sehen |
 | Admin | Alles außer die Organisation löschen und API-Tokens Rechte ändern lassen (`rights:automate`) |
 | Eigentümer | Alles |
 
@@ -149,8 +146,7 @@ und Weitere. Beispiele
 für Rechte: `dashboards:read`, `dashboards:write`, `dashboards:share`, `folders:permissions`,
 `datasources:query`, `datasources:write`, `data:export`, `annotations:write`, `audit:read`,
 `settings:write`. Du kannst nur Rechte vergeben, die du selbst hast, und die Rechte, die nur
-Eigentümer haben, können nicht Teil einer eigenen Rolle sein. Eine Rolle, die noch Mitgliedern
-gegeben ist, lässt sich nicht löschen.
+Eigentümer haben, können nicht Teil einer eigenen Rolle sein. Eine Rolle, die noch an Mitglieder vergeben ist, lässt sich nicht löschen.
 
 Über Rollen hinaus gibt **Zugriff…** an einem Ordner, Dashboard oder einer Datenquelle Benutzern,
 Teams oder Rollen **Darf ansehen / Darf bearbeiten / Darf verwalten** (Datenquellen: **Darf abfragen
@@ -200,7 +196,7 @@ kürzeren Zeitraum oder einen Filter.
 - **Meistgesehene Dashboards**, **Langsamste Panels** (Median und 95. Perzentil ihrer Laufzeit),
   **Fehleranfällige Panels** (nach dem Anteil fehlgeschlagener Läufe) und **Datenquellen** mit ihren
   Abfragen, Fehlern (Zeitüberschreitungen, abgelehnt, Fehler der Quelle), Laufzeiten und
-  Cache-Trefferquote. Jedes Dashboard, Panel und jede Datenquelle verlinkt auf sich selbst.
+  Cache-Trefferquote. Jeder Eintrag verlinkt auf sein Dashboard, Panel oder seine Datenquelle.
 - **Ungenutzte Dashboards**: Dashboards, die in den letzten 30 oder 90 Tagen niemand geöffnet hat,
   nie geöffnete zuerst.
 
@@ -304,8 +300,7 @@ Passwörter unter **Benutzer**.
 
 Über geprüfte Optionen, nie eigenes CSS: **Standard-Modus** mit einer hellen und einer dunklen
 Standard-Variante, **Akzentfarbe** (acht geprüfte
-Farben oder **Eigene…** als `#rrggbb`, wenn ihr Kontrast hoch genug ist: 3:1 gegen die helle und
-die dunkle Seite und 4,5:1 für die Beschriftung), **Produktname**, **Logo** (PNG, JPEG oder WebP,
+Farben oder **Eigene…** als `#rrggbb`, wenn ihr Kontrast hoch genug ist: 3:1 gegen den hellen und den dunklen Hintergrund und 4,5:1 für die Beschriftung), **Produktname**, **Logo** (PNG, JPEG oder WebP,
 höchstens 256 KiB; in der Seitenleiste, auf der Anmeldeseite und als Symbol im Browser-Tab;
 Hochladen, Ersetzen und Entfernen lassen sich rückgängig machen), Dichte (Kompakt, Ausgewogen,
 Großzügig), Schriftgröße, Startseite, Zeitzone, erster Wochentag und regionales Format, mit einer
@@ -315,7 +310,7 @@ das ändern nur Organisations-Admins, und jede Person kann auf der Kontoseite tr
 Format wählen.
 
 Die **Anmeldeseite** kann einen eigenen **Begrüßungstext** (bis zu 280 Zeichen) und einen
-**Hinweis** (bis zu 2000) zeigen, mit fett, kursiv und Links.
+**Hinweis** (bis zu 2.000) zeigen, mit Fett, Kursiv und Links.
 
 Auf Bildschirmen ab 1024 px Breite steht neben dem Anmeldeformular eine Fläche mit einem Bild: ein
 Kalzit-Kristall mit den Linien einer Tabelle, eines Dokuments und eines Graphen. Hinter dem
@@ -482,8 +477,7 @@ Release-Schlüssel, der Kommandozeile und der Wiederherstellung, steht in der
 
 Die Online-Installation läuft unter Linux mit systemd automatisch (wenn das Dienstkonto die
 Programmdatei ersetzen darf). Anderswo, etwa unter Windows, lädt Kalzit die Version herunter, prüft
-sie und zeigt den Befehl, den du bei gestopptem Kalzit ausführst (`kalzit update apply`); der
-nächste Start prüft sich selbst und kehrt von selbst zurück, wenn er nicht gesund ist. In einem
+sie und zeigt den Befehl, den du bei gestopptem Kalzit ausführst (`kalzit update apply`); beim nächsten Start prüft sich Kalzit selbst und kehrt von selbst zur vorigen Version zurück, wenn es nicht gesund ist. In einem
 Container aktualisierst du das Image.
 
 ### Offline
@@ -507,7 +501,7 @@ Online-Update installiert.
   (**Erfolgreich**, **Zurückgesetzt** oder **Abgebrochen, nichts geändert**). **Zu dieser Version
   zurückkehren** stellt eine behaltene frühere Version wieder her; hat sich das Datenbankschema
   seitdem geändert, ersetzt die Sicherung, die beim Verlassen dieser Version entstand, die
-  Datenbank, und spätere Änderungen gehen verloren, wonach Kalzit vorher fragt. Auf der
+  Datenbank, und spätere Änderungen gehen verloren; Kalzit fragt vorher nach. Auf der
   Kommandozeile `kalzit update rollback <version>` bei gestopptem Kalzit.
 - Sichere den Secrets-Schlüssel zusammen mit der Datenbank; siehe
   [Sichern und wiederherstellen](backup.md).

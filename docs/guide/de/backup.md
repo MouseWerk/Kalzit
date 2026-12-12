@@ -20,7 +20,7 @@ Mit `backups.schedule_enabled` und einem gespeicherten Sicherungsziel legt der S
 Servern der leitende Server) alle `backups.interval_hours` Stunden eine Sicherung an: eine Datei
 `kalzit-backup-<UTC-Zeit>.zip.enc` mit einer konsistenten Kopie der Datenbank (SQLite), `acme/`,
 `plugins/` und `kalzit.toml`. Sie ist mit dem Secrets-Schlüssel verschlüsselt (`backups.encrypt`,
-standardmäßig an; ohne Verschlüsselung bleibt `kalzit.toml` draußen, da sie Geheimnisse enthalten kann) und enthält den Schlüssel selbst nie: Bewahr ihn getrennt auf, wie unten
+standardmäßig an; ohne Verschlüsselung bleibt `kalzit.toml` draußen, da sie Geheimnisse enthalten kann) und enthält den Schlüssel selbst nie: Bewahre ihn getrennt auf, wie unten
 beschrieben. Ziel ist ein Ordner, den ein Admin in `backups.allowed_dirs` erlaubt hat (nie der
 Datenordner), oder ein Bucket eines S3-kompatiblen Speichers (Amazon S3, MinIO, Ceph, Garage;
 Kalzit legt den Bucket nie an). Gespeichert wird das Ziel erst nach einem bestandenen
@@ -76,7 +76,7 @@ im Datenordner zum Vergleich; die gültige Konfiguration wird nie überschrieben
 | Was | Wo | Warum |
 |---|---|---|
 | Die Datenbank | SQLite: `kalzit.db` im Datenordner (während des Betriebs mit `kalzit.db-wal` und `kalzit.db-shm`). PostgreSQL: die Datenbank in `database.url` | Alles, was du in Kalzit angelegt hast: Organisationen, Personen, Dashboards, Datenquellen, Einstellungen, das Audit-Log; Passwörter und Tokens der Datenquellen verschlüsselt |
-| Der Secrets-Schlüssel | `KALZIT_SECRETS_KEY`, die systemd credential `kalzit-secrets-key` (deb und rpm legen sie in `/etc/credstore.encrypted/` oder `/etc/credstore/` ab), das Docker-Secret `kalzit-secrets-key` oder eine Schlüsseldatei im Datenordner (`secrets.key` unter Linux, `secrets.key.dpapi` unter Windows) | Ohne ihn lassen sich die gespeicherten Passwörter, Tokens, Schlüssel der KI-Anbieter, das Passwort des Mailservers und die ACME-Dateien nicht entschlüsseln |
+| Der Secrets-Schlüssel | `KALZIT_SECRETS_KEY`, das systemd-Credential `kalzit-secrets-key` (deb und rpm legen es in `/etc/credstore.encrypted/` oder `/etc/credstore/` ab), das Docker-Secret `kalzit-secrets-key` oder eine Schlüsseldatei im Datenordner (`secrets.key` unter Linux, `secrets.key.dpapi` unter Windows) | Ohne ihn lassen sich die gespeicherten Passwörter, Tokens, Schlüssel der KI-Anbieter, das Passwort des Mailservers und die ACME-Dateien nicht entschlüsseln |
 | `acme/` im Datenordner | `account-<hash>.enc` und `certificate.enc` | Das ACME-Konto und das Zertifikat, das Kalzit bestellt hat, verschlüsselt mit dem Secrets-Schlüssel. Bei mehreren Servern auf PostgreSQL liegt das Zertifikat auch in der Datenbank |
 | `plugins/` im Datenordner | Die installierten Plugin-Pakete, entpackt | Die Datenbank führt die Plugins auf; bei SQLite gibt es die Pakete nur hier. Bei mehreren Servern auf PostgreSQL liegen sie auch in der Datenbank |
 | `kalzit.toml` | `/etc/kalzit/kalzit.toml` (Pakete), `%ProgramData%\Kalzit\kalzit.toml` (Windows) oder die Datei, mit der du Kalzit startest | Adressen, HTTPS, Proxys, die Datenbank-URL |
@@ -143,7 +143,7 @@ docker run --rm -v kalzit-data:/data:ro -v "$PWD":/backup alpine \
 docker start kalzit
 ```
 
-Compose stellt den Namen das Projekt voran (standardmäßig den Namen des Ordners): Das Volume heißt
+Compose setzt den Projektnamen davor (standardmäßig den Ordnernamen): Das Volume heißt
 dann zum Beispiel `kalzit_kalzit-data` und der Container `kalzit-kalzit-1`; `docker volume ls` und
 `docker compose ps` zeigen sie.
 
@@ -225,7 +225,7 @@ und nach jeder Änderung daran, wie du sicherst:
    `kalzit.toml`, wenn die Testmaschine einen anderen Namen hat, und halte sie von deinen
    produktiven Datenquellen fern, wenn ein Testlauf sie nicht abfragen soll.
 3. Starte Kalzit und prüfe:
-   - Du kannst dich anmelden, und Dashboards, Ordner und Auswertungen sind da;
+   - du kannst dich anmelden, und Dashboards, Ordner und Auswertungen sind da;
    - **Verbindung testen** bei einer Datenquelle mit Passwort gelingt (der Schlüssel stimmt);
    - Einstellungen > Plugins führt die Plugins als laufend auf;
    - das Audit-Log endet zum Zeitpunkt der Sicherung;

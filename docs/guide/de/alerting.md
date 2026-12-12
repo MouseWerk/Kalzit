@@ -21,7 +21,7 @@ die Organisation an ist, mit der Zahl der feuernden Regeln daneben. Es hat fünf
 1. Eine Datenquelle muss für Alerting freigegeben sein: **Für Alerting freigeben** im Abschnitt
    **Alerting** der Quelle. Das darf, wer Datenquellen bearbeiten darf (Admins). Ohne Freigabe
    lässt sich auf dieser Quelle keine Regel speichern.
-2. Ein Kontaktpunkt für die Meldungen (ein Admin der Organisation legt ihn an, siehe unten). Eine
+2. Ein Kontaktpunkt für die Meldungen (ein Org-Admin legt ihn an, siehe unten). Eine
    Regel ohne Kontaktpunkt wird ausgewertet, sendet aber nichts.
 3. Eine Regel: aus einem Panel (Panel-Menü > **Alert-Regel erstellen**), über **Neue Regel** auf
    der Seite Regeln oder durch Duplizieren.
@@ -41,14 +41,14 @@ Eine Regel hat drei Teile, alle als sichtbare Schritte im Editor, wie die Schrit
   Werte, die in der Regel gespeichert sind. Eine Regel hält eine eigene Kopie der Abfrage. Stammt
   sie aus einem Panel und ändert sich dessen Abfrage später, sagt der Editor das und bietet
   **Abfrage übernehmen** an.
-- **Reduzieren**: macht aus dem Ergebnis je nach Datenform eine Zahl je Instanz. Nichts wird
+- **Reduzieren**: macht aus dem Ergebnis je nach Form eine Zahl je Instanz. Nichts wird
   stillschweigend umgewandelt: Willst du Dokumente als Tabelle reduzieren, setz zuerst den
   sichtbaren Schritt **In Tabelle projizieren** davor (siehe
   [Dokumente als Tabelle](calculated-fields.md#dokumente-als-tabelle)).
 - **Bedingung**: vergleicht die Zahl mit festen Werten: größer als, größer gleich, kleiner als,
   kleiner gleich, gleich, ungleich, außerhalb von oder innerhalb von (zwei Grenzen).
 
-| Datenform | Reduzieren | Instanzen |
+| Form | Reduzieren | Instanzen |
 |---|---|---|
 | `frame` | `last`, `min`, `max`, `mean`, `sum` oder `count` je Serie (bei langen Tabellen je Label-Kombination); `last` nimmt den Wert mit dem jüngsten Zeitstempel, ohne Zeitfeld die letzte Zeile | Eine je Serie, mit ihren Labels |
 | `documents` | Die Anzahl der Dokumente oder ein Feldwert über einen Feldpfad wie `$.queue.depth` mit `first`, `min`, `max`, `mean` oder `sum`; Dokumente ohne das Feld zählen nicht mit, ein Feld mit Text ergibt den Zustand Fehler | Eine je Regel |
@@ -77,14 +77,14 @@ Fortsetzen beginnen sie bei OK.
 | Ausstehend | Die Bedingung ist erfüllt, aber noch nicht so lange wie die „für“-Dauer |
 | Feuert | Die Bedingung ist die „für“-Dauer lang erfüllt; das wird gemeldet |
 | Keine Daten | Die Abfrage lieferte nichts zum Reduzieren (wenn die Regel so eingestellt ist) |
-| Fehler | Die Auswertung ist fehlgeschlagen: Abfragefehler, Zeitlimit, falsche Datenform, ein Feld ohne Zahl, eine Datenquelle ohne Freigabe oder ein von der Quelle abgeschnittenes Ergebnis |
+| Fehler | Die Auswertung ist fehlgeschlagen: Abfragefehler, Zeitlimit, falsche Form, ein Feld ohne Zahl, eine Datenquelle ohne Freigabe oder ein von der Quelle abgeschnittenes Ergebnis |
 
 Pausiert und Stumm erscheinen daneben. Zustände stehen immer als Text, die Farbe ist nur ein
 Zusatz. Kehrt eine feuernde Instanz zu OK zurück, geht das Behoben als eigene Nachricht raus.
 
 ## Kontaktpunkte
 
-Ein Kontaktpunkt sagt, wohin Meldungen gehen. Anlegen und ändern dürfen Organisations-Admins
+Ein Kontaktpunkt sagt, wohin Meldungen gehen. Anlegen und ändern dürfen Org-Admins
 (`alerts:contacts`); alle mit `alerts:read` sehen sie in Kurzform.
 
 | Art | Was sie braucht | Hinweise |
@@ -161,7 +161,7 @@ Eine Richtlinie hat:
   Änderungen, Erinnerungen und das Behoben. Eine Stummschaltung aller feuernden Instanzen hält die
   Eskalation an.
 
-Admins legen Richtlinien an, bearbeiten, verschieben (Zeilenmenü oder Ziehen), duplizieren und
+Org-Admins legen Richtlinien an, bearbeiten, verschieben (Zeilenmenü oder Ziehen), duplizieren und
 löschen sie. Alle mit `alerts:read` können den Baum öffnen, die aktiven Gruppen jeder Richtlinie
 sehen und **Weg prüfen** nutzen: Gib Labels ein oder wähle eine Regel, um zu sehen, welche Wege
 sie nähmen. Eine Organisation darf bis zu 100 Richtlinien haben, fünf Ebenen tief.
@@ -191,7 +191,7 @@ Zeitraum (letzte Stunde bis letzte 30 Tage), Regel, Zustand, Label und Art (Zust
 Zustellungen). Eine Zustellung zeigt den Kontaktpunkt und das Ergebnis: zugestellt, keine Antwort
 innerhalb von 10 Sekunden, Adresse abgelehnt, keine Verbindung, nicht gesendet, weil die Meldungen
 je Stunde der Organisation aufgebraucht sind, und weitere. Der Verlauf bleibt standardmäßig 90
-Tage. Panels mit Regeln zeigen ein Abzeichen, eine gestrichelte Schwellenwert-Linie und eine
+Tage. Panels mit Regeln zeigen ein Badge, eine gestrichelte Schwellenwert-Linie und eine
 ruhige Fläche für die Zeit, in der eine Regel gefeuert hat; die beiden letzten kannst du im
 Panel-Menü ausblenden.
 
@@ -227,7 +227,7 @@ Kontaktpunkte zeigen Empfänger nur als Anzahl (oder gekürzt) und Webhooks nur 
 Server-Admins setzen die Grenzen unter Alerting in den Servereinstellungen; Organisationen dürfen
 sie nur strenger machen. Standardmäßig: höchstens 500 Regeln und 50 Kontaktpunkte je
 Organisation, 100 Instanzen je Regel, 5 Kontaktpunkte je Regel, 200 aktive und geplante
-Stummschaltungen, 1000 Nachrichten je Stunde und 90 Tage Verlauf. Auf dem Server laufen höchstens
+Stummschaltungen, 1.000 Nachrichten je Stunde und 90 Tage Verlauf. Auf dem Server laufen höchstens
 8 Auswertungen gleichzeitig, 4 je Organisation und 2 je Datenquelle (eine Datenquelle darf in
 ihrem Abschnitt **Alerting** weniger einstellen). Eine Regel, die vor ihrem nächsten Takt nicht
 starten kann, lässt ihn aus; die Regel zeigt „N Auswertungen ausgelassen“.
