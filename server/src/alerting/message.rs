@@ -472,7 +472,7 @@ pub fn error_text(e: &EvalError, lang: Lang) -> String {
     let de = lang == Lang::De;
     match e {
         EvalError::QueryFailed => if de { "Abfrage fehlgeschlagen" } else { "query failed" }.into(),
-        EvalError::Timeout => if de { "Zeitlimit überschritten" } else { "timed out" }.into(),
+        EvalError::Timeout => if de { "Zeitüberschreitung" } else { "timed out" }.into(),
         EvalError::SourceNotEnabled => {
             if de { "Quelle nicht für Alerting freigegeben" } else { "source not opted in to alerting" }.into()
         }

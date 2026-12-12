@@ -491,7 +491,7 @@ fn report_mail(
                 ));
             }
             if unsubscribe.is_some() {
-                paragraphs.push("Diese Adresse ist als Empfänger des Berichts eingetragen. Abmelden kannst du dich mit einem Klick über den Link unten oder die Abmelde-Funktion deines Mailprogramms.".to_string());
+                paragraphs.push("Diese Adresse ist als Empfänger des Berichts eingetragen. Abmelden kannst du dich mit einem Klick über den Link unten oder die Abmeldefunktion deines Mailprogramms.".to_string());
             }
             (
                 format!("Bericht: {}", report.name),
@@ -546,7 +546,7 @@ fn failure_mail(report: &Stored, error: &Problem, host: &str) -> MailContent {
             format!("Bericht nicht gesendet: {}", report.name),
             vec![
                 format!(
-                    "Der Bericht „{}“ konnte auch im zweiten Versuch nicht erstellt oder gesendet werden.",
+                    "Der Bericht „{}“ konnte auch beim zweiten Versuch nicht erstellt oder gesendet werden.",
                     report.name
                 ),
                 format!("Grund: {} ({})", error.message, error.code),

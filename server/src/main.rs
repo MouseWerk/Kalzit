@@ -697,8 +697,8 @@ fn import_grafana(runtime: &tokio::runtime::Runtime, args: GrafanaArgs) -> ExitC
     finish(runtime.block_on(async {
         let job = cli::GrafanaImport {
             file,
-            mapping: cli::parse_mapping(&map)?,
-            inputs: cli::parse_inputs(&input)?,
+            mapping: cli::parse_mapping(&map, cli::system_lang())?,
+            inputs: cli::parse_inputs(&input, cli::system_lang())?,
             folder_id,
             dry_run,
             replace,
