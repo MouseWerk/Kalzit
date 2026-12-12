@@ -17,6 +17,7 @@ import {
   draftFromPanel,
   draftFromRule,
   emptyDraft,
+  fittingSteps,
   forChoices,
   inputOf,
   labelNameValid,
@@ -30,9 +31,12 @@ import {
   scheduleText,
   silenceEnd,
   sortRules,
+  stepProperties,
   timelineRows,
   validateDraft,
   withInterval,
+  withMeasure,
+  withStepFor,
 } from "./ruleModel";
 import { shortEndText } from "./shared";
 import { FAKE_STATUS_ON } from "./test/fakeAlerting";
@@ -148,6 +152,92 @@ describe("rule editor logic", () => {
     });
   });
 
+  it("builds a graph measure from the step it reads (board Graph088)", () => {
+    const steps = [
+      { id: "s1", type: "communities", frame: "A", algorithm: "louvain" },
+      { id: "s2", type: "centrality", frame: "A", measure: "pageRank" },
+      { id: "s3", type: "triangles", frame: "A" },
+      { id: "off", type: "degree", frame: "A", disabled: true },
+    ];
+    const graph = (patch: Partial<RuleDraft>) => filled({ shape: "graph", steps, ...patch });
+    expect(inputOf(graph({ graphMeasure: "countPerLabel", graphCount: "edges" })).reduce).toEqual({
+      shape: "graph",
+      measure: "countPerLabel",
+      count: "edges",
+    });
+    expect(inputOf(graph({ graphMeasure: "communities", graphStep: "s1" })).reduce).toEqual({
+      shape: "graph",
+      measure: "communities",
+      step: "s1",
+    });
+    expect(
+      inputOf(graph({ graphMeasure: "nodeValue", graphStep: "s2", graphFunction: "mean" })).reduce,
+    ).toEqual({ shape: "graph", measure: "nodeValue", step: "s2", function: "mean" });
+    expect(
+      inputOf(
+        graph({
+          graphMeasure: "nodesBeyond",
+          graphStep: "s3",
+          graphProperty: "clustering",
+          graphBeyond: "below",
+          graphThreshold: "0,2",
+        }),
+      ).reduce,
+    ).toEqual({
+      shape: "graph",
+      measure: "nodesBeyond",
+      step: "s3",
+      property: "clustering",
+      beyond: "below",
+      threshold: 0.2,
+    });
+
+    // Only enabled steps of the fitting kind are offered, with their place in the list.
+    expect(fittingSteps("nodeValue", steps).map((s) => [s.step.id, s.position])).toEqual([
+      ["s2", 2],
+      ["s3", 3],
+    ]);
+    expect(stepProperties(steps[1])).toEqual(["pagerank"]);
+    expect(stepProperties(steps[2])).toEqual(["triangles", "clustering"]);
+    expect(stepProperties({ id: "x", type: "degree", frame: "A", name: "grad" })).toEqual(["grad"]);
+
+    // Choosing a measure picks the first step that fits; one without a step asks for it.
+    const chosen = withMeasure(graph({}), "largestCommunityNodes");
+    expect(chosen.graphStep).toBe("s1");
+    const noCycles = withMeasure(graph({}), "cycles");
+    expect(noCycles.graphStep).toBe("");
+    expect(validateDraft(noCycles, BOUNDS).graphStep?.key).toBe(
+      "alerting.reason.alerts.measure_step_missing",
+    );
+    const inserted = withStepFor(noCycles, 20);
+    expect(inserted.steps).toHaveLength(5);
+    expect(inserted.steps[4]).toMatchObject({ type: "cycles", frame: "A" });
+    expect(inserted.graphStep).toBe((inserted.steps[4] as { id: string }).id);
+    expect(validateDraft(inserted, BOUNDS).graphStep).toBeUndefined();
+    // A full list takes no further step.
+    expect(withStepFor({ ...noCycles, steps: Array(20).fill(steps[0]) }, 20).steps).toHaveLength(
+      20,
+    );
+    expect(
+      validateDraft(graph({ graphMeasure: "nodesBeyond", graphStep: "s2" }), BOUNDS).graphThreshold
+        ?.key,
+    ).toBe("alerting.editor.error.number");
+
+    // A stored measure reads back into the same body.
+    const stored = draftFromRule({
+      ...RULE,
+      query: { query: { cypher: "MATCH (n) RETURN n" }, steps, variables: {} },
+      reduce: { shape: "graph", measure: "nodesBeyond", step: "s2", beyond: "above", threshold: 3 },
+    });
+    expect(inputOf(stored).reduce).toEqual({
+      shape: "graph",
+      measure: "nodesBeyond",
+      step: "s2",
+      beyond: "above",
+      threshold: 3,
+    });
+  });
+
   it("names every problem at its field", () => {
     const errors = validateDraft(
       {
@@ -258,6 +348,24 @@ describe("rule editor logic", () => {
     expect(conditionText(t, { op: "outside", low: 10, high: 20 }, "en")).toBe("outside 10 to 20");
     expect(reduceText(t, { shape: "frame", function: "max" })).toBe("max per series");
     expect(reduceText(t, { shape: "graph", count: "paths" })).toBe("Number of paths");
+    expect(reduceText(t, { shape: "graph", measure: "countPerLabel", count: "nodes" })).toBe(
+      "Number of nodes per label",
+    );
+    expect(reduceText(t, { shape: "graph", measure: "communities", step: "s1" })).toBe(
+      "Number of communities",
+    );
+    expect(
+      reduceText(t, { shape: "graph", measure: "nodeValue", step: "s1", property: "pagerank" }),
+    ).toBe("highest value of pagerank");
+    expect(
+      reduceText(
+        t,
+        { shape: "graph", measure: "nodesBeyond", step: "s1", beyond: "above", threshold: 1500 },
+        "en",
+      ),
+    ).toBe("Nodes above 1,500");
+    // Someone who may not read the source gets only the shape.
+    expect(reduceText(t, { shape: "graph" })).toBe("Measure not visible");
     expect(
       evalErrorText(t, {
         code: "alerting.not_a_number",
@@ -920,6 +1028,85 @@ describe("Alerting pages", () => {
       condition: { op: "gt", value: 1000 },
       reduce: { shape: "frame", function: "last" },
     });
+  });
+
+  it("takes graph steps and a measure that reads one, inserting the missing step", async () => {
+    const graphRule = {
+      ...RULE,
+      query: { query: { cypher: "MATCH (k)-[z]->(m) RETURN k, z, m" }, steps: [], variables: {} },
+      reduce: { shape: "graph", count: "nodes" },
+    };
+    const { user, server } = open("/alerting/rules/r1", "editor", (s) => {
+      s.areas.alerting.rules = [graphRule as unknown as Record<string, unknown>];
+      s.areas.alerting.sources = [{ datasourceId: PG_ID, name: "Konten", kind: "neo4j" }];
+    });
+    await screen.findByDisplayValue("Lager-API Latenz p95");
+    // Step 1 has the same catalog as Explore, with graph steps only.
+    expect(await screen.findByRole("heading", { name: t("analysis.steps.title") })).toBeTruthy();
+
+    await user.click(screen.getByLabelText(t("alerting.measure.label")));
+    await user.click(
+      await screen.findByRole("option", { name: t("alerting.measure.name.communities") }),
+    );
+    const name = t("alerting.measure.stepType.communities");
+    expect(screen.getByText(t("alerting.measure.missing", { name }))).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: t("alerting.measure.insert", { name }) }));
+    expect(screen.queryByText(t("alerting.measure.missing", { name }))).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(server.areas.alerting.saved).toHaveLength(1));
+    const saved = server.areas.alerting.saved[0] as {
+      query: { steps: { id: string; type: string }[] };
+      reduce: Record<string, unknown>;
+    };
+    expect(saved.query.steps).toHaveLength(1);
+    expect(saved.query.steps[0]).toMatchObject({ type: "communities", frame: "A" });
+    expect(saved.reduce).toEqual({
+      shape: "graph",
+      measure: "communities",
+      step: saved.query.steps[0]?.id,
+    });
+  });
+
+  it("shows a graph measure in the preview with the step it read and where that ran", async () => {
+    const steps = [{ id: "s1", type: "communities", frame: "A", algorithm: "louvain" }];
+    const { user } = open("/alerting/rules/r1", "editor", (s) => {
+      s.areas.alerting.rules = [
+        {
+          ...RULE,
+          query: { query: { cypher: "MATCH (n) RETURN n" }, steps, variables: {} },
+          reduce: { shape: "graph", measure: "communities", step: "s1" },
+        } as unknown as Record<string, unknown>,
+      ];
+      s.areas.alerting.sources = [{ datasourceId: PG_ID, name: "Konten", kind: "neo4j" }];
+      s.areas.alerting.preview = {
+        evaluatedAt: Date.now(),
+        datasourceOptedIn: true,
+        shape: "graph",
+        queryError: null,
+        error: null,
+        truncated: null,
+        series: [{ labels: {}, field: "communities", value: 4, conditionMet: true }],
+        valueFields: [],
+        labelFields: [],
+        skippedDocuments: 0,
+        graph: { nodes: 1200, edges: 3400 },
+        steps: [{ id: "s1", ranIn: "database" }],
+        measureStep: { id: "s1", position: 1, ranIn: "database" },
+        instances: [{ labels: {}, state: "pending", pendingTarget: "firing", value: 4 }],
+        message: null,
+      };
+    });
+    await user.click(await screen.findByRole("button", { name: "Evaluate now" }));
+    expect(
+      await screen.findByText(
+        t("alerting.preview.measure", { measure: t("alerting.measure.name.communities") }),
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(t("alerting.preview.measureStep.database", { n: 1 }))).toBeTruthy();
+    expect(
+      screen.getByText(t("alerting.preview.graphSize", { nodes: "1,200", edges: "3,400" })),
+    ).toBeTruthy();
   });
 
   it("shows a newer saved version instead of overwriting it", async () => {

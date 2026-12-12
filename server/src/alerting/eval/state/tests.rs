@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::*;
-use crate::alerting::rule::{DocumentMode, FrameFunction, GraphCount};
+use crate::alerting::rule::{DocumentMode, FrameFunction, GraphCount, GraphReduce};
 use crate::shapes::{DocumentSet, Field, FieldType, Frame, GraphSet, OrderedJson, Truncated};
 
 const RULE: &str = "rule-1";
@@ -588,7 +588,7 @@ fn outcomes_from_results() {
     assert_eq!(outcome(&spec, &gt, Ok(&frame_result(vec![])), 100), Outcome::NoData);
     assert_eq!(outcome(&spec, &gt, Err(EvalError::SourceNotEnabled), 100), Outcome::Error(EvalError::SourceNotEnabled));
     let graph = QueryResult::Graph { graph: GraphSet::default() };
-    let nodes = Reduce::Graph { count: GraphCount::Nodes, label: None };
+    let nodes = Reduce::Graph(GraphReduce::count(GraphCount::Nodes, None));
     assert_eq!(
         outcome(&nodes, &condition(json!({ "op": "eq", "value": 0 })), Ok(&graph), 100),
         single(SeriesOutcome::Met(0.0))
@@ -611,7 +611,7 @@ fn cut_results_count_only_when_the_condition_is_already_decided() {
             ..GraphSet::default()
         },
     };
-    let nodes = Reduce::Graph { count: GraphCount::Nodes, label: None };
+    let nodes = Reduce::Graph(GraphReduce::count(GraphCount::Nodes, None));
     let cases = [
         (json!({ "op": "gt", "value": 2 }), Some(true)),
         (json!({ "op": "gte", "value": 3 }), Some(true)),

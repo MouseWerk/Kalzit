@@ -26,13 +26,13 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use reduce::{
-    FIELD_LABEL, MAX_DATA_LABELS, MAX_LABEL_NAME_CHARS, MAX_LABEL_VALUE_CHARS, Reduced, Reduction, SeriesValue,
-    label_text, reduce,
+    EDGE_TYPE_LABEL, FIELD_LABEL, MAX_DATA_LABELS, MAX_LABEL_NAME_CHARS, MAX_LABEL_VALUE_CHARS, MeasureStep,
+    NODE_LABEL, Reduced, Reduction, SeriesValue, StepsRan, label_text, reduce, reduce_with,
 };
 pub use state::{
     ErrorBehavior, Event, InstanceState, LastNotification, MISSING_EVALUATIONS_TO_END, NoDataBehavior, Notification,
     Outcome, PendingTarget, ResolveReason, RuleTiming, SeriesOutcome, State, Step, Transition, dedup_key, fingerprint,
-    outcome, step,
+    outcome, outcome_with, step,
 };
 
 /// Labels of a series or instance, sorted by key.
@@ -149,6 +149,7 @@ pub const TRUNCATION_REASONS: &[&str] = &[
     "graph.node_limit",
     "graph.row_limit",
     "graph.size_limit",
+    "cycles.limit",
     "rows_truncated",
     "next_cursor",
 ];

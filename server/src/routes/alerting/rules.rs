@@ -133,7 +133,9 @@ pub(crate) fn check_body(body: RuleBody, min_interval_secs: u64, max_contact_poi
         clean_text(&body.description, "description", MAX_DESCRIPTION_CHARS).map_err(|e| e.with_field("description"))?;
     let runbook_url = check_runbook(body.runbook_url.as_deref())?;
     body.query.check()?;
+    let steps = crate::alerting::rule::rule_steps(&body.query.steps)?;
     let reduce = Reduce::parse(&body.reduce)?;
+    reduce.check_steps(&steps)?;
     let condition = Condition::parse(&body.condition)?;
     let min_interval = i64::try_from(min_interval_secs).unwrap_or(i64::MAX);
     if body.interval_secs < min_interval || body.interval_secs > MAX_INTERVAL_SECS {
@@ -483,6 +485,17 @@ fn worst(counts: &BTreeMap<String, i64>) -> Option<String> {
     SEVERITY.iter().find(|s| counts.get(**s).is_some_and(|n| *n > 0)).map(|s| s.to_string())
 }
 
+/// The reduce step as the caller may see it: a graph measure names labels, steps and properties
+/// of the source, so without read or query rights only its shape is left (board Graph088,
+/// frame 9: "Messgröße, Wert, Auslöser nicht sichtbar").
+fn visible_reduce(reduce: Value, data_visible: bool) -> Value {
+    if data_visible || reduce.get("shape").and_then(Value::as_str) != Some("graph") {
+        reduce
+    } else {
+        serde_json::json!({ "shape": "graph" })
+    }
+}
+
 fn parse_json<T: serde::de::DeserializeOwned + Default>(text: &str) -> T {
     serde_json::from_str(text).unwrap_or_default()
 }
@@ -531,7 +544,7 @@ impl Visibility {
             query_hidden: !query_visible,
             data_hidden: !query_visible,
             range_secs: row.range_secs,
-            reduce: parse_json(&row.reduce),
+            reduce: visible_reduce(parse_json(&row.reduce), query_visible),
             condition: parse_json(&row.condition),
             interval_secs: row.interval_secs,
             for_secs: row.for_secs,

@@ -111,8 +111,9 @@ pub fn time_limit(interval_secs: i64, evaluation_timeout_secs: u64) -> Duration 
     Duration::from_secs(interval.min(evaluation_timeout_secs.max(1)))
 }
 
-/// Runs a rule's query once as `ctx` within `limit`: the result, or why there is none. `Err`
-/// carries the source's error for whoever may see it (the preview); the evaluation logs it.
+/// Runs a rule's query once as `ctx` within `limit`: the result with where its graph steps ran,
+/// or why there is none. `Err` carries the source's error for whoever may see it (the preview);
+/// the evaluation logs it.
 pub async fn run_query(
     state: &AppState,
     ctx: &OrgCtx,
@@ -120,7 +121,7 @@ pub async fn run_query(
     query: &RuleQuery,
     range: TimeRange,
     limit: Duration,
-) -> Result<QueryResult, (EvalError, Option<Box<crate::shapes::ErrorBody>>)> {
+) -> Result<(QueryResult, Vec<crate::shapes::StepPlace>), (EvalError, Option<Box<crate::shapes::ErrorBody>>)> {
     let item = QueryItem {
         ref_id: "A".into(),
         datasource_id: datasource_id.to_string(),
@@ -140,7 +141,7 @@ pub async fn run_query(
             if let Some(failed) = steps.iter().flatten().find_map(|s| s.error.clone()) {
                 return Err((EvalError::QueryFailed, Some(Box::new(failed))));
             }
-            Ok(result)
+            Ok((result, steps.unwrap_or_default()))
         }
         Some(QueryOutcome::Err { error }) => Err((EvalError::QueryFailed, Some(Box::new(error)))),
         None => Err((EvalError::QueryFailed, None)),
@@ -154,6 +155,9 @@ async fn outcome(state: &AppState, rule: &StoredRule, tick: i64) -> ApiResult<Ou
         serde_json::from_str::<Condition>(&rule.condition),
         serde_json::from_str::<RuleQuery>(&rule.query),
     ) else {
+        return Ok(Outcome::Error(EvalError::InvalidRule));
+    };
+    let Ok(steps) = super::rule::rule_steps(&query.steps) else {
         return Ok(Outcome::Error(EvalError::InvalidRule));
     };
     let limits = super::limits::for_org(state, &rule.org_id).await?;
@@ -186,7 +190,13 @@ async fn outcome(state: &AppState, rule: &StoredRule, tick: i64) -> ApiResult<Ou
     let limit = time_limit(rule.interval_secs, limits.evaluation_timeout_secs);
     let max_instances = usize::try_from(limits.max_instances_per_rule).unwrap_or(usize::MAX);
     Ok(match run_query(state, &ctx, &rule.datasource_id, &query, range, limit).await {
-        Ok(result) => eval::outcome(&reduce, &condition, Ok(&result), max_instances),
+        Ok((result, places)) => eval::outcome_with(
+            &reduce,
+            &condition,
+            Ok(&result),
+            eval::StepsRan { steps: &steps, places: &places },
+            max_instances,
+        ),
         Err((error, cause)) => {
             // The source's own text stays on the server; the rule shows the code.
             match cause {

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { Api, fixturesDir, regionDashboard, SQL, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { selectOption } from "./support/select";
+import { boltTarget, GRAPH_FIXTURE, serviceAddress } from "./support/services";
 import { expect, signInOwner, test } from "./support/test";
 import { fillQuery } from "./support/ui";
 
@@ -176,4 +177,64 @@ test("an editor sees contact points read-only and silences by labels", async ({ 
     .getByRole("button", { name: t("alerting.silences.end") })
     .click();
   await expect(row).toHaveCount(0);
+});
+
+test("an admin watches the communities of a graph with a step and a measure", {
+  tag: "@smoke",
+}, async ({ page }) => {
+  // Board Graph088, frames 2 to 5: the measure asks for its step, the preview says where it ran.
+  const address = serviceAddress("KALZIT_E2E_NEO4J");
+  const sourceName = unique("Alerting Shop-Graph");
+  const sourceId = await owner.createSource(
+    sourceName,
+    "neo4j",
+    { ...boltTarget(address), user: GRAPH_FIXTURE.neo4jUser },
+    { password: GRAPH_FIXTURE.neo4jPassword },
+  );
+  const answer = await owner.context.put(
+    `/api/orgs/${owner.orgId}/datasources/${sourceId}/alerting`,
+    { data: { enabled: true } },
+  );
+  expect(answer.status()).toBe(200);
+  await signInOwner(page);
+
+  const ruleName = unique("Shop zerfällt");
+  await page.goto("/alerting/rules/new");
+  await page.getByLabel(t("alerting.editor.name"), { exact: true }).fill(ruleName);
+  await selectOption(page.getByLabel(t("alerting.editor.source"), { exact: true }), sourceName);
+  await fillQuery(page, "MATCH (n) OPTIONAL MATCH (n)-[r]->(m) RETURN n, r, m");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "graph", exact: true }).click();
+  const steps = page.getByRole("region", { name: t("analysis.steps.title"), exact: true });
+  await expect(steps).toBeVisible();
+
+  await selectOption(
+    page.getByLabel(t("alerting.measure.label"), { exact: true }),
+    t("alerting.measure.name.communities"),
+  );
+  const stepName = t("alerting.measure.stepType.communities");
+  await page
+    .getByRole("button", { name: t("alerting.measure.insert", { name: stepName }) })
+    .click();
+  await expect(
+    steps.getByRole("listitem", { name: t("analysis.steps.number", { n: 1 }) }),
+  ).toBeVisible();
+  await expect(page.getByText(t("alerting.measure.missing", { name: stepName }))).toHaveCount(0);
+  await page.getByLabel(t("alerting.editor.threshold"), { exact: true }).fill("10");
+
+  await page.getByRole("button", { name: t("alerting.preview.run") }).click();
+  await expect(
+    page.getByText(
+      t("alerting.preview.measure", { measure: t("alerting.measure.name.communities") }),
+    ),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page
+      .getByText(t("alerting.preview.measureStep.database", { n: 1 }))
+      .or(page.getByText(t("alerting.preview.measureStep.server", { n: 1 }))),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: t("alerting.editor.save") }).click();
+  await expect(page).toHaveURL(/\/alerting\/rules\/[^/]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: ruleName })).toBeVisible();
 });

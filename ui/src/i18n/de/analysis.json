@@ -2,6 +2,7 @@
   "analysis.steps.title": "Schritte",
   "analysis.steps.lead": "Schritte rechnen der Reihe nach mit dem Ergebnis der Abfragen. Die Abfragen selbst bleiben unverändert.",
   "analysis.steps.empty": "Noch keine Schritte.",
+  "analysis.steps.max": "Höchstens {max} Schritte; entfern einen, um einen anderen hinzuzufügen.",
   "analysis.steps.add": "Schritt hinzufügen",
   "analysis.steps.number": "Schritt {n}",
   "analysis.steps.cardTitle": "{n} · {name}",

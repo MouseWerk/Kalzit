@@ -819,7 +819,7 @@ pub fn stable(graph: &GraphSet, partition: &[usize]) -> Vec<usize> {
     partition.iter().map(|c| number[c]).collect()
 }
 
-fn measure_name(m: CentralityMeasure) -> &'static str {
+pub(crate) fn measure_name(m: CentralityMeasure) -> &'static str {
     match m {
         CentralityMeasure::PageRank => "pagerank",
         CentralityMeasure::Betweenness => "betweenness",

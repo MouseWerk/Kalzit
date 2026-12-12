@@ -2,6 +2,7 @@
   "analysis.steps.title": "Steps",
   "analysis.steps.lead": "Steps work on the results of the queries, one after the other. The queries themselves stay as they are.",
   "analysis.steps.empty": "No steps yet.",
+  "analysis.steps.max": "At most {max} steps; remove one to add another.",
   "analysis.steps.add": "Add step",
   "analysis.steps.number": "Step {n}",
   "analysis.steps.cardTitle": "{n} · {name}",

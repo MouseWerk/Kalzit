@@ -141,9 +141,23 @@ function PreviewResult({
   const summary =
     shape === "frame"
       ? t("alerting.preview.count.series", { count: preview.series.length })
-      : preview.skippedDocuments > 0
-        ? t("alerting.preview.skipped", { count: preview.skippedDocuments })
-        : "";
+      : preview.graph !== null
+        ? t("alerting.preview.graphSize", {
+            nodes: formatNumber(preview.graph.nodes, language),
+            edges: formatNumber(preview.graph.edges, language),
+          })
+        : preview.skippedDocuments > 0
+          ? t("alerting.preview.skipped", { count: preview.skippedDocuments })
+          : "";
+  const reduce = reduceOf(draft);
+  // A graph measure says which step it read and where that step ran (board Graph088, frame 5).
+  const measureStep = preview.measureStep;
+  const readFrom =
+    measureStep === null
+      ? ""
+      : t(`alerting.preview.measureStep.${measureStep.ranIn ?? "unknown"}`, {
+          n: measureStep.position,
+        });
   const instances = [...preview.instances].sort(
     (a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state),
   );
@@ -165,7 +179,12 @@ function PreviewResult({
         <li>
           <span className="alert-step__num">2</span>
           <span>{t("alerting.editor.step.reduce")}</span>
-          <span className="alert-muted">{reduceText(t, reduceOf(draft))}</span>
+          <span className="alert-muted">
+            {reduce.shape === "graph"
+              ? t("alerting.preview.measure", { measure: reduceText(t, reduce, language) })
+              : reduceText(t, reduce, language)}
+          </span>
+          {readFrom === "" ? null : <span className="alert-muted">{readFrom}</span>}
           {preview.valueFields.length === 0 ? null : (
             <span className="alert-muted alert-mono-cell">{preview.valueFields.join(", ")}</span>
           )}

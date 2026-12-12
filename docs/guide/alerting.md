@@ -54,6 +54,33 @@ A rule has three parts, all visible as steps in the editor, like the steps in
 For documents and graphs, 0 is a value (so OK), not missing data. A query that answers a trace
 needs a table step first (**Spans as a table** or **Traces as a table**); the table is then reduced.
 
+#### Graph rules: steps and measures
+
+A graph rule can watch more than counts. In step 1, **Add step** offers the same catalog and cards
+as Explore, with the graph steps that run with the query (communities, centrality, degree, cycles,
+bridges and more), at most 20. Each card says where its step ran in the last **Evaluate now**: in
+the database's own library (Neo4j GDS, Memgraph MAGE) or on the Kalzit server; the result is the
+same.
+
+In step 2 you choose the **Measure**, and for most measures the step it reads (**From step**):
+
+| Measure | Reads | Instances |
+|---|---|---|
+| Number of nodes, edges or paths | the graph, optionally one label or edge type | One per rule |
+| Count per label or type | the graph; labels and types the schema knows count with 0 | One per label or type |
+| Number of communities, Largest community: number of nodes | a communities step | One per rule |
+| Number of cycles, bridges or articulation points | a cycles, bridges or articulation points step | One per rule |
+| Number on the nodes (highest, lowest, mean or sum) | any number a step writes on the nodes, such as degree, PageRank, core or clustering | One per rule |
+| Nodes above or below a threshold | the same numbers | One per rule |
+
+When the list has no step the measure can read, the editor says so and offers **Insert step**,
+which adds one with its defaults. Nodes never become labels of an instance. If the source cut the
+graph at one of its limits, Kalzit measures nothing and the rule goes to Error: a measure on part
+of a graph would mislead. Only counting keeps its lower bound, as before; a cycles step that
+stopped at its own limit gives a lower bound too. **Evaluate now** shows the measure, its value,
+the step it read and where that step ran. People who may not read the source see the states and
+counts of a graph rule, not its measure.
+
 **Evaluation** settings per rule: the interval (at least 30 seconds by default, at most a day), the
 **Fires after** ("for") duration (a multiple of the interval, at most a day; "Right away" by
 default), what happens **When no data comes** (state No data, OK or Firing) and **When the query
