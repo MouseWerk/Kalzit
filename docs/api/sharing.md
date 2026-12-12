@@ -224,6 +224,15 @@ lifetimes or values read as times: dimming ones are left aside, as the canvas do
 set with one answers `422 graph.filter_unsupported` for that panel. The stream's overview, counts
 and schema and the result's status keep to those filters too; when the work on a hiding set fails,
 the stream sends an error line and nothing of the result.
+A graph the server sends whole (at or below those sizes, on a link's stream and answer and in
+internal and public snapshots) keeps to the panel's stored hiding filters too, worked out on the
+server as the canvas works them out on the nodes it draws: the nodes they hide, the edges they
+hide and the edges with a hidden end do not go out, and a label or edge type left without nodes
+or edges is not named in the schema; of the notices only that the read ended early stays.
+Dimming filters hide nothing and leave the graph as it is. A hiding set with a lifetime or a
+value read as a time answers `422 graph.filter_unsupported` with the filter's place (`filter`)
+in place of that graph, also in a snapshot; when the work on a hiding set fails, or a stored set
+does not read, the neutral error goes out in its place. Members get the graph whole, as before.
 A graph that is large only by edges whose ends the panel does not draw is not held and is cut
 like the others. A path panel (no `nodeLimit`; it
 draws up to 20,000 nodes) shows its first 50 paths: the nodes and edges on them and both ends of

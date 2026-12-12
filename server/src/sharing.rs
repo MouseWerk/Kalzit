@@ -1179,16 +1179,18 @@ fn failed(panel: &model::Panel) -> QueryResponse {
 }
 
 fn neutral_failure() -> QueryOutcome {
-    QueryOutcome::Err {
-        error: ErrorBody {
-            code: "validation".into(),
-            message: String::new(),
-            field: None,
-            reason: None,
-            params: None,
-            request_id: None,
-            retry_after_secs: None,
-        },
+    QueryOutcome::Err { error: neutral_body() }
+}
+
+fn neutral_body() -> ErrorBody {
+    ErrorBody {
+        code: "validation".into(),
+        message: String::new(),
+        field: None,
+        reason: None,
+        params: None,
+        request_id: None,
+        retry_after_secs: None,
     }
 }
 
@@ -1276,6 +1278,7 @@ fn shown_as(
             })
             .map(|t| t.ref_id.as_str())
             .collect();
+        let as_groups = drawn == Drawn::Groups && panel.kind != PATH_PANEL;
         let drawn = {
             let graphs: Vec<&crate::shapes::GraphSet> = order
                 .iter()
@@ -1286,11 +1289,25 @@ fn shown_as(
                 .collect();
             // A graph the page draws as groups shows all its nodes (`Drawn::Groups`); the panel's
             // other graphs are cut as the canvas cuts them.
-            if drawn == Drawn::Groups && panel.kind != PATH_PANEL {
+            if as_groups {
                 held_drawing(&graphs, limit)
             } else {
                 drawn_nodes(&graphs, Some(limit), &vec![false; graphs.len()])
             }
+        };
+        // What the panel's stored hiding filters leave out of the graphs that go out whole, worked
+        // out on what the canvas draws before properties are trimmed (D2); held graphs keep to
+        // them on the server where they are held (`graph_hold::groups::held_part`).
+        let hidden = {
+            let graphs: Vec<&crate::shapes::GraphSet> = order
+                .iter()
+                .filter_map(|name| match results.get(*name) {
+                    Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) => Some(graph),
+                    _ => None,
+                })
+                .collect();
+            let ids: BTreeSet<String> = drawn.iter().map(|node| node.id.clone()).collect();
+            hidden_on_canvas(panel, &graphs, ids, as_groups, &control)
         };
         let mut plan: HashMap<(usize, String), BTreeMap<String, Value>> = HashMap::new();
         if panel.kind != PATH_PANEL && panel.options.get("clickDetails") == Some(&Value::Bool(false)) {
@@ -1351,6 +1368,27 @@ fn shown_as(
                 results.get_mut(*name)
             {
                 cut.apply(graph, index);
+            }
+        }
+        if let Some(Hidden { whole, outcome }) = hidden {
+            for (index, name) in order.iter().enumerate() {
+                if !whole.get(index).copied().unwrap_or(false) {
+                    continue;
+                }
+                match &outcome {
+                    Ok(None) => {}
+                    Ok(Some(out)) => {
+                        if let Some(QueryOutcome::Ok { result: crate::shapes::QueryResult::Graph { graph }, .. }) =
+                            results.get_mut(*name)
+                        {
+                            leave_out(graph, out);
+                        }
+                    }
+                    // Nothing of a graph whose hiding filters could not be worked out (D2).
+                    Err(error) => {
+                        results.insert(name.to_string(), QueryOutcome::Err { error: (**error).clone() });
+                    }
+                }
             }
         }
     }
@@ -1437,6 +1475,116 @@ fn prune_graph(
         edge.properties.retain(|k, _| named.contains(k.as_str()) || reads.edge_reads(kind, k));
         keep_scalars(&mut edge.properties);
     }
+    prune_schema(graph);
+}
+
+/// The panels whose stored filters (`options.filters`) the page runs (`graph_filters::refusal`).
+const FILTER_PANELS: &[&str] = &[crate::map::NETWORK_PANEL, HIERARCHY_PANEL];
+
+/// What a panel's stored hiding filters do to its graphs that go out whole (D2).
+struct Hidden {
+    /// Per graph of the panel, in the order of its queries: whether it goes out whole, so its
+    /// filters are worked out here. A held one keeps to them where it is held
+    /// (`graph_hold::groups::held_part`).
+    whole: Vec<bool>,
+    /// What the filters leave out of those graphs, or the error that goes out in their place:
+    /// `422 graph.filter_unsupported` with the filter's place for a set a held result does not
+    /// take either (`groups::held_part`), and the neutral error when the work on it failed or the
+    /// stored set does not read.
+    outcome: Result<Option<crate::graph_hold::groups::LeftOut>, Box<ErrorBody>>,
+}
+
+/// `Hidden` for a network or hierarchy panel with a stored hiding set; `None` for every other
+/// panel and for dimming filters, which hide nothing. `drawn` are the nodes the page draws; with
+/// `as_groups` a graph larger than the server sends whole once cut is held instead.
+fn hidden_on_canvas(
+    panel: &model::Panel,
+    graphs: &[&crate::shapes::GraphSet],
+    drawn: BTreeSet<String>,
+    as_groups: bool,
+    control: &crate::analysis::steps::Control,
+) -> Option<Hidden> {
+    use crate::dashboards::graph_filters::{self, FilterMode};
+    use crate::graph_hold::{HOLD_FROM_EDGES, HOLD_FROM_NODES, groups};
+    if !FILTER_PANELS.contains(&panel.kind.as_str()) {
+        return None;
+    }
+    let raw = panel.options.get("filters").filter(|v| !v.is_null())?;
+    let body = |e: ApiError| Box::new(crate::datasources::api_error_body(e));
+    let set = match graph_filters::of_options(&panel.options) {
+        Some(set) if set.mode != FilterMode::Hide => return None,
+        Some(set) => groups::held_part(set).map_err(|at| body(crate::routes::graph_stream::unsupported_filter(at))),
+        // A stored hiding set that does not read is never left aside: it would show what it hides.
+        None if raw.get("mode").and_then(Value::as_str) == Some("hide") => Err(Box::new(neutral_body())),
+        None => return None,
+    };
+    let cut = Cut::of(graphs, drawn, false);
+    let whole: Vec<bool> = graphs
+        .iter()
+        .enumerate()
+        .map(|(index, graph)| {
+            let (nodes, edges) = cut.counts(graph, index);
+            !as_groups || (nodes <= HOLD_FROM_NODES && edges <= HOLD_FROM_EDGES)
+        })
+        .collect();
+    let outcome = set.and_then(|set| {
+        let canvas = canvas_graph(graphs, &cut, &whole);
+        groups::left_out_on_canvas(&canvas, &set, control).map_err(|d| body(groups::work_error(d, "filters")))
+    });
+    Some(Hidden { whole, outcome })
+}
+
+/// The graphs marked in `whole` as the canvas puts them together (`buildGraphModel`): the drawn
+/// nodes, a repeated one with the labels and properties a later result adds, and each drawn edge
+/// once, in the place of its first copy with the content of its last (`cut`).
+fn canvas_graph(graphs: &[&crate::shapes::GraphSet], cut: &Cut, whole: &[bool]) -> crate::shapes::GraphSet {
+    let mut nodes: Vec<crate::shapes::Node> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
+    for (index, graph) in graphs.iter().enumerate() {
+        if !whole.get(index).copied().unwrap_or(false) {
+            continue;
+        }
+        for node in graph.nodes.iter().filter(|node| cut.nodes.contains(&node.id)) {
+            match at.get(node.id.as_str()) {
+                Some(&i) => {
+                    let merged = &mut nodes[i];
+                    for label in &node.labels {
+                        if !merged.labels.contains(label) {
+                            merged.labels.push(label.clone());
+                        }
+                    }
+                    merged.properties.extend(node.properties.iter().map(|(k, v)| (k.clone(), v.clone())));
+                }
+                None => {
+                    at.insert(node.id.as_str(), nodes.len());
+                    nodes.push(node.clone());
+                }
+            }
+        }
+    }
+    let mut edges: Vec<&EdgeSlot> =
+        cut.edges.values().filter(|slot| slot.out && whole.get(slot.first.0).copied().unwrap_or(false)).collect();
+    edges.sort_by_key(|slot| slot.first);
+    crate::shapes::GraphSet {
+        nodes,
+        edges: edges.into_iter().map(|slot| slot.last.clone()).collect(),
+        ..Default::default()
+    }
+}
+
+/// Leaves out of a graph that goes out whole what its panel's hiding filters leave out: the
+/// schema names only what is left, and of the notices only that the read ended early, as for a
+/// held result (`notices_within_hiding`): others may name or count what is hidden.
+fn leave_out(graph: &mut crate::shapes::GraphSet, out: &crate::graph_hold::groups::LeftOut) {
+    graph.nodes.retain(|node| !out.nodes.contains(&node.id));
+    graph.edges.retain(|edge| {
+        !out.edges.contains(&edge.id) && !out.nodes.contains(&edge.from) && !out.nodes.contains(&edge.to)
+    });
+    graph.notices = graph
+        .notices
+        .take()
+        .map(crate::routes::graph_stream::notices_within_hiding)
+        .filter(|notices| !notices.is_empty());
     prune_schema(graph);
 }
 
@@ -2591,6 +2739,14 @@ pub fn public_response(response: QueryResponse) -> QueryResponse {
 }
 
 fn neutral_error(error: &ErrorBody) -> ErrorBody {
+    // A panel that hides by a filter the server cannot work out says so with the filter's place
+    // in its stored set (`hidden_on_canvas`), as for a held result: nothing of the source in it.
+    if error.code == "validation" && error.reason.as_deref() == Some("graph.filter_unsupported") {
+        let at = error.params.as_ref().and_then(|p| p.get("filter")).and_then(|v| v.parse::<usize>().ok());
+        if let Some(at) = at {
+            return crate::datasources::api_error_body(crate::routes::graph_stream::unsupported_filter(at));
+        }
+    }
     // The code says what kind of failure it was; the message, reason and its parameters can name
     // hosts, tables or fields of the source and stay on the server.
     let code = match error.code.as_str() {
@@ -2931,23 +3087,28 @@ mod tests {
             "schema": { "labels": ["Person", "Company"], "edgeTypes": ["KENNT", "ARBEITET"],
                         "propertyKeys": { "Person": ["name", "salary", "city", "secret"], "Company": ["name", "salary", "city", "since"],
                                           "KENNT": ["since", "salary", "weight", "note"], "ARBEITET": ["since", "salary", "weight"] } } } });
-        let p = panel(json!({
-            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
-            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
-            "options": { "clickDetails": false, "filters": { "mode": "hide", "filters": [
-                { "id": "a", "target": { "kind": "node", "label": "Person" }, "property": "salary",
-                  "condition": { "kind": "range", "min": 1000 } },
-                { "id": "b", "target": { "kind": "node" }, "property": "city",
-                  "condition": { "kind": "values", "values": ["Kiel"] } },
-                { "id": "c", "target": { "kind": "edge", "type": "KENNT" }, "property": "since",
-                  "condition": { "kind": "range", "max": 2021 } },
-                { "id": "d", "target": { "kind": "edge" }, "property": "weight",
-                  "condition": { "kind": "range", "min": 1 } },
-                { "id": "f", "target": { "kind": "node" }, "property": "@degree",
-                  "condition": { "kind": "range", "min": 1 } } ] } }
-        }));
-        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
-        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let with = |mode: &str| {
+            let p = panel(json!({
+                "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+                "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+                "options": { "clickDetails": false, "filters": { "mode": mode, "filters": [
+                    { "id": "a", "target": { "kind": "node", "label": "Person" }, "property": "salary",
+                      "condition": { "kind": "range", "min": 1000 } },
+                    { "id": "b", "target": { "kind": "node" }, "property": "city",
+                      "condition": { "kind": "values", "values": ["Kiel"] } },
+                    { "id": "c", "target": { "kind": "edge", "type": "KENNT" }, "property": "since",
+                      "condition": { "kind": "range", "max": 2021 } },
+                    { "id": "d", "target": { "kind": "edge" }, "property": "weight",
+                      "condition": { "kind": "range", "min": 1 } },
+                    { "id": "f", "target": { "kind": "node" }, "property": "@degree",
+                      "condition": { "kind": "range", "min": 1 } } ] } }
+            }));
+            let response =
+                QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph.clone()))]) };
+            serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap()
+        };
+        // Dimming: everything goes, and the page fades what does not match.
+        let shown = with("dim");
         let g = &shown["results"]["A"]["result"]["graph"];
         let find = |list: &str, id: &str| {
             g[list].as_array().unwrap().iter().find(|item| item["id"] == id).unwrap()["properties"].clone()
@@ -2968,6 +3129,127 @@ mod tests {
                     "KENNT": ["since", "weight"], "ARBEITET": ["weight"] }),
             "{shown}"
         );
+        // Hiding: what the panel hides does not go out (D2). Ben earns too little and is not from
+        // Kiel, so he and his edge are left out, and with it the edge type KENNT.
+        let shown = with("hide");
+        let g = &shown["results"]["A"]["result"]["graph"];
+        let ids = |list: &str| -> Vec<&str> {
+            g[list].as_array().unwrap().iter().map(|item| item["id"].as_str().unwrap()).collect()
+        };
+        assert_eq!((ids("nodes"), ids("edges")), (vec!["1", "3"], vec!["w"]), "{shown}");
+        assert_eq!(g["nodes"][0]["properties"], json!({ "name": "Ana", "salary": 9000, "city": "Kiel" }), "{shown}");
+        assert_eq!(g["schema"]["edgeTypes"], json!(["ARBEITET"]), "{shown}");
+        assert_eq!(
+            g["schema"]["propertyKeys"],
+            json!({ "Person": ["name", "salary", "city"], "Company": ["name", "city"], "ARBEITET": ["weight"] }),
+            "{shown}"
+        );
+    }
+
+    /// A network panel with details over `graph`, hiding by `filters`, and what of it the panel
+    /// shows (`shown`; visitors get it through `public_response`).
+    fn hidden_by(filters: Value, graph: Value) -> QueryResponse {
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "filters": { "mode": "hide", "filters": filters } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        shown(&p, response, 5, Default::default())
+    }
+
+    fn ids_in(shown: &Value, list: &str) -> Vec<String> {
+        shown["results"]["A"]["result"]["graph"][list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// Ana and Ben (Person) know each other, Ana works at the Werft (Company), Cem (Person) is alone.
+    fn people() -> Value {
+        json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Person"], "properties": { "name": "Ana", "age": 40 } },
+                       { "id": "2", "labels": ["Person"], "properties": { "name": "Ben", "age": "unbekannt" } },
+                       { "id": "3", "labels": ["Company"], "properties": { "name": "Werft" } },
+                       { "id": "4", "labels": ["Person"], "properties": { "name": "Cem", "age": 20 } } ],
+            "edges": [ { "id": "e", "type": "KENNT", "from": "1", "to": "2", "properties": { "since": 2020 } },
+                       { "id": "w", "type": "ARBEITET", "from": "1", "to": "3", "properties": {} } ],
+            "notices": [ { "severity": "info", "code": "graph.columns_omitted", "params": { "label": "Company" }, "text": "x" },
+                         { "severity": "warning", "code": "graph.incomplete", "text": "" } ],
+            "schema": { "labels": ["Person", "Company"], "edgeTypes": ["KENNT", "ARBEITET"],
+                        "propertyKeys": { "Person": ["name", "age"], "Company": ["name"], "KENNT": ["since"] } } } })
+    }
+
+    #[test]
+    fn hiding_filters_work_as_the_canvas_works_them_on_a_graph_sent_whole() {
+        let hidden = |filters: Value| serde_json::to_value(hidden_by(filters, people())).unwrap();
+        // A label hidden as a whole is not named, nor are the notices that may name it.
+        let shown = hidden(json!([{ "id": "l", "target": { "kind": "node" }, "property": "@label",
+                                    "condition": { "kind": "values", "values": ["Person"] } }]));
+        assert_eq!(
+            (ids_in(&shown, "nodes"), ids_in(&shown, "edges")),
+            (vec!["1".into(), "2".into(), "4".into()], vec!["e".to_string()])
+        );
+        let g = &shown["results"]["A"]["result"]["graph"];
+        assert_eq!(
+            (g["schema"]["labels"].clone(), g["schema"]["edgeTypes"].clone()),
+            (json!(["Person"]), json!(["KENNT"]))
+        );
+        assert_eq!(g["notices"], json!([{ "severity": "warning", "code": "graph.incomplete", "text": "" }]), "{shown}");
+        assert!(!shown.to_string().contains("Company") && !shown.to_string().contains("Werft"), "{shown}");
+        // An edge filter leaves out a node whose edges it reads when none of them passes (Ben),
+        // never one it reads no edge of (Cem).
+        let shown = hidden(json!([{ "id": "s", "target": { "kind": "edge", "type": "KENNT" }, "property": "since",
+                                    "condition": { "kind": "range", "min": 2021 } }]));
+        assert_eq!(ids_in(&shown, "nodes"), vec!["3", "4"], "{shown}");
+        assert_eq!(ids_in(&shown, "edges"), Vec::<String>::new(), "{shown}");
+        // A value of another kind counts as none: Ben's age is text, kept as missing.
+        let shown = hidden(json!([{ "id": "a", "target": { "kind": "node", "label": "Person" }, "property": "age",
+                                    "condition": { "kind": "range", "min": 30 } }]));
+        assert_eq!(ids_in(&shown, "nodes"), vec!["1", "2", "3"], "{shown}");
+        // An open filter lets everything through, as on the canvas.
+        let shown = hidden(json!([{ "id": "o", "target": { "kind": "node" }, "property": "name", "keepMissing": false,
+                                    "condition": { "kind": "values", "values": [] } }]));
+        assert_eq!(ids_in(&shown, "nodes").len(), 4, "{shown}");
+        assert_eq!(shown["results"]["A"]["result"]["graph"]["notices"].as_array().unwrap().len(), 2, "{shown}");
+    }
+
+    #[test]
+    fn a_hiding_set_the_server_cannot_work_out_sends_nothing_of_the_graph() {
+        // A lifetime: `422 graph.filter_unsupported` with the filter's place, as for a held result.
+        let filters = json!([
+            { "id": "ok", "target": { "kind": "node" }, "property": "name", "condition": { "kind": "values", "values": ["Ana"] } },
+            { "id": "life", "target": { "kind": "node" }, "property": "von", "condition": { "kind": "time", "from": 0, "until": "bis" } }
+        ]);
+        let answer = serde_json::to_value(public_response(hidden_by(filters, people()))).unwrap();
+        let error = &answer["results"]["A"]["error"];
+        assert_eq!(
+            (error["code"].as_str(), error["reason"].as_str()),
+            (Some("validation"), Some("graph.filter_unsupported"))
+        );
+        assert_eq!(error["params"], json!({ "filter": "1" }), "{answer}");
+        assert!(answer["results"]["A"].get("result").is_none(), "{answer}");
+        // A stored hiding set that does not read: the neutral error, nothing of the graph.
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "filters": { "mode": "hide", "filters": [ { "id": "x", "unknown": true } ] } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(people()))]) };
+        let answer = serde_json::to_value(public_response(shown(&p, response, 5, Default::default()))).unwrap();
+        assert_eq!(answer["results"]["A"]["error"]["code"], "datasource_error", "{answer}");
+        assert!(!answer.to_string().contains("Ana"), "{answer}");
+        // A path panel has no filter bar: its graph goes as before.
+        let p = panel(json!({
+            "id": "p", "type": "path", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "filters": { "mode": "hide", "filters": [ { "id": "x", "unknown": true } ] } }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(people()))]) };
+        let answer = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        assert!(answer["results"]["A"].get("result").is_some(), "{answer}");
     }
 
     #[test]
