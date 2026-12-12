@@ -22,6 +22,7 @@ export function SelectionBar({
   text,
   only,
   quick,
+  explain,
   onInvert,
   onHide,
   onOnly,
@@ -31,6 +32,8 @@ export function SelectionBar({
   only: boolean;
   /** The quick actions for this selection (QuickBar), if any. */
   quick?: ReactNode;
+  /** "Erklären" for the selection, where AI can explain it (board Graph088, D11). */
+  explain?: ReactNode;
   onInvert: () => void;
   onHide: () => void;
   onOnly: () => void;
@@ -56,6 +59,7 @@ export function SelectionBar({
       <Button variant="ghost" size="small" aria-pressed={only} onClick={onOnly}>
         {t("graphCanvas.selection.onlyShort")}
       </Button>
+      {explain}
     </div>
   );
 }

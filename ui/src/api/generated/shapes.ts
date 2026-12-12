@@ -644,7 +644,12 @@ noticeText?: string,
 /**
  * The most rows, documents or nodes of one result AI receives (`ai.max_rows_to_model`).
  */
-maxRowsToModel?: number, };
+maxRowsToModel?: number, 
+/**
+ * The first-use notice of the graph functions (board Graph088, frame 21), for the provider
+ * of `explain`: the scope it covers now and the one the caller acknowledged.
+ */
+graphNotice?: AiGraphNotice, };
 
 export type AiStatusProvider = { 
 /**
@@ -701,6 +706,8 @@ noticeAcknowledged: boolean, };
 export type AiStatusFunctions = { explain?: AiStatusProvider, summarize?: AiStatusProvider, chat?: AiStatusProvider, };
 
 export type AiStatusUsage = { requests: number, tokens: number, requestsLimit: number, tokensLimit: number, orgTokensMonth: number, orgTokensMonthLimit: number, };
+
+export type AiGraphNotice = { scope: number, acknowledged: number, };
 
 export type SharedTimeRange = { from: string, to: string, };
 

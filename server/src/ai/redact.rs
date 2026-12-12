@@ -75,6 +75,11 @@ impl DataPolicy {
         Self { readable: access.readable, excluded, max_rows }
     }
 
+    /// The excluded entries, trimmed and folded as they are compared.
+    pub fn excluded_entries(&self) -> &[String] {
+        &self.excluded
+    }
+
     /// The rules as text, for the query cache's key of an AI call (`datasources::cache`): an
     /// answer kept under one set of rules is never served under another.
     pub fn fingerprint(&self) -> String {

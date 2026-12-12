@@ -205,6 +205,7 @@ impl TestApp {
             address: None,
             purpose: "test_suite",
             prompt_version: None,
+            scope: None,
         }
     }
 }

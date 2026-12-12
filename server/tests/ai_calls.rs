@@ -782,3 +782,193 @@ async fn summaries_refuse_filters_on_excluded_fields() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
     t.finish().await;
 }
+
+/// The GSQL of the graph tests: the fake answers every interpreted query with the same graph.
+const GSQL: &str = "INTERPRET QUERY () FOR GRAPH kunden { S = {Kunde.*}; PRINT S; }";
+
+impl TestApp {
+    /// A TigerGraph source on the live fake (`common::fake_tigergraph`): customers Anna Weber and
+    /// Bernd Verborgen, a supplier, and `geheim` (an IBAN) on every vertex.
+    async fn graph_source(&self, owner: &Session, org: &str) -> String {
+        let (addr, _) = common::fake_tigergraph().await;
+        let body = json!({ "name": "Kundengraph", "kind": "tigergraph",
+                           "settings": { "url": format!("http://{addr}"), "graph": "kunden", "user": "leser" },
+                           "secrets": { "password": "kalzit-test-1" } });
+        let r = self.post(&format!("/api/orgs/{org}/datasources"), body, owner).await;
+        assert!(r.status.is_success(), "{}", r.body);
+        r.body["id"].as_str().unwrap().to_string()
+    }
+
+    /// The graph the query answers, as the canvas gets it.
+    async fn graph_of(&self, org: &str, ds: &str, who: &Session) -> Value {
+        let body = json!({ "queries": [{ "refId": "A", "datasourceId": ds, "query": { "gsql": GSQL } }],
+                           "timeRange": range() });
+        let r = self.post(&format!("/api/orgs/{org}/query"), body, who).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        r.body["results"]["A"]["result"]["graph"].clone()
+    }
+
+    /// Acknowledges the notice of the graph functions (and the provider's) for `scope`.
+    async fn ack_graph(&self, org: &str, who: &Session, scope: u32) -> Reply {
+        let status = self.get(&format!("/api/orgs/{org}/ai/status"), who).await;
+        let id = status.body["provider"]["id"].as_str().expect("a provider in effect").to_string();
+        self.post(&format!("/api/orgs/{org}/ai/notice"), json!({ "providerId": id, "graphScope": scope }), who).await
+    }
+}
+
+fn explain_graph(ds: &str, target: Value) -> Value {
+    json!({ "query": { "refId": "A", "datasourceId": ds, "query": { "gsql": GSQL } },
+            "timeRange": range(), "variables": {}, "target": target, "language": "en" })
+}
+
+/// The id of the node whose `name` is `name`.
+fn node_id(graph: &Value, name: &str) -> String {
+    graph["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["properties"]["name"] == name)
+        .and_then(|n| n["id"].as_str())
+        .unwrap_or_else(|| panic!("no node {name}: {graph}"))
+        .to_string()
+}
+
+/// The id of the edge of `ty` from `from` to `to`.
+fn edge_id(graph: &Value, ty: &str, from: &str, to: &str) -> String {
+    graph["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["type"] == ty && e["from"] == from && e["to"] == to)
+        .and_then(|e| e["id"].as_str())
+        .unwrap_or_else(|| panic!("no edge {ty}: {graph}"))
+        .to_string()
+}
+
+/// "Erklären" on the graph canvas (board Graph088): only with query rights, AI on, the source's
+/// opt-in and the graph notice; excluded fields and neighbours' data never reach the model; the
+/// figures come with the answer; the audit holds counts, never content.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn graph_explanations_follow_the_rights_and_send_no_excluded_field() {
+    let t = test_app().await;
+    let (owner, org) = t.setup().await;
+    let editor = t.member(&owner, &org, "ede@example.de", "editor").await;
+    let viewer = t.member(&owner, &org, "vera@example.de", "viewer").await;
+    let ds = t.graph_source(&owner, &org).await;
+    let graph = t.graph_of(&org, &ds, &editor).await;
+    let anna = node_id(&graph, "Anna Weber");
+    let bernd = node_id(&graph, "Bernd Verborgen");
+    let supplier = node_id(&graph, "Südvertrieb KG");
+    let path = format!("/api/orgs/{org}/ai/explain-graph");
+    let one = explain_graph(&ds, json!({ "kind": "selection", "nodes": [anna], "edges": [] }));
+
+    let mock = mock().await;
+    t.enable(&owner, &mock).await;
+    t.ack(&org, &editor).await;
+
+    // Closed source, then open with `geheim` excluded; the graph notice is still missing.
+    let r = t.post(&path, one.clone(), &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "ai.datasource_not_readable"), "{}", r.body);
+    t.open_source(&org, &ds, &["geheim"], &owner).await;
+    let r = t.post(&path, one.clone(), &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "ai.notice_required"), "{}", r.body);
+    assert_eq!(r.body["error"]["params"]["graphScope"], "1", "{}", r.body);
+    let status = t.get(&format!("/api/orgs/{org}/ai/status"), &editor).await;
+    assert_eq!(status.body["graphNotice"], json!({ "scope": 1, "acknowledged": 0 }), "{}", status.body);
+    let r = t.ack_graph(&org, &editor, 9).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "ai.notice_scope_invalid"), "{}", r.body);
+    let r = t.ack_graph(&org, &editor, 1).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let status = t.get(&format!("/api/orgs/{org}/ai/status"), &editor).await;
+    assert_eq!(status.body["graphNotice"]["acknowledged"], 1);
+    assert_eq!(mock.requests(), 0, "nothing sent before the notice");
+
+    // A viewer may not run a free query, so may not explain one either.
+    let r = t.ack_graph(&org, &viewer, 1).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let r = t.post(&path, one.clone(), &viewer).await;
+    assert!(matches!(r.status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND), "{}", r.body);
+    assert_eq!(mock.requests(), 0);
+
+    // One node: its allowed properties, its neighbours only counted, the figures first.
+    mock.answer("Anna Weber is the best connected customer.");
+    let r = t.post(&path, one.clone(), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let meta = r.event("meta");
+    assert_eq!(meta["target"], "selection");
+    assert_eq!(meta["provider"]["leavesNetwork"], false, "{meta}");
+    assert_eq!(meta["sent"]["excluded"], json!(["Kunde.geheim"]), "{meta}");
+    assert_eq!(meta["sent"]["nodes"], json!({ "sent": 1, "total": 1 }));
+    assert_eq!(meta["sent"]["neighbours"], 2);
+    assert_eq!(meta["sent"]["items"][0]["properties"], json!(["kundennr", "name"]), "{meta}");
+    let figures = meta["figures"].as_array().unwrap();
+    assert!(figures.iter().any(|f| f["key"] == "degree" && f["value"] == 3 && f["rank"] == 1), "{meta}");
+    assert!(figures.iter().any(|f| f["key"] == "articulation"), "{meta}");
+    assert_eq!(r.text_events(), "Anna Weber is the best connected customer.");
+    let (system, user) = mock.last_prompt();
+    assert!(system.contains("figures are facts"), "{system}");
+    assert!(user.contains("Anna Weber") && user.contains("K-1003"), "{user}");
+    for secret in ["IBAN-47", "geheim", "Bernd", "Südvertrieb", "K-2001"] {
+        assert!(!user.contains(secret), "{secret} reached the model: {user}");
+    }
+    assert!(user.contains("\"neighboursOutsideByLabel\":{\"Kunde\":1,\"Lieferant\":1}"), "{user}");
+
+    // A path: its order, length and the shortest paths between its ends.
+    let kennt = edge_id(&graph, "KENNT", &anna, &bernd);
+    let kauft = edge_id(&graph, "KAUFT", &anna, &supplier);
+    let target = json!({ "kind": "path", "nodes": [bernd, anna, supplier], "edges": [kennt, kauft] });
+    let r = t.post(&path, explain_graph(&ds, target), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let figures = r.event("meta")["figures"].clone();
+    assert!(figures.as_array().unwrap().contains(&json!({ "key": "pathLength", "edges": 2 })), "{figures}");
+    let (_, user) = mock.last_prompt();
+    assert!(!user.contains("IBAN-47"), "{user}");
+
+    // A community: counts, inner and outward edges.
+    let target = json!({ "kind": "community", "nodes": [anna, bernd] });
+    let r = t.post(&path, explain_graph(&ds, target), &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let figures = r.event("meta")["figures"].clone();
+    assert!(figures.as_array().unwrap().contains(&json!({ "key": "edges", "inside": 1, "outside": 3 })), "{figures}");
+
+    // More nodes than may go: asked first, then the best connected one with counts for the rest.
+    t.setting("ai.max_rows_to_model", json!(1), &owner).await;
+    let all = json!({ "kind": "selection", "nodes": [anna, bernd, supplier], "edges": [] });
+    let before = mock.requests();
+    let r = t.post(&path, explain_graph(&ds, all.clone()), &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "ai.graph_selection_too_large"), "{}", r.body);
+    assert_eq!(r.body["error"]["params"], json!({ "sent": "1", "total": "3" }), "{}", r.body);
+    assert_eq!(mock.requests(), before, "refused before anything is sent");
+    let mut cut = explain_graph(&ds, all);
+    cut["acceptCut"] = json!(true);
+    let r = t.post(&path, cut, &editor).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.event("meta")["sent"]["nodes"], json!({ "sent": 1, "total": 3 }));
+
+    // Ids the result does not hold are not guessed.
+    let r = t.post(&path, explain_graph(&ds, json!({ "kind": "selection", "nodes": ["Kunde:404"] })), &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::UNPROCESSABLE_ENTITY, "ai.graph_not_in_result"), "{}", r.body);
+
+    // The audit holds the purpose and counts, never names, ids or values.
+    let calls = t.calls().await;
+    let purposes: Vec<&str> = calls.iter().map(|c| c["purpose"].as_str().unwrap()).collect();
+    assert_eq!(purposes, ["explain_selection", "explain_path", "explain_community", "explain_selection"]);
+    assert_eq!(calls[0]["scope"], json!({ "target": "selection", "nodes": 1, "edges": 0 }));
+    for call in &calls {
+        let text = call.to_string();
+        assert!(!text.contains("Anna") && !text.contains(&anna) && !text.contains("IBAN"), "{text}");
+    }
+
+    // A used-up daily limit refuses before the query runs.
+    t.setting("ai.user_requests_per_day", json!(4), &owner).await;
+    let before = mock.requests();
+    let r = t.post(&path, one.clone(), &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::TOO_MANY_REQUESTS, "ai.limit_user_requests"), "{}", r.body);
+
+    // AI off: nothing at all.
+    t.setting("ai.enabled", json!(false), &owner).await;
+    let r = t.post(&path, one, &editor).await;
+    assert_eq!((r.status, r.reason()), (StatusCode::CONFLICT, "ai.disabled"), "{}", r.body);
+    assert_eq!(mock.requests(), before);
+    t.finish().await;
+}

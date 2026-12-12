@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { StepKind } from "../analysis/steps";
 import type { DownloadedFile } from "../api/client";
 import type { ExportFormat, ExportLanguage, GraphExportScope } from "../api/generated/shapes";
+import type { GraphAiHost } from "../features/ai/graph/GraphExplain";
 import type { VariableValues } from "../features/dashboards/model";
 import type { Exploration, KeySuggestion } from "./graph/exploration/model";
 
@@ -140,6 +141,11 @@ export interface PanelHost {
   exploration?: ExplorationHost;
   /** A public page's exploration: its view and notes, read-only. */
   shownExploration?: ShownExploration;
+  /**
+   * In Explore: what "Erklären" on the graph canvas runs again on the server (board Graph088,
+   * D11). Absent elsewhere, where the canvas offers no explanation yet.
+   */
+  graphAi?: GraphAiHost;
 }
 
 /** What a graph panel tells the page about its exploration, read when it is saved. */

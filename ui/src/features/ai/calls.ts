@@ -22,7 +22,60 @@ export type AiCallRequest =
       timeRange: TimeRange;
       variables: Record<string, unknown>;
       intervalMs?: number;
-    };
+    }
+  | ({ kind: "explainGraph" } & GraphExplainRequest);
+
+/**
+ * "Erklären" on the graph canvas (docs/api/ai.md, "Explain part of a graph"): the query of
+ * Explore with its steps, run again on the server, and the ids of what is explained.
+ */
+export interface GraphExplainRequest {
+  query: { refId: string; datasourceId: string; query: unknown; steps?: unknown[] };
+  timeRange: TimeRange;
+  intervalMs?: number;
+  maxDataPoints?: number;
+  variables: Record<string, unknown>;
+  target: GraphExplainTarget;
+  /** "Trotzdem erklären": the first nodes, counts for the rest. */
+  acceptCut?: boolean;
+  /** "Nur mit Kennzahlen erklären". */
+  figuresOnly?: boolean;
+}
+
+export type GraphExplainTarget =
+  | { kind: "selection"; nodes: string[]; edges: string[] }
+  | { kind: "path"; nodes: string[]; edges: string[] }
+  | { kind: "community"; nodes: string[] };
+
+/** A figure Kalzit computed for the explained part (`ai::graph::Figure` on the server). */
+export type GraphFigure =
+  | { key: "degree"; value: number; rank: number; of: number }
+  | { key: "score"; step: number; measure: string; value: number; rank: number; of: number }
+  | { key: "group"; step: number; measure: string; size: number; largest: boolean }
+  | { key: "flag"; step: number; measure: string; value: boolean }
+  | { key: "articulation"; value: boolean }
+  | { key: "neighbours"; total: number; byLabel: Record<string, number> }
+  | { key: "nodes"; total: number; byLabel: Record<string, number> }
+  | { key: "edges"; inside: number; outside: number }
+  | { key: "density"; value: number }
+  | { key: "pathLength"; edges: number }
+  | { key: "shortest"; length: number; count: number; capped: boolean };
+
+/** What went out with a graph explanation: counts, names and ids, never values. */
+export interface GraphSent {
+  queryText: boolean;
+  schema: { labels: number; edgeTypes: number; properties: number };
+  nodes: { sent: number; total: number };
+  edges: { sent: number; total: number };
+  missing: number;
+  items: { kind: "node" | "edge"; id: string; properties: string[] }[];
+  neighbours: number;
+  figures: number;
+  excluded: string[];
+  restNodes: number;
+  restEdges: number;
+  figuresOnly: boolean;
+}
 
 /** Who answered, as the `meta` event names it. */
 export interface AiCallProvider {
@@ -30,6 +83,8 @@ export interface AiCallProvider {
   kind: string;
   model: string;
   host: string;
+  /** Whether the data leaves the own network (graph explanations name it). */
+  leavesNetwork?: boolean;
 }
 
 export interface AiSentResult {
@@ -45,6 +100,10 @@ export interface AiCallMeta {
   schema?: boolean;
   results?: AiSentResult[];
   title?: boolean;
+  /** A graph explanation: what is explained, the figures and what was sent. */
+  target?: GraphExplainTarget["kind"];
+  figures?: GraphFigure[];
+  sent?: GraphSent;
 }
 
 export interface AiCallDone {
@@ -101,6 +160,10 @@ export function callRoute(
           language: lang,
         },
       };
+    case "explainGraph": {
+      const { kind: _kind, ...rest } = call;
+      return { path: `${org(orgId)}/ai/explain-graph`, body: { ...rest, language: lang } };
+    }
   }
 }
 

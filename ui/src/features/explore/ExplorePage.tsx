@@ -2054,6 +2054,26 @@ function Explore({
                                   },
                                 }
                               : {}),
+                            // "Erklären" on the graph canvas runs this run again on the server,
+                            // as the signed-in person, with the graph steps (board Graph088).
+                            graphAi: {
+                              orgId,
+                              datasourceId: submitted.datasourceId,
+                              datasourceName:
+                                list.find((d) => d.id === submitted.datasourceId)?.name ?? "",
+                              run: () => ({
+                                query: {
+                                  refId: REF_ID,
+                                  datasourceId: submitted.datasourceId,
+                                  query: submitted.query,
+                                  steps: graphSteps ?? [],
+                                },
+                                timeRange: { from: submitted.from, to: submitted.to },
+                                intervalMs: intervalFor({ from: submitted.from, to: submitted.to }),
+                                maxDataPoints: MAX_DATA_POINTS,
+                                variables: submitted.variables,
+                              }),
+                            },
                             keepViewOptions: (patch) =>
                               setViewLook((current) => ({
                                 type,

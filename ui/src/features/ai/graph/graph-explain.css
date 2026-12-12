@@ -1,0 +1,62 @@
+@layer features {
+  /*
+   * "Erklären" on the graph canvas (board docs/design/blueprint/Graph088.dc.html, frames 14 to
+   * 21): the sheet beside its tabs, Kalzit's figures above the answer, the questions before
+   * sending and "Was wurde gesendet?". Tokens only, nothing framed in an accent color.
+   */
+  /* The sheet inside a tab keeps its content, not its own frame. */
+  .graph-explain__panel > .graph__details {
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    position: static;
+    box-shadow: none;
+  }
+
+  .graph-explain__body,
+  .graph-explain__ask,
+  .graph-explain__figures {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .graph-explain__ask p,
+  .graph-explain__figures h3 {
+    margin: 0;
+  }
+
+  .graph-explain__figures h3 {
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-caps);
+  }
+
+  .graph-explain__title {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .graph-explain__wrong {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .graph-explain__rest {
+    color: var(--text-muted);
+  }
+
+  .graph-explain__items,
+  .graph-explain__notice {
+    margin: 0;
+    padding-inline-start: var(--space-4);
+  }
+
+  .graph-explain__items code {
+    overflow-wrap: anywhere;
+  }
+
+  .graph-explain__sent th[scope="row"] {
+    font-weight: var(--font-weight-semibold);
+    text-align: start;
+  }
+}

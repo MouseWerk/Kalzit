@@ -153,5 +153,6 @@
   "shortcuts.panelEditor.saveNote": "opened from the view",
   "shortcuts.graph.groups": "Open groups (held result)",
   "shortcuts.graph.bundles": "Go to the bundles",
-  "shortcuts.graph.closeGroup": "Close the open group"
+  "shortcuts.graph.closeGroup": "Close the open group",
+  "shortcuts.graph.explain": "Explain the selection (AI)"
 }

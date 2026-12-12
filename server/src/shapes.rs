@@ -1668,6 +1668,7 @@ mod tests {
             crate::ai::service::AiStatusProvider::decl(&cfg),
             crate::ai::service::AiStatusFunctions::decl(&cfg),
             crate::ai::service::AiStatusUsage::decl(&cfg),
+            crate::ai::service::AiGraphNotice::decl(&cfg),
             crate::sharing::SharedTimeRange::decl(&cfg),
             crate::sharing::SuspendedReason::decl(&cfg),
             crate::sharing::PublicDashboard::decl(&cfg),

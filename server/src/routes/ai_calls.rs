@@ -63,17 +63,18 @@ const MAX_REQUEST_CHARS: usize = 4000;
 /// The longest query, as JSON text.
 const MAX_QUERY_BYTES: usize = 100 * 1024;
 
-fn caller(ctx: &OrgCtx, info: &RequestInfo, prompt: &Prompt) -> Caller {
+pub(crate) fn caller(ctx: &OrgCtx, info: &RequestInfo, prompt: &Prompt) -> Caller {
     Caller {
         org_id: ctx.org_id.clone(),
         user_id: ctx.user.id.clone(),
         address: Some(info.client_ip.to_string()),
         purpose: prompt.purpose,
         prompt_version: Some(prompt.version),
+        scope: None,
     }
 }
 
-fn check_query(query: &Value) -> ApiResult<()> {
+pub(crate) fn check_query(query: &Value) -> ApiResult<()> {
     if serde_json::to_string(query).map_or(usize::MAX, |s| s.len()) > MAX_QUERY_BYTES {
         return Err(ApiError::validation(format!("query exceeds {MAX_QUERY_BYTES} bytes"))
             .with_field("query")
@@ -84,7 +85,7 @@ fn check_query(query: &Value) -> ApiResult<()> {
 }
 
 /// A source of the organization the caller may run free queries on.
-async fn queryable(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult<Datasource> {
+pub(crate) async fn queryable(state: &AppState, ctx: &OrgCtx, id: &str) -> ApiResult<Datasource> {
     let ds = find_in_org(&state.db, &ctx.org_id, id, false).await?;
     check_resource(&state.db, ctx, Permission::DatasourcesQuery, Resource::Datasource(&ds.id)).await?;
     Ok(ds)
@@ -109,6 +110,12 @@ async fn schema_for(state: &AppState, ctx: &OrgCtx, ds: &Datasource) -> ApiResul
 /// Who answers, for the `meta` event: the name, kind, model and the host data goes to.
 pub(crate) fn provider_meta(row: &ProviderRow) -> Value {
     let host = url::Url::parse(&row.base_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+    // Whether data leaves the own network: the administrators' word, else judged from the address.
+    let leaves_network = match row.leaves_network.as_deref() {
+        Some("yes") => true,
+        Some("no") => false,
+        _ => !service::stays_in_network(&row.base_url),
+    };
     json!({
         "id": row.id,
         "name": row.name,
@@ -116,6 +123,7 @@ pub(crate) fn provider_meta(row: &ProviderRow) -> Value {
         "model": row.model,
         "host": host,
         "scope": if row.org_id.is_some() { "org" } else { "server" },
+        "leavesNetwork": leaves_network,
     })
 }
 
@@ -322,7 +330,7 @@ struct SummaryRun {
 
 /// Refuses a source closed to AI. Its name and id are said only to someone who may read the
 /// source; a viewer of a panel learns only that a source of the panel is closed.
-async fn closed(state: &AppState, ctx: &OrgCtx, ds: &Datasource) -> ApiError {
+pub(crate) async fn closed(state: &AppState, ctx: &OrgCtx, ds: &Datasource) -> ApiError {
     let named = check_resource(&state.db, ctx, Permission::DatasourcesRead, Resource::Datasource(&ds.id)).await.is_ok();
     if named {
         ApiError::new(
@@ -512,7 +520,7 @@ fn iso(ms: i64) -> String {
 }
 
 /// What the `done` event carries besides the usage.
-enum Finish {
+pub(crate) enum Finish {
     Text,
     /// The query of the answer, in the query form of a source of this kind.
     Draft {
@@ -542,7 +550,7 @@ fn json_event(name: &str, data: &Value) -> Event {
 
 /// Starts the call and answers its events as server-sent events. A refusal before the provider
 /// answered is an ordinary error response.
-async fn respond(
+pub(crate) async fn respond(
     state: &AppState,
     caller: &Caller,
     request: &ChatRequest,

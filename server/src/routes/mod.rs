@@ -7,6 +7,7 @@ pub mod admin_summary;
 pub mod admin_users;
 pub mod ai;
 pub mod ai_calls;
+pub mod ai_graph;
 pub mod ai_chat;
 pub mod alerting;
 pub mod analyses;
@@ -138,6 +139,7 @@ pub fn all() -> Vec<table::RouteDef> {
         backups::routes(),
         ai::routes(),
         ai_calls::routes(),
+        ai_graph::routes(),
         ai_chat::routes(),
         alerting::routes(),
         reports::routes(),

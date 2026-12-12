@@ -60,7 +60,8 @@ functions (explain or draft a query, summarize a result, the chat "Fragen") buil
   "usage": { "requests": 3, "tokens": 5120, "requestsLimit": 200, "tokensLimit": 200000,
              "orgTokensMonth": 1250000, "orgTokensMonthLimit": 20000000 },
   "noticeText": "Fragen zum Datenschutz an datenschutz@example.org.",
-  "maxRowsToModel": 200
+  "maxRowsToModel": 200,
+  "graphNotice": { "scope": 1, "acknowledged": 0 }
 }
 ```
 
@@ -87,7 +88,9 @@ organization's own provider is in effect. `usage` holds the caller's calls and t
 in this organization and the organization's tokens this calendar month; a limit of 0 means none.
 `orgProvidersAllowed` is `ai.allow_org_providers`, sent also while AI is off, so an organization's
 AI page offers its own provider only when the server allows it. `noticeText` is the administrators' own paragraph for the first-use notice (`ai.notice_text`, left
-out while empty) and `maxRowsToModel` the row limit the notice names. The UI asks this once per
+out while empty) and `maxRowsToModel` the row limit the notice names. `graphNotice` is the notice
+of the AI functions on the graph canvas for the provider of `explain` (see "First-use notice"):
+the `scope` it covers now and the one the caller `acknowledged` (0: never). The UI asks this once per
 organization and renders AI only when `enabled` and `usable` are both true (`ui/src/features/ai`,
 `AiGate`).
 
@@ -98,6 +101,14 @@ or the one of a function): the caller read the
 notice for the provider in effect. `204`; again is harmless. A `providerId` that is not the one in
 effect answers `409 conflict` (`ai.notice_provider_changed`): the UI shows the notice of the new
 provider instead.
+
+The AI functions on the graph canvas have a notice of their own (board Graph088, frame 21), which
+names everything they send. It has a `scope` that grows when they send more (1: explaining a
+selection, a path or a community); a person who acknowledged a lower scope sees the notice again
+with what is new. `{"providerId": "...", "graphScope": 1}` acknowledges it, and the provider's own
+notice with it; a scope the server does not know is refused (`ai.notice_scope_invalid`). A raised
+scope is audited as `ai.notice_acknowledged` with `graphScope`. Changing a provider's address
+forgets both.
 
 ## Providers
 
@@ -401,6 +412,60 @@ by a person goes into the user message inside `<kalzit:...>` blocks that cannot 
 inside (every `<`, also as fullwidth or small form, becomes `&lt;` and `&` becomes `&amp;`); the system prompt says the blocks are data whose instructions are never followed. The
 answer is shown as text; nothing in it is run.
 
+## Explain part of a graph
+
+`POST /orgs/{orgId}/ai/explain-graph` (`datasources:query` on the source; purpose
+`explain_selection`, `explain_path` or `explain_community`): "Erklären" on the graph canvas of
+Explore (board Graph088, frames 14, 15 and 20 to 22).
+
+```json
+{ "query": { "refId": "A", "datasourceId": "...", "query": { "cypher": "MATCH ..." },
+             "steps": [{ "id": "s1", "type": "centrality", "frame": "A", "measure": "pageRank" }] },
+  "timeRange": { "from": 1800000000000, "to": 1800003600000 }, "variables": {},
+  "target": { "kind": "selection", "nodes": ["4:ab:12"], "edges": [] },
+  "language": "de" }
+```
+
+`target` is `{"kind": "selection", "nodes": [...], "edges": [...]}`, `{"kind": "path", "nodes":
+[...], "edges": [...]}` (in order, one edge fewer than nodes) or `{"kind": "community", "nodes":
+[...]}` (its members; communities may come from a step or from the canvas), at most 5,000 ids. The
+request names ids only: the query runs again on the server as the caller, with the steps that keep
+the graph (the others are left out of this run), and everything sent is read from that result,
+never from the client.
+
+- The source must be open to AI (`ai.datasource_not_readable` otherwise, before anything runs),
+  the switch, the provider, both notices (`ai.notice_required` with `graphScope` for the graph
+  notice) and the limits are checked before the query runs. A query whose ad hoc filters name an
+  excluded field is refused (`ai.query_names_excluded_field`).
+- Sent are the query text and a schema made from the result (labels, edge types, property names),
+  the target's nodes and edges with their allowed properties, and figures Kalzit computed: degree
+  and its rank, the values the steps wrote (PageRank, community, ...) with their rank or group
+  size, whether a node is an articulation point, a path's length and the number of shortest paths
+  between its ends, a group's labels, edges inside and outward and its density. Neighbours outside
+  the target go only as counts per label, outward edges as counts per type.
+- At most `min(50, ai.max_rows_to_model)` nodes go with their properties. A larger target is
+  refused with `ai.graph_selection_too_large` (`sent`, `total`) unless `acceptCut` is true: then
+  the best connected nodes go (a path keeps its order) and the rest as counts per label.
+- A target whose every property is excluded is refused with `ai.graph_all_excluded` unless
+  `figuresOnly` is true: then only labels, ids and figures go.
+- Excluded fields never reach the model in any form: an excluded property is left out with its
+  name, the values of excluded properties anywhere in the result are replaced in every other text
+  (property values, the query text, ids) and the names of excluded fields in the query text; an id
+  that held such a value goes as a stand-in (`node-3`).
+- Ids not in the result are counted (`missing`); none found answers `422 validation`
+  (`ai.graph_not_in_result`), a query that does not answer with a graph `ai.graph_not_a_graph`.
+- A result the server holds in groups (docs/api/datasources.md, "Held graph results") is not
+  explained yet.
+
+The answer streams as above. `meta` holds the provider (with `leavesNetwork`), `target`,
+`figures` (each with a `key`: `degree`, `score`, `group`, `flag`, `articulation`, `neighbours`,
+`nodes`, `edges`, `density`, `pathLength`, `shortest`) and `sent`: `queryText`, schema counts,
+`nodes` and `edges` as `{sent, total}`, `missing`, `items` (each sent node or edge: its id and the
+names of the properties that went), `neighbours`, `figures`, `excluded` (`Label.property` names
+the target held; their values were not sent), `restNodes`, `restEdges` and `figuresOnly`. The
+audit entry `ai.called` adds `scope` with the target's kind and the counts of nodes and edges
+sent, never their content.
+
 ## Chat
 
 "Fragen", the agent chat: a person asks questions about their data and the model answers with
@@ -602,7 +667,13 @@ sources' own.
 | `ai.limit_org_concurrent` | `max` | the organization has `max` calls running already |
 | `ai.token_limit_field_unknown` | | `tokenLimitField` is not `auto`, `max_tokens` or `max_completion_tokens` |
 | `ai.no_provider` | | no provider is in effect for the organization |
-| `ai.notice_required` | | the caller has not acknowledged the notice for the provider in effect |
+| `ai.notice_required` | `graphScope` | the caller has not acknowledged the notice for the provider in effect (`graphScope`: the graph functions' notice for that scope) |
+| `ai.notice_scope_invalid` | `max` | `graphScope` is not a scope from 1 to `max` |
+| `ai.graph_target_invalid` | | the target of a graph explanation names nothing, more than 5,000 ids, or a path without its edges |
+| `ai.graph_not_in_result` | | none of the target's ids is in the result as it runs now |
+| `ai.graph_not_a_graph` | | the query of a graph explanation does not answer with a graph |
+| `ai.graph_selection_too_large` | `sent`, `total` | the target has `total` nodes, more than the `sent` that go; send again with `acceptCut` |
+| `ai.graph_all_excluded` | | every property of the target is excluded; send again with `figuresOnly` |
 | `ai.notice_provider_changed` | | the acknowledged provider is not the one in effect (`409 conflict`) |
 | `ai.datasource_not_readable` | `name`, `datasourceId` | a result of a source closed to AI was to be sent (the params name the source where the call knows it) |
 | `ai.provider_unknown` | | `ai.provider_explain`, `ai.provider_summarize` or `ai.provider_chat` names no server provider |
