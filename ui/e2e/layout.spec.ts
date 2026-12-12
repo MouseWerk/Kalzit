@@ -260,15 +260,15 @@ test.describe("a phone's width", () => {
         };
       }),
     );
-    // Settings / Plugins / the plugin: the first level goes; the parent stands small above the
-    // page's name (board MobileNav, decision 8), each on one line of its own.
+    // Verwaltung / Server / Plugins / the plugin: the upper levels go; the parent stands small
+    // above the page's name (board MobileNav, decision 8), each on one line of its own.
     expect(items.length).toBeGreaterThan(2);
     const shown = items.filter((item) => item.shown);
     expect(shown).toHaveLength(2);
     const [parent, current] = shown;
     expect(parent?.bottom).toBeLessThanOrEqual(current?.top ?? 0);
     expect(parent?.size).toBeLessThan(current?.size ?? 0);
-    await expect(trail.getByRole("link", { name: t("settings.title", {}, "de") })).toBeHidden();
+    await expect(trail.getByRole("link", { name: t("admin.title", {}, "de") })).toBeHidden();
     // The parent is a link back (the only link shown); the bar stays 48 px high with both lines.
     await expect(trail.getByRole("link")).toHaveCount(1);
     await expect(trail.getByRole("link")).toBeVisible();

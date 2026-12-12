@@ -112,7 +112,7 @@ function OwnThemeNote() {
   return (
     <>
       {t("settings.theme.own")} (
-      <Link to="/settings/$section" params={{ section: "profile" }}>
+      <Link to="/account/$section" params={{ section: "profile" }}>
         {t("settings.theme.ownLink")}
       </Link>
       ). {t("settings.theme.ownHint")}

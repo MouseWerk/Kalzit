@@ -210,8 +210,8 @@ test("a panel plugin draws in its sandboxed frame and is edited with options fro
   });
 
   await test.step("its plugin page shows no restart, process or log, and the dashboard that shows it", async () => {
-    await page.goto(`/settings/plugins/${ID}`);
-    await expect(page.getByRole("heading", { level: 2, name: NAME })).toBeVisible();
+    await page.goto(`/admin/server/plugins/${ID}`);
+    await expect(page.getByRole("heading", { level: 1, name: NAME })).toBeVisible();
     await expect(page.getByRole("button", { name: t("plugins.details.turnOff") })).toBeVisible();
     await expect(page.getByRole("button", { name: t("plugins.details.restart") })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: t("plugins.details.tab.log") })).toHaveCount(0);

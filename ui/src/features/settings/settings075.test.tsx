@@ -148,7 +148,7 @@ describe("CORS rules of the page", () => {
 
 describe("Verwaltung > CORS", () => {
   it("adds an origin at once with undo, and refuses a bad one at its field", async () => {
-    const { user, admin } = await open("/settings/cors", CORS());
+    const { user, admin } = await open("/admin/server/cors", CORS());
     const origins = await screen.findByRole("list", { name: "CORS origins" });
     expect(within(origins).getAllByRole("listitem")).toHaveLength(2);
     const field = screen.getByRole("textbox", { name: "CORS origins" });
@@ -186,7 +186,7 @@ describe("Verwaltung > CORS", () => {
   });
 
   it("sets the methods as boxes and warns about stars with the session cookie", async () => {
-    const { user, admin } = await open("/settings/cors", CORS());
+    const { user, admin } = await open("/admin/server/cors", CORS());
     const methods = await screen.findByRole("group", { name: "CORS methods" });
     expect(within(methods).getByRole("checkbox", { name: "POST" })).toHaveProperty("checked", true);
     await user.click(within(methods).getByRole("checkbox", { name: "DELETE" }));
@@ -201,7 +201,7 @@ describe("Verwaltung > CORS", () => {
 
   it("shows values from kalzit.toml locked, with their source", async () => {
     await open(
-      "/settings/cors",
+      "/admin/server/cors",
       CORS({
         "cors.allowed_origins": { source: "file", editable: false },
         "cors.allowed_methods": { source: "env", editable: false },
@@ -220,7 +220,7 @@ describe("Verwaltung > CORS", () => {
   });
 
   it("checks an origin against the settings without asking the server", async () => {
-    const { user, server } = await open("/settings/cors", CORS());
+    const { user, server } = await open("/admin/server/cors", CORS());
     const side = await screen.findByRole("form", { name: "Check an origin" });
     await user.type(
       within(side).getByRole("textbox", { name: "Origin" }),
@@ -242,7 +242,7 @@ describe("Verwaltung > CORS", () => {
   });
 
   it("reads German", async () => {
-    await open("/settings/cors", CORS());
+    await open("/admin/server/cors", CORS());
     await screen.findByRole("heading", { name: "Check an origin" });
     setLanguage("de");
     expect(await screen.findByRole("heading", { name: "Herkunft prüfen" })).toBeTruthy();
@@ -251,7 +251,7 @@ describe("Verwaltung > CORS", () => {
 
 describe("Verwaltung > Registrierung", () => {
   it("names what is still missing beside the switch", async () => {
-    await open("/settings/registration", REGISTRATION);
+    await open("/admin/server/registration", REGISTRATION);
     const needs = await screen.findByRole("complementary", { name: "What it needs" });
     const lines = within(needs)
       .getAllByRole("listitem")
@@ -279,7 +279,7 @@ describe("Verwaltung > Registrierung", () => {
   });
 
   it("adds a domain in lower case and offers only viewer and editor as the role", async () => {
-    const { user, admin } = await open("/settings/registration", REGISTRATION);
+    const { user, admin } = await open("/admin/server/registration", REGISTRATION);
     const field = await screen.findByRole("textbox", { name: "Allowed domains" });
     await user.type(field, "not a domain{Enter}");
     expect(screen.getByText("A domain such as example.com, without @ and path.")).toBeTruthy();
@@ -302,7 +302,7 @@ describe("Verwaltung > Registrierung", () => {
 
 describe("Verwaltung > Sicherungen", () => {
   it("starts without a target and saves one only after a passed test", async () => {
-    const { user, server } = await open("/settings/backups", BACKUPS);
+    const { user, server } = await open("/admin/server/backups", BACKUPS);
     expect(await screen.findByRole("heading", { name: "No target yet" })).toBeTruthy();
     const backUp = screen.getByRole("button", { name: "Back up now" });
     expect(backUp).toHaveProperty("disabled", true);
@@ -333,7 +333,7 @@ describe("Verwaltung > Sicherungen", () => {
   });
 
   it("does not count a change made while the test runs as tested", async () => {
-    const { user, server } = await open("/settings/backups", BACKUPS);
+    const { user, server } = await open("/admin/server/backups", BACKUPS);
     await user.click(await screen.findByRole("button", { name: "Set up a target" }));
     const form = await screen.findByRole("form", { name: "Edit target" });
     const save = within(form).getByRole("button", { name: "Save" });
@@ -354,7 +354,7 @@ describe("Verwaltung > Sicherungen", () => {
   });
 
   it("puts a refusal at the field that caused it and saves nothing", async () => {
-    const { user, server } = await open("/settings/backups", BACKUPS, {
+    const { user, server } = await open("/admin/server/backups", BACKUPS, {
       setupServer: (s) => {
         s.areas.server075.backups.view.target = S3_TARGET;
         s.areas.server075.backups.view.hasSecret = true;
@@ -401,7 +401,7 @@ describe("Verwaltung > Sicherungen", () => {
   });
 
   it("shows the schedule, the target and the last runs, and backs up now", async () => {
-    const { user } = await open("/settings/backups", BACKUPS, {
+    const { user } = await open("/admin/server/backups", BACKUPS, {
       setupServer: (s) => {
         const failed = sampleRun({
           id: "run-0",

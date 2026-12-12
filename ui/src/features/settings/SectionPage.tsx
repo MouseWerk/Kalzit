@@ -1,5 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate, useLocation, useParams } from "@tanstack/react-router";
+import { getRouteApi, Link, useLocation, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { ApiError } from "../../api/client";
 import { Card } from "../../components/Card";
@@ -8,7 +8,6 @@ import { Icon } from "../../components/Icon";
 import { LazyPiece, type PieceSource, pieceSource } from "../../components/LazyPiece";
 import { useI18n } from "../../i18n/i18n";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { useCurrentOrg } from "../../org/useOrg";
 import { PREFERENCES_KEY } from "../../preferences/preferences";
 import { ShortcutsList } from "../../shell/ShortcutsHelp";
 import { AccountSections } from "../admin/account/AccountPage";
@@ -36,13 +35,14 @@ import { AboutSection } from "./AboutSection";
 import { AcmeSection } from "./AcmeSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { resetSetting } from "./api";
+import { findFrameSection, levelAt, mayOpen } from "./frame";
 import { MailSection } from "./MailSection";
 import { usePasswordOffWarning } from "./PasswordOffWarning";
 import { QueryCacheCard } from "./QueryCacheCard";
 import { type Changes, SettingRow } from "./rows";
 import { SectionActionsSlot } from "./SectionActions";
-import { sectionLabel, useSettingsAccess } from "./SettingsLayout";
-import { findSection, rowId, SECTIONS, type SectionDef, UPDATES_PAGE_KEYS } from "./sections";
+import { useSettingsAccess } from "./SettingsLayout";
+import { findSection, rowId, type SectionDef, UPDATES_PAGE_KEYS } from "./sections";
 import { TransferSection } from "./TransferSection";
 import "./settings.css";
 
@@ -67,6 +67,10 @@ const MAP_SECTION = pieceSource<NoProps>(() =>
 );
 const BACKUPS_SECTION = pieceSource<NoProps>(() =>
   import("./BackupsSection").then((m) => ({ default: m.BackupsSection })),
+);
+// The Updates page: status, history and the settings with a cell there (board Updates.dc.html).
+const UPDATES_PAGE = pieceSource<{ after: ReactNode }>(() =>
+  import("../admin/server/UpdatesPage").then((m) => ({ default: m.UpdatesPage })),
 );
 const ORG_APPS_SECTION = pieceSource<NoProps>(() =>
   import("../plugins/apps/OrgAppsSection").then((m) => ({ default: m.OrgAppsSection })),
@@ -132,24 +136,22 @@ export function useFoundRow(): string | null {
   return found;
 }
 
-export function SettingsIndex() {
-  const access = useSettingsAccess();
-  const first = SECTIONS.find((section) => section.visible(access) && section.group !== "footer");
-  if (!access.permissions.loaded || first === undefined) {
-    return null;
-  }
-  return <Navigate to="/settings/$section" params={{ section: first.id }} replace />;
-}
-
+/** A settings section at its address in Konto or Verwaltung (`/admin/server/network`). */
 export function SectionPage() {
   const { t } = useI18n();
-  const { section: id } = useParams({ from: "/_app/settings/$section" });
+  const { section: slug = "" } = useParams({ strict: false });
+  const { pathname } = useLocation();
   const access = useSettingsAccess();
-  const org = useCurrentOrg();
-  const section = findSection(id);
-  useDocumentTitle(section?.label ?? "settings.title");
+  const level = levelAt(pathname);
+  const place = level === undefined ? undefined : findFrameSection(level, slug);
+  const section = place?.settings === undefined ? undefined : findSection(place.settings);
+  useDocumentTitle(place?.label ?? "admin.title");
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  if (section === undefined || (access.permissions.loaded && !section.visible(access))) {
+  if (
+    place === undefined ||
+    section === undefined ||
+    (access.permissions.loaded && !mayOpen(place, access))
+  ) {
     return (
       <EmptyState icon="lock" title={t("admin.forbidden.title")}>
         {t("settings.noAccess")}
@@ -164,7 +166,7 @@ export function SectionPage() {
       {/* data-layout: the layout rules of the e2e checks (e2e/support/layout-rules.ts). */}
       <header className="settings-section__header" data-layout="header">
         <div className="settings-section__heading" data-layout-part="title">
-          <h2 id="settings-section-title">{sectionLabel(t, section, org?.name)}</h2>
+          <h1 id="settings-section-title">{t(place.label)}</h1>
           <p className="settings-section__lead">{t(section.lead)}</p>
         </div>
         <div
@@ -178,6 +180,29 @@ export function SectionPage() {
         <SectionBody section={section} />
       </SectionActionsSlot>
     </section>
+  );
+}
+
+/**
+ * Verwaltung > Server > Updates: one page (board #441, frame 2), the Updates page with the
+ * update settings that have no cell in its status strip below it.
+ */
+export function UpdatesSectionPage() {
+  const { t } = useI18n();
+  const section = findSection("updates");
+  return (
+    <LazyPiece
+      source={UPDATES_PAGE}
+      props={{ after: section === undefined ? null : <SectionBody section={section} /> }}
+      pending={
+        <p className="loading" role="status">
+          {t("common.loading")}
+        </p>
+      }
+      failed={(retry) => (
+        <LoadState error={new ApiError("network", 0, "chunk failed to load")} onRetry={retry} />
+      )}
+    />
   );
 }
 
@@ -278,15 +303,12 @@ function SectionBody({ section }: { section: SectionDef }) {
       return <OrgPluginsSection />;
     case "updates":
       return (
-        <>
-          <UpdatesPlaceholder />
-          <ServerSettings
-            section={{
-              ...section,
-              keys: (section.keys ?? []).filter((key) => !UPDATES_PAGE_KEYS.includes(key)),
-            }}
-          />
-        </>
+        <ServerSettings
+          section={{
+            ...section,
+            keys: (section.keys ?? []).filter((key) => !UPDATES_PAGE_KEYS.includes(key)),
+          }}
+        />
       );
     case "profile":
       return (
@@ -320,27 +342,6 @@ function SectionBody({ section }: { section: SectionDef }) {
 }
 
 /**
- * The way to the Updates page (`/admin/server/updates`), where channel, daily check and window
- * are set; a search for one of them goes straight there.
- */
-function UpdatesPlaceholder() {
-  const { t } = useI18n();
-  return (
-    <Card padded>
-      <div className="settings-planned">
-        <Icon name="activity" />
-        <div>
-          <h3 className="settings-row__title">{t("settings.updates.text")}</h3>
-          <Link to="/admin/server/updates" className="settings-planned__link">
-            {t("settings.updates.open")}
-          </Link>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-/**
  * The way from Netzwerk und HTTPS to Ausgehende Verbindungen, where the outbound proxy now lives
  * as network profiles (board Network086, D1).
  */
@@ -353,7 +354,7 @@ function OutboundLink() {
         <div>
           <h3 className="settings-row__title">{t("settings.outbound.text")}</h3>
           <Link
-            to="/settings/$section"
+            to="/admin/server/$section"
             params={{ section: "outbound" }}
             className="settings-planned__link"
           >

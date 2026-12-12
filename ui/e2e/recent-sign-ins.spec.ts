@@ -28,7 +28,7 @@ test("Sign-in and security lists the person's own recent sign-ins with browser a
   }
 
   const page = await pageAs(member.email, member.password);
-  await page.goto("/settings/account-security", { timeout: STEP_MS });
+  await page.goto("/account/security", { timeout: STEP_MS });
   const aside = page.getByRole("complementary", { name: t("security.signIns.title") });
   const items = aside.getByRole("listitem");
 
@@ -53,7 +53,7 @@ test("Sign-in and security lists the person's own recent sign-ins with browser a
 
   await test.step("the list links to the sessions", async () => {
     await aside.getByRole("link", { name: t("security.signIns.allSessions") }).click();
-    await expect(page).toHaveURL(/\/settings\/profile#sessions$/, { timeout: STEP_MS });
+    await expect(page).toHaveURL(/\/account\/profile#sessions$/, { timeout: STEP_MS });
   });
 
   await test.step("the list is bounded, and another person's sign-ins stay closed", async () => {

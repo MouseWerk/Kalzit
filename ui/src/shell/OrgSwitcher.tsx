@@ -27,6 +27,8 @@ const BUILT_IN_ROLES = ["owner", "admin", "editor", "viewer"] as const;
 
 interface OrgLink {
   to: NonNullable<LinkProps["to"]>;
+  /** The section of a settings address such as `/admin/org/$section`. */
+  section?: string;
   label: MessageKey;
 }
 
@@ -78,13 +80,13 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
   const manages = canOpenAdministration(permissions);
   const links: OrgLink[] = [];
   if (org !== undefined && permissions.has("settings:read")) {
-    links.push({ to: "/admin/settings", label: "shell.org.settings" });
+    links.push({ to: "/admin/org/$section", section: "general", label: "shell.org.settings" });
   }
   if (org !== undefined && permissions.has("users:read")) {
-    links.push({ to: manages ? "/admin/members" : "/members", label: "shell.org.members" });
+    links.push({ to: manages ? "/admin/org/members" : "/members", label: "shell.org.members" });
   }
   if (org !== undefined && permissions.has("teams:read")) {
-    links.push({ to: manages ? "/admin/teams" : "/teams", label: "shell.org.teams" });
+    links.push({ to: manages ? "/admin/org/teams" : "/teams", label: "shell.org.teams" });
   }
   const [pickingOrg, setPickingOrg] = useState(false);
   const via = org?.viaServerAdmin === true;
@@ -256,8 +258,10 @@ export function OrgSwitcher({ me, rail }: { me: Me; rail: boolean }) {
           ) : null}
           {links.map((link) => (
             <Link
-              key={link.to}
+              key={link.label}
               to={link.to}
+              // The links are a list of several addresses, so the router cannot check the pair.
+              params={(link.section === undefined ? {} : { section: link.section }) as never}
               role="menuitem"
               tabIndex={-1}
               className={menuItemClass()}

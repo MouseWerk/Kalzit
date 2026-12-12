@@ -83,8 +83,9 @@ Die **Seitenleiste** links ist die Hauptnavigation:
   **Datenquellen**: die Arbeit mit Daten ([Alerting](alerting.md), [Berichte](reports.md)).
 - **Fragen** (Beta): Fragen zu deinen Daten in einfachen Worten, solange KI eingeschaltet ist
   ([KI](ai.md#fragen)).
-- Gruppe **Organisation**: **Mitglieder**, **Einstellungen** und **Verwaltung**. Jeder Eintrag
-  erscheint nur, wenn deine Rolle ihn öffnen darf.
+- Gruppe **Organisation**: **Verwaltung** mit den Ebenen **Organisation** und **Server**; sie
+  erscheint nur, wenn deine Rolle einen ihrer Abschnitte öffnen darf. **Konto**, deine eigenen
+  Einstellungen, öffnet sich über das Kontomenü unten in der Seitenleiste.
 - Deine **angehefteten Dashboards** stehen unter der Navigation, in deiner eigenen Reihenfolge.
 - Die **Organisationskarte** oben zeigt die Organisation, in der du arbeitest; öffne sie für ihre
   Einstellungen, Mitglieder und Teams und zum Wechseln der Organisation (Server-Admins sehen alle

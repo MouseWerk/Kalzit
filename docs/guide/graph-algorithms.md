@@ -60,7 +60,7 @@ See
   slightly between runs.
 
 The steps compute on exactly the query's result, never on the whole database. Their limits are
-server settings under Settings › Data sources and targets (time, nodes, memory, steps at once,
+server settings under Administration › Server › Data sources and targets (time, nodes, memory, steps at once,
 paths and cycles, top k, suggestions); an organization can only lower them, through the API.
 
 ## Results on the canvas

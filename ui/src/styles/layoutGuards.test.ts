@@ -71,7 +71,7 @@ describe("layout guards", () => {
   });
 
   it("stacks only fields in a narrow settings section; switches stay beside their text", () => {
-    expect(value("features/settings/settings.css", ".settings-main", "container")).toContain(
+    expect(value("features/settings/settings.css", ".settings-column", "container")).toContain(
       "settings-main / inline-size",
     );
     const narrow = rules("features/settings/settings.css").filter((rule) =>

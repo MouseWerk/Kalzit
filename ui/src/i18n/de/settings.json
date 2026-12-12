@@ -1,4 +1,6 @@
 {
+  "settings.nav": "Einstellungen",
+  "settings.navLabel": "Bereiche der Einstellungen",
   "settings.title": "Einstellungen",
   "settings.sectionSelect": "Bereich",
   "settings.group.server": "Server",
@@ -177,7 +179,6 @@
   "settings.transfer.cancel": "Abbrechen",
   "settings.transfer.applied": "{count} Einstellungen wurden importiert.",
   "settings.transfer.undone": "Der Import wurde rückgängig gemacht.",
-  "settings.section.about.label": "Über Kalzit",
   "settings.section.about.lead": "Version, Lizenz und die Software, auf der Kalzit aufbaut.",
   "settings.section.about.keywords": "über version release notes änderungen neuerungen build commit lizenz agpl open source quellcode urheberrecht drittanbieter pakete danksagung firma mousewerk github sicherheit webseite",
   "settings.about.tagline": "Kalzit, der Sonnenstein, der verborgene Struktur sichtbar macht.",
@@ -404,5 +405,19 @@
   "settings.section.outbound.lead": "Proxy-Profile und über welches Profil Kalzits Dienste, Datenquellen und Kontaktpunkte hinausgehen.",
   "settings.section.outbound.keywords": "proxy socks socks5 no_proxy connect ausgehend ausnahmen profil zuordnung http_proxy https_proxy winhttp",
   "settings.outbound.text": "Der ausgehende Proxy steht jetzt unter Ausgehende Verbindungen und Proxys.",
-  "settings.outbound.open": "Ausgehende Verbindungen öffnen"
+  "settings.outbound.open": "Ausgehende Verbindungen öffnen",
+  "settings.frame.adminNav": "Bereiche der Verwaltung",
+  "settings.frame.accountNav": "Bereiche des Kontos",
+  "settings.frame.account": "Konto",
+  "settings.frame.level.label": "Ebene",
+  "settings.frame.level.org": "Organisation",
+  "settings.frame.level.server": "Server",
+  "settings.frame.group.orgPeople": "Personen und Rechte",
+  "settings.frame.group.orgSettings": "Einstellungen",
+  "settings.frame.group.people": "Personen",
+  "settings.frame.group.access": "Zugang",
+  "settings.frame.group.basics": "Grundlagen",
+  "settings.frame.group.features": "Funktionen",
+  "settings.frame.group.operations": "Betrieb",
+  "settings.frame.transfer": "Export und Import"
 }

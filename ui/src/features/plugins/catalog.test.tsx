@@ -22,7 +22,7 @@ const calls = (server: FakeServer, method: string, part: string) =>
   server.calls.filter((call) => call.method === method && call.path.includes(part));
 
 async function openCatalog(setup: (server: FakeServer) => void = () => undefined) {
-  return openAdmin("/settings/plugins#catalog", { isServerAdmin: true, setupServer: setup });
+  return openAdmin("/admin/server/plugins#catalog", { isServerAdmin: true, setupServer: setup });
 }
 
 /** The catalog on, loaded and signed by Kalzit, with `items`. */
@@ -233,7 +233,7 @@ describe("Plugins, catalog", () => {
   it("leads to the catalog's route under outbound connections instead of a proxy switch", async () => {
     await openCatalog((s) => ready(s));
     const link = await screen.findByRole("link", { name: "Open routing" });
-    expect(link.getAttribute("href")).toBe("/settings/outbound");
+    expect(link.getAttribute("href")).toBe("/admin/server/outbound");
     expect(screen.queryByRole("switch", { name: "Load via proxy" })).toBeNull();
   });
 
@@ -374,7 +374,7 @@ describe("Plugins, catalog", () => {
   });
 
   it("lets a trusted key sign the catalog only after a confirmation", async () => {
-    const { user, server } = await openAdmin("/settings/plugins#trust", {
+    const { user, server } = await openAdmin("/admin/server/plugins#trust", {
       isServerAdmin: true,
       setupServer: (s) => {
         s.areas.plugins.keys.push({

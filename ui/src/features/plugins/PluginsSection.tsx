@@ -88,7 +88,7 @@ export function PluginsSection() {
 
   function choose(next: PluginTab) {
     void navigate({
-      to: "/settings/$section",
+      to: "/admin/server/$section",
       params: { section: "plugins" },
       hash: next === "installed" ? "" : next,
       replace: true,
@@ -448,7 +448,7 @@ function PluginRow({ plugin, now }: { plugin: Plugin; now: number }) {
           <PluginMark name={plugin.name} />
           <span className="plugins-name__text">
             <Link
-              to="/settings/plugins/$pluginId"
+              to="/admin/server/plugins/$pluginId"
               params={{ pluginId: plugin.id }}
               className="plugins-name__link"
             >
@@ -500,7 +500,7 @@ function PluginRow({ plugin, now }: { plugin: Plugin; now: number }) {
       </td>
       <td className="plugins-table__actions">
         <Link
-          to="/settings/plugins/$pluginId"
+          to="/admin/server/plugins/$pluginId"
           params={{ pluginId: plugin.id }}
           className={buttonClass({ variant: "ghost", size: "small" })}
           aria-label={t("plugins.openNamed", { name: plugin.name })}

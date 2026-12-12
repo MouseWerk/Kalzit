@@ -307,7 +307,7 @@ test("sign-in providers and their dialogs", async ({ browser }) => {
   const page = await openPage(browser);
   await stubProviders(page);
   await signIn(page);
-  await page.goto("/settings/signin");
+  await page.goto("/admin/server/signin");
   const table = page.getByRole("table").first();
   for (const provider of [OIDC, LDAP, SAML]) {
     await expect(table.getByText(provider.name, { exact: true })).toBeVisible();
@@ -357,7 +357,7 @@ test("service accounts and the SCIM card", async ({ browser }) => {
 
   const page = await openPage(browser);
   await signIn(page);
-  await page.goto("/admin/service-accounts");
+  await page.goto("/admin/org/service-accounts");
   await expect(page.getByText("etl-nightly", { exact: true }).first()).toBeVisible();
   await shoot(page, "service-accounts");
   const card = page.getByRole("region", { name: t("admin.serviceAccounts.scimTitle") });
@@ -380,7 +380,7 @@ test("recent sign-ins", async ({ browser }) => {
       .context()
       .route(/\/api\/me\/security(\?|$)/, (route) => route.fulfill({ json: SECURITY }));
     await signIn(page);
-    await page.goto("/settings/account-security");
+    await page.goto("/account/security");
     await expect(page.getByText("Laptop office", { exact: true })).toBeVisible();
     const list = page.getByRole("list", { name: t("security.signIns.title") });
     await expect(list.getByRole("listitem")).toHaveCount(5);

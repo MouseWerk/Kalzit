@@ -9,7 +9,7 @@ restore once (the [drill](#restore-drill) at the end) before you rely on it.
 Kalzit can back itself up on a schedule (see [scheduled backups](#scheduled-backups)), or you run
 the steps below from your usual backup tool or a timer. The built-in updater also backs up the
 SQLite database before every update it installs itself (not before a package, MSI or image
-upgrade), and **Administration** (Verwaltung) > **Updates** has **Back up now**; those copies stay
+upgrade), and **Administration** (Verwaltung) > **Server** > **Updates** has **Back up now**; those copies stay
 on the same disk and are meant for returning from an update, not as your only backup
 ([updates guide](../operations/updates.md#backups)).
 
@@ -25,7 +25,7 @@ an administrator allowed in `backups.allowed_dirs` (never the data folder) or a 
 S3-compatible store (Amazon S3, MinIO, Ceph, Garage; Kalzit never creates the bucket). The target
 is saved only after a connection test passed. The newest `backups.keep_count` (14) backups stay at
 the target. Every run is in the run history and the audit log (docs/api/backups.md). Set it up
-under [Settings > Backups](app:/settings/backups).
+under [Administration > Server > Backups](app:/admin/server/backups).
 
 With PostgreSQL, a scheduled backup holds the files only and a note that points to `pg_dump`
 ([below](#postgresql)): back the database up with the tools of PostgreSQL.
@@ -215,7 +215,7 @@ back up:
 3. Start Kalzit and check:
    - you can sign in, and dashboards, folders and saved analyses are there;
    - **Test connection** on a data source with a password succeeds (the key is right);
-   - Settings > Plugins (Einstellungen > Plugins) lists the plugins as running;
+   - Administration > Server > Plugins (Verwaltung > Server > Plugins) lists the plugins as running;
    - the audit log ends at the time of the backup;
    - with ACME, the certificate card shows the certificate of the backup.
 4. Note how long the restore took, then remove the test installation.

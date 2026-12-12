@@ -88,15 +88,19 @@ describe("the handbook page", () => {
 
   it("turns app: links into a button for who may open the screen, else names the place", async () => {
     const admin = await openHandbook("/handbook/backup", { isServerAdmin: true });
-    const button = await screen.findByRole("link", { name: "Open Settings > Backups" });
-    expect(button.getAttribute("href")).toBe("/settings/backups");
+    const button = await screen.findByRole("link", {
+      name: "Open Administration > Server > Backups",
+    });
+    expect(button.getAttribute("href")).toBe("/admin/server/backups");
     await admin.user.click(button);
-    await waitFor(() => expect(admin.location().pathname).toBe("/settings/backups"));
+    await waitFor(() => expect(admin.location().pathname).toBe("/admin/server/backups"));
 
     await openHandbook("/handbook/backup", { isServerAdmin: false, permissions: [] });
     await screen.findByRole("heading", { level: 1, name: "Backup and restore" });
-    expect(screen.queryByRole("link", { name: "Open Settings > Backups" })).toBeNull();
-    expect(screen.getByText("Settings > Backups")).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Open Administration > Server > Backups" }),
+    ).toBeNull();
+    expect(screen.getByText("Administration > Server > Backups")).toBeTruthy();
     expect(screen.getByText(/Opens for people with the permission for it/)).toBeTruthy();
   });
 
@@ -202,7 +206,7 @@ describe("the handbook page", () => {
   });
 
   it("is gone from the Help menu and the screens when an admin turns it off", async () => {
-    const { user } = await openHandbook("/admin/provisioning", {
+    const { user } = await openHandbook("/admin/org/provisioning", {
       setupServer: (server) => {
         server.state.branding.handbook = false;
       },
@@ -229,7 +233,7 @@ describe("the handbook page", () => {
   });
 
   it("keeps the links of the screens inside the app", async () => {
-    await openHandbook("/admin/provisioning");
+    await openHandbook("/admin/org/provisioning");
     const guide = await screen.findByRole("link", {
       name: /In the handbook: Provisioning as code/,
     });

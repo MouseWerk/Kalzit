@@ -115,7 +115,7 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
 
     // The organization's own provider: entered, tested (which stores nothing), saved after the
     // server's own test passed.
-    await page.goto("/settings/org-ai");
+    await page.goto("/admin/org/ai");
     await page
       .getByRole("button", { name: t("ai.admin.providers.add") })
       .first()
@@ -130,7 +130,7 @@ test("an admin connects a provider and turns AI on; Explore explains a query and
     await expect(dialog).toBeHidden();
 
     // The server switch turns on now that a provider in effect passed its test.
-    await page.goto("/settings/ai");
+    await page.goto("/admin/server/ai");
     const enabled = page.getByRole("switch", { name: t("admin.settings.ai.enabled.label") });
     // The row applies on the server's answer, so the box turns on after it, not on the click.
     await enabled.click();

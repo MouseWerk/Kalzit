@@ -512,7 +512,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
             {t("shortcuts.footEscape")}
           </span>
           <Link
-            to="/settings/$section"
+            to="/account/$section"
             params={{ section: "shortcuts" }}
             className="shortcuts-help__settings"
             onClick={onClose}

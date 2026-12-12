@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { openOptions, optionLabels, pickOption } from "../../test/select";
@@ -66,7 +66,8 @@ describe("server users", () => {
     await choose(user, "Ada Lovelace", "Stop being a server admin…");
     const sessionReads = sent(server, "GET").filter((path) => path === "/api/me").length;
     await user.click(screen.getByRole("button", { name: "Stop being a server admin" }));
-    await waitFor(() => expect(location().pathname).toBe("/admin"));
+    // The administration opens again on the first section left to open, the organization's.
+    await waitFor(() => expect(location().pathname).toBe("/admin/org/members"));
     expect(admin.users[0]?.isServerAdmin).toBe(false);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     // The session is read again: the server sections and their controls are gone.
@@ -75,17 +76,14 @@ describe("server users", () => {
     expect(sent(server, "GET").filter((path) => path === "/api/me").length).toBeGreaterThan(
       sessionReads,
     );
-    // The overview confirms it and lists only the organization's sections, as does the sidebar.
+    // A note confirms it; the section list keeps only the organization's level, no switch.
     const status = await screen.findByRole("status");
     expect(within(status).getByText("Ada Lovelace is no longer a server admin.")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Server" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Organization “Analytical Engines”" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    const sections = within(nav).getByRole("list", { name: "Administration sections" });
-    expect(within(sections).queryByRole("link", { name: "Server settings" })).toBeNull();
-    // The organization's sections stay: Members has its own entry, Roles is listed here.
+    const sections = await screen.findByRole("navigation", { name: "Administration sections" });
+    expect(within(sections).queryByRole("radiogroup")).toBeNull();
+    expect(within(sections).queryByRole("link", { name: "Network and HTTPS" })).toBeNull();
     expect(within(sections).getByRole("link", { name: "Roles" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Members" })).toBeTruthy();
+    expect(within(sections).getByRole("link", { name: "Members" })).toBeTruthy();
   });
 
   it("explains that the last server admin stays", async () => {
@@ -254,10 +252,11 @@ describe("server users", () => {
 
   it("is hidden from members who are not server admins", async () => {
     await openAdmin("/admin", { isServerAdmin: false });
-    const sections = await screen.findByRole("list", { name: "Administration sections" });
+    const sections = await screen.findByRole("navigation", { name: "Administration sections" });
     expect(within(sections).queryByRole("link", { name: "Users" })).toBeNull();
     expect(within(sections).getByRole("link", { name: "Roles" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Server" })).toBeNull();
+    // One level only: its name instead of the switch to the server.
+    expect(within(sections).queryByRole("radio", { name: "Server" })).toBeNull();
   });
 });
 
@@ -343,71 +342,53 @@ describe("server organizations", () => {
   });
 });
 
-describe("administration overview", () => {
-  it("lists the sections the member may open, with what each is for", async () => {
-    await openAdmin("/admin", {
+describe("administration section list", () => {
+  /** The addresses of the links in the section list, in their order. */
+  async function listed(): Promise<(string | null)[]> {
+    const sections = await screen.findByRole("navigation", { name: "Administration sections" });
+    return within(sections)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+  }
+
+  it("lists the organization's sections the member may open", async () => {
+    await openAdmin("/admin/org/audit", {
       permissions: ["audit:read", "settings:read"],
       isServerAdmin: true,
     });
-    const org = await screen.findByRole("region", { name: "Organization “Analytical Engines”" });
-    expect(
-      within(org)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/settings/organization", "/admin/audit"]);
-    const server = screen.getByRole("region", { name: "Server" });
-    expect(within(server).getAllByRole("link")).toHaveLength(7);
-    // Server administrators see how many accounts and organizations the server has, with a
-    // spoken unit next to the bare number.
-    const users = within(server).getByRole("link", { name: /^Users/ });
-    await waitFor(() =>
-      expect(users.querySelector(".admin-row__count [aria-hidden]")?.textContent).toMatch(/^\d+$/),
-    );
-    expect(users.textContent).toMatch(/\d+ entries/);
-    expect(
-      within(server)
-        .getByRole("link", { name: /^Organizations/ })
-        .querySelector(".admin-row__count"),
-    ).not.toBeNull();
-    // A server admin finds usage under Server, for every organization, not twice.
-    expect(
-      within(server)
-        .getByRole("link", { name: /^Usage/ })
-        .getAttribute("href"),
-    ).toBe("/admin/usage");
+    await screen.findByRole("heading", { level: 1, name: "Audit log" });
+    expect(await listed()).toEqual([
+      "/admin/org/general",
+      "/admin/org/sharing",
+      "/admin/org/alerting",
+      "/admin/org/reports",
+      "/admin/org/ai",
+      "/admin/org/graph",
+      "/admin/org/audit",
+    ]);
   });
 
-  it("shows how many entries a section holds, only where the member may open it", async () => {
-    await openAdmin("/admin", { permissions: ["users:read", "audit:read"], isServerAdmin: false });
-    const org = await screen.findByRole("region", { name: "Organization “Analytical Engines”" });
-    const members = within(org).getByRole("link", { name: /^Members/ });
-    await waitFor(() =>
-      expect(members.querySelector(".admin-row__count [aria-hidden]")?.textContent).toMatch(
-        /^\d+$/,
-      ),
-    );
-    // Audit has no number, and no server rows for a member who is no server admin.
-    expect(
-      within(org)
-        .getByRole("link", { name: /^Audit/ })
-        .querySelector(".admin-row__count"),
-    ).toBeNull();
-    expect(screen.queryByRole("region", { name: "Server" })).toBeNull();
+  it("finds usage under Server for a server admin, for every organization, not twice", async () => {
+    await openAdmin("/admin/server/users", {
+      permissions: ["audit:read"],
+      isServerAdmin: true,
+    });
+    const server = await listed();
+    expect(server).toContain("/admin/server/usage");
+    expect(server).not.toContain("/admin/org/usage");
+    cleanup();
+    await openAdmin("/admin/org/audit", { permissions: ["audit:read"], isServerAdmin: true });
+    expect(await listed()).toEqual(["/admin/org/audit"]);
   });
 
   it("lists usage in the organization for an organization admin", async () => {
-    await openAdmin("/admin", { permissions: ["audit:read"] });
-    const org = await screen.findByRole("region", { name: "Organization “Analytical Engines”" });
-    expect(
-      within(org)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/admin/audit", "/admin/usage"]);
+    await openAdmin("/admin/org/audit", { permissions: ["audit:read"] });
+    expect(await listed()).toEqual(["/admin/org/audit", "/admin/org/usage"]);
   });
 
   it("marks the current section in the section navigation", async () => {
-    await openAdmin("/admin/teams");
-    const sections = await screen.findByRole("list", { name: "Administration sections" });
+    await openAdmin("/admin/org/teams");
+    const sections = await screen.findByRole("navigation", { name: "Administration sections" });
     await waitFor(() =>
       expect(
         within(sections).getByRole("link", { name: "Teams" }).getAttribute("aria-current"),

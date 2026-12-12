@@ -49,7 +49,7 @@ function resourceLink(record: Provisioned): LinkProps {
     case "datasource":
       return { to: "/data-sources/$datasourceId", params: { datasourceId: record.resourceId } };
     case "role":
-      return { to: "/admin/roles/$roleId", params: { roleId: record.resourceId } };
+      return { to: "/admin/org/roles/$roleId", params: { roleId: record.resourceId } };
     case "alertRule":
       return { to: "/alerting/rules/$ruleId", params: { ruleId: record.resourceId } };
   }

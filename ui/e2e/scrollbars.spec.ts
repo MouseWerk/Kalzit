@@ -39,7 +39,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
     }) => {
       await signInOwner(page);
-      await page.goto("/settings/appearance");
+      await page.goto("/admin/server/appearance");
       await expect(page.locator(".settings-row").first()).toBeVisible();
       // The pointer rests on the sidebar: the main area shows its calm thumb.
       await page.mouse.move(4, 4);
@@ -87,7 +87,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
     }) => {
       await signInOwner(page);
-      await page.goto("/settings/appearance");
+      await page.goto("/admin/server/appearance");
       await expect(page.locator(".settings-row").first()).toBeVisible();
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       const main = page.locator(".shell__main");
@@ -110,7 +110,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("the scrollbar follows the theme variant", async ({ page }) => {
   await signInOwner(page);
-  await page.goto("/settings/appearance");
+  await page.goto("/admin/server/appearance");
   await page.mouse.move(4, 4);
   const light = await tokenColor(page, "--scrollbar-thumb");
   await page.evaluate(() => {
@@ -125,7 +125,7 @@ test("the scrollbar follows the theme variant", async ({ page }) => {
 test("another page starts at its top, and Back returns to where the page was", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 560 });
   await signInOwner(page);
-  await page.goto("/settings/appearance");
+  await page.goto("/admin/server/appearance");
   await expect(page.locator(".settings-row").first()).toBeVisible();
   const main = page.locator(".shell__main");
   await expect

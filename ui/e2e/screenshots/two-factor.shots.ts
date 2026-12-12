@@ -138,7 +138,7 @@ test("second factor: sign-in, account and policy", async ({ browser }) => {
   // Then signed in, the account page (frame 4A).
   await page.getByLabel(t("security.factor.code")).fill(totp(secret, first + 1));
   await expect(page.getByRole("navigation", { name: t("nav.label") })).toBeVisible();
-  await page.goto("/settings/account-security");
+  await page.goto("/account/security");
   await expect(
     page.getByRole("heading", { name: t("security.account.secondFactor") }),
   ).toBeVisible();
@@ -157,7 +157,7 @@ test("second factor: sign-in, account and policy", async ({ browser }) => {
   await password(page, DEMO_OWNER.email, DEMO_OWNER.password);
   await expect(page.getByRole("navigation", { name: t("nav.label") })).toBeVisible();
   // The policy is on the sign-in section's tab for local sign-in and 2FA (#local), not the first.
-  await page.goto("/settings/signin#local");
+  await page.goto("/admin/server/signin#local");
   await expect(page.getByRole("tab", { name: t("sso.tab.local") })).toHaveAttribute(
     "aria-selected",
     "true",

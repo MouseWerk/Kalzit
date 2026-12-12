@@ -85,5 +85,5 @@ es eine Tabelle (**Als Tabelle zeigen**), und jeder Griff nennt seinen Wert.
 ## Grenzen
 
 Eine Ansicht nimmt höchstens 20 Filter und eine Werte-Liste höchstens 200 Werte. Ein Server-Admin
-kann beides unter **Einstellungen > Graph** ändern; eine Organisation kann die Werte unter
-**Einstellungen > Graph der Organisation** nur senken.
+kann beides unter **Verwaltung > Server > Graph** ändern; eine Organisation kann die Werte unter
+**Verwaltung > Organisation > Graph** nur senken.

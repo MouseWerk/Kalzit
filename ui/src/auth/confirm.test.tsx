@@ -45,7 +45,7 @@ describe("email confirmation", () => {
   });
 
   it("offers the confirmation mail on the profile of an unconfirmed account", async () => {
-    const { user, server } = await openAdmin("/settings/profile", {
+    const { user, server } = await openAdmin("/account/profile", {
       user: { ...TEST_USER, emailConfirmed: false },
     });
     expect(await screen.findByText(/This address is not confirmed yet/)).toBeTruthy();
@@ -57,7 +57,7 @@ describe("email confirmation", () => {
   });
 
   it("says nothing about confirmation for a confirmed account", async () => {
-    await openAdmin("/settings/profile", { user: { ...TEST_USER, emailConfirmed: true } });
+    await openAdmin("/account/profile", { user: { ...TEST_USER, emailConfirmed: true } });
     // On the profile page; the account menu in the sidebar shows the address too.
     expect(await within(screen.getByRole("main")).findByText("ada@example.com")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send confirmation link" })).toBeNull();

@@ -91,7 +91,7 @@ describe("organizations on the server", () => {
 
 describe("the organization's own quotas and deletion", () => {
   it("lets admins lower a quota, never above the server's", async () => {
-    const { user, admin } = await openAdmin("/settings/organization", {
+    const { user, admin } = await openAdmin("/admin/org/general", {
       setup: (state) => {
         state.quotas["o1:dashboards"] = { serverMax: 10, orgMax: null };
       },
@@ -110,7 +110,7 @@ describe("the organization's own quotas and deletion", () => {
   });
 
   it("asks an owner without a second factor or password to sign in again, never for a factor", async () => {
-    const { user, admin, server } = await openAdmin("/settings/organization", {
+    const { user, admin, server } = await openAdmin("/admin/org/general", {
       setup: (state) => {
         state.deleteConfirm = "provider";
       },
@@ -136,7 +136,7 @@ describe("the organization's own quotas and deletion", () => {
   });
 
   it("deletes at once after signing in again at the provider", async () => {
-    const { user, admin } = await openAdmin("/settings/organization", {
+    const { user, admin } = await openAdmin("/admin/org/general", {
       setup: (state) => {
         state.deleteConfirm = "provider";
         state.signedInAgain = true;
@@ -157,13 +157,13 @@ describe("the organization's own quotas and deletion", () => {
   });
 
   it("shows the deletion to owners only", async () => {
-    await openAdmin("/settings/organization", { permissions: ["settings:read", "org:write"] });
+    await openAdmin("/admin/org/general", { permissions: ["settings:read", "org:write"] });
     expect(await screen.findByRole("heading", { name: "Quotas" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete organization…" })).toBeNull();
   });
 
   it("lets an owner without a second factor delete with the typed name and the password", async () => {
-    const { user, admin } = await openAdmin("/settings/organization");
+    const { user, admin } = await openAdmin("/admin/org/general");
     await user.click(await screen.findByRole("button", { name: "Delete organization…" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete the only organization?" });
     await within(dialog).findByText(/is the only organization on this server/);

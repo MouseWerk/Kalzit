@@ -145,7 +145,11 @@ export function RegistrationSection() {
             ))}
           </ul>
           {mail.data?.settings == null ? (
-            <Link to="/settings/$section" params={{ section: "email" }} className={buttonClass()}>
+            <Link
+              to="/admin/server/$section"
+              params={{ section: "email" }}
+              className={buttonClass()}
+            >
               {t("serverAdmin.signup.setUpMail")}
             </Link>
           ) : null}

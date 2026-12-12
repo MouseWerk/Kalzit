@@ -146,7 +146,7 @@ function UsageView({
               {canChangeSettings ? (
                 <>
                   {" "}
-                  <Link to="/settings/$section" params={{ section: "storage" }}>
+                  <Link to="/admin/server/$section" params={{ section: "storage" }}>
                     {t("usage.recordingSettings")}
                   </Link>
                 </>

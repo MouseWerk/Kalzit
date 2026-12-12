@@ -542,7 +542,11 @@ export function LinksDialog({
       <Hint>
         {t("admin.invitations.laterNote")}{" "}
         {access.isServerAdmin ? (
-          <Link to="/settings/$section" params={{ section: "email" }} className="admin-link-button">
+          <Link
+            to="/admin/server/$section"
+            params={{ section: "email" }}
+            className="admin-link-button"
+          >
             {t("admin.invitations.setUpMail")}
           </Link>
         ) : null}

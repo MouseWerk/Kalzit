@@ -430,7 +430,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   {
     // CORS on, with entries, an entry the page refuses and a checked origin (frames 1 and 2).
     name: "cors in use",
-    path: () => "/settings/cors",
+    path: () => "/admin/server/cors",
     prepare: corsInUse,
     ready: async (page, _world, language) => {
       await sectionTitle(page);
@@ -452,7 +452,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "registration in use",
-    path: () => "/settings/registration",
+    path: () => "/admin/server/registration",
     prepare: registrationOn,
     ready: async (page, _world, language) => {
       await sectionTitle(page);
@@ -466,7 +466,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   {
     // The requests from self-registration above the members (frame 5).
     name: "registration requests",
-    path: () => "/admin/members",
+    path: () => "/admin/org/members",
     prepare: pendingRequests,
     ready: async (page, _world, language) => {
       await expect(
@@ -476,7 +476,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "decline registration",
-    path: () => "/admin/members",
+    path: () => "/admin/org/members",
     prepare: pendingRequests,
     ready: async (page, _world, language) => {
       await page
@@ -489,7 +489,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "backup target form",
-    path: () => "/settings/backups",
+    path: () => "/admin/server/backups",
     ready: async (page, _world, language) => {
       await sectionTitle(page);
       await page.getByRole("button", { name: t("serverAdmin.backup.setUp", {}, language) }).click();
@@ -502,7 +502,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "backups in use",
-    path: () => "/settings/backups",
+    path: () => "/admin/server/backups",
     prepare: backupsInUse,
     ready: async (page) => {
       await sectionTitle(page);
@@ -531,7 +531,7 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "organization apps",
-    path: () => "/settings/org-apps",
+    path: () => "/admin/org/apps",
     prepare: orgApps,
     ready: async (page) => {
       await sectionTitle(page);
@@ -540,11 +540,11 @@ export const SERVER_ADMIN_PAGES: SweepPage[] = [
   },
   {
     name: "app plugin page",
-    path: () => `/settings/plugins/${APP_PLUGIN.id}`,
+    path: () => `/admin/server/plugins/${APP_PLUGIN.id}`,
     prepare: appPlugin,
     ready: async (page) => {
       await expect(
-        page.getByRole("heading", { level: 2, name: APP_PLUGIN.name, exact: true }),
+        page.getByRole("heading", { level: 1, name: APP_PLUGIN.name, exact: true }),
       ).toBeVisible();
     },
   },

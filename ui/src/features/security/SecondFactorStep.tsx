@@ -114,7 +114,7 @@ export function SecondFactorStep({
         status
         action={
           <>
-            <Button onClick={() => onSignedIn(afterRecovery.me, "/settings/account-security")}>
+            <Button onClick={() => onSignedIn(afterRecovery.me, "/account/security")}>
               {t("security.signIn.newCodes")}
             </Button>
             <Button onClick={() => onSignedIn(afterRecovery.me)}>

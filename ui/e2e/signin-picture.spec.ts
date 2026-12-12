@@ -286,7 +286,7 @@ test.describe("sign-in picture, the server's switch", () => {
       viewport: { width: 1440, height: 900 },
     });
     try {
-      await admin.goto("/settings/appearance");
+      await admin.goto("/admin/server/appearance");
       const picture = admin.getByRole("switch", { name: label });
       await expect(picture).toBeChecked();
       await picture.click();

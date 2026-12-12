@@ -67,39 +67,47 @@ test("Ctrl+B does nothing while typing in a field", async ({ page }) => {
 });
 
 const SECTIONS = [
-  ["admin.teams.title", "/admin/teams"],
-  ["admin.roles.title", "/admin/roles"],
-  ["admin.audit.title", "/admin/audit"],
+  ["admin.teams.title", "/admin/org/teams"],
+  ["admin.roles.title", "/admin/org/roles"],
+  ["admin.audit.title", "/admin/org/audit"],
+  ["usage.title", "/admin/server/usage"],
   ["admin.users.title", "/admin/server/users"],
   ["admin.orgs.title", "/admin/server/organizations"],
-  ["admin.serverAudit.title", "/admin/server/audit"],
-  ["usage.title", "/admin/usage"],
+  ["admin.audit.title", "/admin/server/audit"],
 ] as const;
 
-test("members open from their own entry in the organization group", async ({ page }) => {
+test("Verwaltung opens from its one entry in the organization group", async ({ page }) => {
   await signInOwner(page);
   const nav = page.getByRole("navigation", { name: t("nav.label") });
-  const members = nav.getByRole("link", { name: t("nav.members"), exact: true });
-  await members.click();
-  await expect(page).toHaveURL(/\/admin\/members$/);
+  // Members, settings and the administration are one entry now (board SettingsRedesign2).
+  await expect(nav.getByRole("link", { name: t("nav.members"), exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: t("settings.nav"), exact: true })).toHaveCount(0);
+  const admin = nav.getByRole("link", { name: t("admin.nav"), exact: true });
+  await admin.click();
+  // The first visit opens the organization's first section.
+  await expect(page).toHaveURL(/\/admin\/org\/members$/);
   await expect(
     page.getByRole("heading", { level: 1, name: t("admin.members.title"), exact: true }),
   ).toBeVisible();
-  await expect(members).toHaveAttribute("aria-current", "page");
+  await expect(admin).toHaveAttribute("aria-current", "page");
 });
 
-test("every administration section opens from the sidebar", { tag: "@smoke" }, async ({ page }) => {
+test("every administration section opens from the section list", { tag: "@smoke" }, async ({
+  page,
+}) => {
   await signInOwner(page);
-  const nav = page.getByRole("navigation", { name: t("nav.label") });
-  const sections = nav.getByRole("button", { name: t("admin.sections") });
-  if ((await sections.getAttribute("aria-expanded")) !== "true") {
-    await sections.click();
-  }
-  const list = nav.getByRole("list", { name: t("admin.sections") });
+  await page.goto("/admin/org/members");
+  const list = page.getByRole("navigation", { name: t("settings.frame.adminNav") });
+  const levels = list.getByRole("radiogroup", { name: t("settings.frame.level.label") });
   for (const [label, path] of SECTIONS) {
+    const level = path.startsWith("/admin/server/") ? "server" : "org";
+    const option = levels.getByRole("radio", { name: t(`settings.frame.level.${level}`) });
+    if ((await option.getAttribute("aria-checked")) !== "true") {
+      await option.click();
+    }
     await list.getByRole("link", { name: t(label), exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(page.getByRole("heading", { name: t(label), exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(list.getByRole("link", { name: t(label), exact: true })).toHaveAttribute(
       "aria-current",
       "page",
@@ -151,7 +159,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await signInOwner(page);
-    await page.goto("/settings/appearance");
+    await page.goto("/admin/server/appearance");
     await expect(page.locator(".settings-row").first()).toBeVisible();
     await scrollPage(page, 4000);
     const bar = await boxInView(page, ".top-bar");
@@ -162,8 +170,8 @@ for (const viewport of [
 test("the settings navigation stays in view while the section scrolls", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 520 });
   await signInOwner(page);
-  await page.goto("/settings/appearance");
-  await expect(page.getByRole("navigation", { name: t("settings.navLabel") })).toBeVisible();
+  await page.goto("/admin/server/appearance");
+  await expect(page.getByRole("navigation", { name: t("settings.frame.adminNav") })).toBeVisible();
   await expect(page.locator(".settings-row").first()).toBeVisible();
   await scrollPage(page, 4000);
   const bar = await boxInView(page, ".top-bar");
@@ -250,7 +258,7 @@ test("a click into the plugin drop zone draws no focus ring, the keyboard does",
   page,
 }) => {
   await signInOwner(page);
-  await page.goto("/settings/plugins");
+  await page.goto("/admin/server/plugins");
   await page.getByRole("button", { name: t("plugins.install.open") }).click();
   const dialog = page.getByRole("dialog", { name: t("plugins.install.title") });
   const drop = dialog.locator(".plugin-drop");
@@ -273,7 +281,7 @@ test("the appearance preview sits beside the rows by the room of the section, no
 }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await signInOwner(page);
-  await page.goto("/settings/appearance");
+  await page.goto("/admin/server/appearance");
   const card = page.locator(".settings-appearance > .card");
   const preview = page.locator(".settings-preview");
   await expect(preview).toBeVisible();

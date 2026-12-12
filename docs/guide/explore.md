@@ -20,7 +20,7 @@ step is written. In the schema list, **Show rows**, **Count** and **Show structu
 table, collection or label do the same for that entry. **Cheat sheet** (Shift+F1, or Ctrl+/ / Cmd+/ outside the editor)
 lists the common clauses, macros and variables of the current language, and a failed query comes
 with a hint on what to change. Small tips appear once and can be dismissed; turn them off under
-**Account** > **Preferences** > **Tips** > **Do not show tips**. Examples per source kind:
+**Account** > **Profile and language** > **Preferences** > **Tips** > **Do not show tips**. Examples per source kind:
 [Query languages for beginners](query-languages.md).
 
 ![Explore with an empty editor: Start here with what the source holds, the table sales picked, the starters with one query shown, and the schema list on the right](../screenshots/explore-start-dark.png)

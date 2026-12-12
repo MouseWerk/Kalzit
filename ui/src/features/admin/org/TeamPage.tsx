@@ -49,12 +49,12 @@ const TEAM_ROLE_TEXT = {
   maintainer: "admin.teams.teamRole.maintainer",
 } as const;
 
-const teamRoute = getRouteApi("/_app/admin/teams/$teamId");
+const teamRoute = getRouteApi("/_app/admin/org/teams/$teamId");
 
 /** The team page as a route; keyed, so moving between teams starts with fresh state. */
 export function TeamRoutePage() {
   const { teamId } = teamRoute.useParams();
-  return <TeamPage key={teamId} teamId={teamId} listPath="/admin/teams" />;
+  return <TeamPage key={teamId} teamId={teamId} listPath="/admin/org/teams" />;
 }
 
 function sameRoles(a: readonly string[], b: readonly string[]): boolean {

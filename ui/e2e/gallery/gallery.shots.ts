@@ -1507,7 +1507,7 @@ for (const scheme of SCHEMES) {
   test(`administration, AI, ${scheme}`, async ({ browser }) => {
     const page = await openPage(browser, scheme);
     await signIn(page);
-    await page.goto("/settings/ai");
+    await page.goto("/admin/server/ai");
     await expect(page.getByText("LiteLLM gateway").first()).toBeVisible();
     await shoot(page, `ai-settings-${scheme}`);
     await page
@@ -1522,24 +1522,24 @@ for (const scheme of SCHEMES) {
   test(`administration, plugins, ${scheme}`, async ({ browser }) => {
     const page = await openPage(browser, scheme);
     await signIn(page);
-    await page.goto("/settings/plugins");
+    await page.goto("/admin/server/plugins");
     await expect(
       page.getByRole("row").filter({ hasText: BACNET.name }).getByText(t("plugins.status.running")),
     ).toBeVisible();
     await shoot(page, `plugins-installed-${scheme}`);
 
-    await page.goto(`/settings/plugins/${BACNET.id}`);
-    await expect(page.getByRole("heading", { level: 2, name: BACNET.name })).toBeVisible();
+    await page.goto(`/admin/server/plugins/${BACNET.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: BACNET.name })).toBeVisible();
     await shoot(page, `plugin-page-${scheme}`);
 
-    await page.goto("/settings/plugins#trust");
+    await page.goto("/admin/server/plugins#trust");
     await expect(page.getByRole("heading", { name: t("plugins.trust.keys.title") })).toBeVisible();
     await expect(page.getByText(PUBLISHER).first()).toBeVisible();
     await shoot(page, `plugins-trust-${scheme}`);
 
     // Install from file up to the review: the checks passed, the targets to grant. Closing the
     // dialog takes the package back.
-    await page.goto("/settings/plugins");
+    await page.goto("/admin/server/plugins");
     await page.getByRole("button", { name: t("plugins.install.open") }).click();
     const dialog = page.getByRole("dialog", { name: t("plugins.install.title") });
     await dialog.locator('input[type="file"]').setInputFiles({
@@ -1697,7 +1697,7 @@ for (const scheme of SCHEMES) {
         : route.continue(),
     );
     await signIn(page);
-    await page.goto("/settings/plugins#catalog");
+    await page.goto("/admin/server/plugins#catalog");
     await expect(page.getByText("Redfish BMC").first()).toBeVisible();
     await shoot(page, `plugins-catalog-${scheme}`);
     await page.context().close();

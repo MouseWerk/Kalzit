@@ -157,13 +157,13 @@ test("a snapshot freezes the panels and is listed for the admin and its creator"
     page.getByRole("link", { name: t("sharing.snapshot.toLive") }).first(),
   ).toBeVisible();
 
-  await page.goto("/admin/shares");
+  await page.goto("/admin/org/shares");
   await expect(page.getByRole("heading", { name: t("admin.shares.title") })).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText(t("sharing.kind.snapshotOrg"));
   await expect(row).toContainText(t("sharing.status.active"));
 
-  await page.goto("/settings/my-shares");
+  await page.goto("/account/shares");
   await expect(page.getByRole("row", { name: new RegExp(name) })).toBeVisible();
 });
 
@@ -243,7 +243,7 @@ test("the lists of shares fit their card from 1280 px down to a phone, the row's
   // narrow for every column, their values fold into the name's lines.
   for (const width of [1280, 1024, 800, 600, 420, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/admin/shares", "/settings/my-shares"]) {
+    for (const path of ["/admin/org/shares", "/account/shares"]) {
       await page.goto(path);
       const table = page.getByRole("table");
       await expect(table).toBeVisible();

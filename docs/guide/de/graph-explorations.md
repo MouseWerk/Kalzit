@@ -119,7 +119,7 @@ beenden** geht zurück. Auch die Zeitleiste kann einen Snapshot für ihren Vergl
 
 Öffentliche Links und Snapshots brauchen eine Laufzeit und die Schalter von Server und
 Organisation; jeder nicht verfügbare Link zeigt „Dieser Link ist nicht verfügbar.“.
-**Verwaltung > Freigaben** und **Einstellungen > Meine Freigaben** listen sie neben denen der
+**Verwaltung > Organisation > Freigaben** und **Konto > Meine Freigaben** listen sie neben denen der
 Dashboards. Die Regeln stehen unter [Teilen](sharing.md).
 
 Solange eine Erkundung aktive öffentliche Links hat, braucht das Speichern `dashboards:public`;

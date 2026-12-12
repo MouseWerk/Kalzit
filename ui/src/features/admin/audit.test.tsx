@@ -11,7 +11,7 @@ const events = () => screen.getByRole("list", { name: "Events" });
 
 describe("audit log", () => {
   it("shows the organization's events newest first, readable", async () => {
-    await openAdmin("/admin/audit");
+    await openAdmin("/admin/org/audit");
     const list = await screen.findByRole("list", { name: "Events" });
     const rows = within(list).getAllByRole("listitem");
     // The sign-in is a server event (no organization), so it is not in the org log.
@@ -37,7 +37,7 @@ describe("audit log", () => {
   });
 
   it("filters by area, action and person", async () => {
-    const { user, server } = await openAdmin("/admin/audit");
+    const { user, server } = await openAdmin("/admin/org/audit");
     await screen.findByRole("list", { name: "Events" });
     const filters = screen.getByRole("search", { name: "Filter the audit log" });
 
@@ -59,7 +59,7 @@ describe("audit log", () => {
   });
 
   it("narrows the log to what server admins did without membership", async () => {
-    const { user, server } = await openAdmin("/admin/audit", {
+    const { user, server } = await openAdmin("/admin/org/audit", {
       setup: (admin) => {
         const first = admin.audit.find((event) => event.orgId === "o1");
         if (first !== undefined) first.viaServerAdmin = true;
@@ -79,7 +79,7 @@ describe("audit log", () => {
   });
 
   it("sends the end of the chosen day as the start of the next one, and checks the order", async () => {
-    const { user, server } = await openAdmin("/admin/audit");
+    const { user, server } = await openAdmin("/admin/org/audit");
     await screen.findByRole("list", { name: "Events" });
     const filters = screen.getByRole("search", { name: "Filter the audit log" });
     await user.type(within(filters).getByLabelText("From"), "2026-03-02");
@@ -103,7 +103,7 @@ describe("audit log", () => {
   });
 
   it("takes a day typed or picked in the app's own date field, not the browser's", async () => {
-    const { user, server } = await openAdmin("/admin/audit");
+    const { user, server } = await openAdmin("/admin/org/audit");
     await screen.findByRole("list", { name: "Events" });
     const filters = screen.getByRole("search", { name: "Filter the audit log" });
     const from = within(filters).getByLabelText("From");
@@ -133,7 +133,7 @@ describe("audit log", () => {
   });
 
   it("pages through older and newer events", async () => {
-    const { user } = await openAdmin("/admin/audit", {
+    const { user } = await openAdmin("/admin/org/audit", {
       setup: (admin) => {
         admin.pageSize = 2;
       },
@@ -163,7 +163,7 @@ describe("audit log", () => {
   });
 
   it("exports every event of the filters as CSV or JSON", async () => {
-    const { user } = await openAdmin("/admin/audit");
+    const { user } = await openAdmin("/admin/org/audit");
     await screen.findByRole("list", { name: "Events" });
     const filters = screen.getByRole("search", { name: "Filter the audit log" });
     await pickOption(user, within(filters).getByLabelText("Action"), "settings.");
@@ -205,7 +205,7 @@ describe("audit log", () => {
   });
 
   it("shows no access to the org audit log without audit:read", async () => {
-    await openAdmin("/admin/audit", { permissions: ["users:write"] });
+    await openAdmin("/admin/org/audit", { permissions: ["users:write"] });
     expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
   });
 });

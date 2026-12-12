@@ -1271,9 +1271,13 @@
     --font-size-root: 114.286%;
   }
 
-  /* The settings page: navigation column, preview column, accent swatch and logo tile. */
+  /*
+   * The settings frame: section list, the column for settings (lists use --content-max-width),
+   * preview column, accent swatch and logo tile.
+   */
   :root {
-    --size-settings-nav: 16.25rem;
+    --size-settings-nav: 15rem;
+    --size-settings-column: 44rem;
     --size-settings-preview: 20rem;
     --size-settings-main: 62.5rem;
     /* A setting's select: wide enough for a short word, capped so a long value is cut with "...". */

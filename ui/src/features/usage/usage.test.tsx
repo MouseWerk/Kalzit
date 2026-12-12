@@ -16,7 +16,7 @@ const table = (name: string) => {
 
 describe("usage insights", () => {
   it("shows an organization's usage with links and the privacy note", async () => {
-    const { server } = await openAdmin("/admin/usage", { permissions: ["audit:read"] });
+    const { server } = await openAdmin("/admin/org/usage", { permissions: ["audit:read"] });
     expect(await screen.findByRole("heading", { level: 1, name: "Usage" })).toBeTruthy();
     expect(
       screen.getByText(/Counted per dashboard, panel and data source only, never per person/),
@@ -61,7 +61,7 @@ describe("usage insights", () => {
   });
 
   it("asks for another period and another unused window", async () => {
-    const { server, user } = await openAdmin("/admin/usage", { permissions: ["audit:read"] });
+    const { server, user } = await openAdmin("/admin/org/usage", { permissions: ["audit:read"] });
     await screen.findByText("1,234");
     await user.click(
       within(screen.getByRole("radiogroup", { name: "Period" })).getByRole("radio", {
@@ -84,7 +84,7 @@ describe("usage insights", () => {
   });
 
   it("says when recording is off and links server admins to its setting", async () => {
-    await openAdmin("/admin/usage", {
+    await openAdmin("/admin/org/usage", {
       permissions: [],
       isServerAdmin: true,
       setupServer: (server) => {
@@ -96,11 +96,11 @@ describe("usage insights", () => {
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Go to storage and retention" }).getAttribute("href"),
-    ).toBe("/settings/storage");
+    ).toBe("/admin/server/storage");
   });
 
   it("says when recording is off without a link organization admins cannot follow", async () => {
-    await openAdmin("/admin/usage", {
+    await openAdmin("/admin/org/usage", {
       permissions: ["audit:read"],
       setupServer: (server) => {
         server.areas.usage.report = { ...sampleReport(), recording: false };
@@ -113,13 +113,13 @@ describe("usage insights", () => {
   });
 
   it("shows no access without audit:read", async () => {
-    const { server } = await openAdmin("/admin/usage", { permissions: ["users:write"] });
+    const { server } = await openAdmin("/admin/org/usage", { permissions: ["users:write"] });
     expect(await screen.findByRole("heading", { name: "No access" })).toBeTruthy();
     expect(sent(server, "GET").some((path) => path.includes("/usage"))).toBe(false);
   });
 
   it("lets server administrators choose an organization or all", async () => {
-    const { server, user } = await openAdmin("/admin/usage", {
+    const { server, user } = await openAdmin("/admin/org/usage", {
       permissions: [],
       isServerAdmin: true,
     });
@@ -148,7 +148,7 @@ describe("usage insights", () => {
 
 describe("dropped events", () => {
   it("names them when the server view reports them, and leaves them out otherwise", async () => {
-    await openAdmin("/admin/usage", {
+    await openAdmin("/admin/org/usage", {
       permissions: [],
       isServerAdmin: true,
       setupServer: (server) => {
@@ -159,7 +159,7 @@ describe("dropped events", () => {
   });
 
   it("shows nothing about them in an organization view without the count", async () => {
-    await openAdmin("/admin/usage", {
+    await openAdmin("/admin/org/usage", {
       permissions: ["audit:read"],
       setupServer: (server) => {
         const { dropped: _, ...report } = sampleReport();

@@ -13,7 +13,7 @@ const SOURCE = {
 };
 
 const open = (setup?: (map: FakeMapState) => void) =>
-  openAdmin("/settings/map", {
+  openAdmin("/admin/server/map", {
     isServerAdmin: true,
     setupServer: (server) => setup?.(server.areas.map),
   });
@@ -129,7 +129,7 @@ describe("Verwaltung > Karte", () => {
   });
 
   it("is not offered to organization admins", async () => {
-    await openAdmin("/settings/map", { isServerAdmin: false });
+    await openAdmin("/admin/server/map", { isServerAdmin: false });
     expect(screen.queryByRole("switch", { name: "Map images" })).toBeNull();
   });
 });

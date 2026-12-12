@@ -134,16 +134,16 @@ describe("pinned dashboards in the sidebar", () => {
 });
 
 describe("organization group and cards", () => {
-  it("heads the organization group and lists members, settings and the administration", async () => {
+  it("heads the organization group with the administration as its one entry", async () => {
     setup("owner");
     renderApp("/");
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
     const group = (
       await within(nav).findAllByRole("list", { name: "Organization" })
     )[0] as HTMLElement;
-    await within(group).findByRole("link", { name: "Members" });
-    expect(within(group).getByRole("link", { name: "Settings" })).toBeTruthy();
-    expect(within(group).getByRole("link", { name: "Administration" })).toBeTruthy();
+    await within(group).findByRole("link", { name: "Administration" });
+    // Members and settings open in the administration's section list (board SettingsRedesign2).
+    expect(within(group).getAllByRole("link")).toHaveLength(1);
   });
 
   it("offers the other organizations in the workspace menu", async () => {

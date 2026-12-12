@@ -103,7 +103,7 @@ default, `proxy_set_header X-Forwarded-For $remote_addr;` replaces the client's 
 
 ## Set it up
 
-As a server administrator, open **Settings** (Einstellungen) > **Network and HTTPS**
+As a server administrator, open **Administration** (Verwaltung) > **Server** > **Network and HTTPS**
 (Netzwerk und HTTPS). Below the addresses are two cards: the certificate in use, and
 **Automatic certificates (ACME)** (Automatische Zertifikate). The fields depend on each other, so
 they apply only with **Save** (Speichern), never one by one:
@@ -149,7 +149,7 @@ again. Set `tls.cert_file` and `tls.key_file`, or remove `server.https_addr`, fi
 
 Every save of the settings (`tls.acme_changed`), every certificate issued
 (`tls.certificate_issued`) and every failed attempt (`tls.certificate_failed`, with the reason)
-is in the server's audit log (**Administration** > **Server audit log**). A renewal you start
+is in the server's audit log (**Administration** > **Server** > **Audit log**). A renewal you start
 yourself is recorded as `tls.certificate_requested`.
 
 ## Storage and the secrets key

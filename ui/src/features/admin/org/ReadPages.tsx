@@ -83,7 +83,7 @@ function ReadFrame({ manage, children }: { manage: ReactNode; children: ReactNod
 
 export function MembersReadPage() {
   return (
-    <ReadFrame manage={<Navigate to="/admin/members" replace />}>
+    <ReadFrame manage={<Navigate to="/admin/org/members" replace />}>
       <ReadCrumbs section="admin.members.title" to="/members" />
       <MembersRead />
     </ReadFrame>
@@ -178,7 +178,7 @@ function MemberFacts({ member }: { member: Member }) {
 
 export function TeamsReadPage() {
   return (
-    <ReadFrame manage={<Navigate to="/admin/teams" replace />}>
+    <ReadFrame manage={<Navigate to="/admin/org/teams" replace />}>
       <ReadCrumbs section="admin.teams.title" to="/teams" />
       <TeamsRead />
     </ReadFrame>
@@ -259,7 +259,7 @@ function TeamsRead() {
 export function TeamReadRoutePage() {
   const { teamId } = teamRoute.useParams();
   return (
-    <ReadFrame manage={<Navigate to="/admin/teams/$teamId" params={{ teamId }} replace />}>
+    <ReadFrame manage={<Navigate to="/admin/org/teams/$teamId" params={{ teamId }} replace />}>
       <ReadCrumbs section="admin.teams.title" to="/teams" />
       <TeamPage key={teamId} teamId={teamId} listPath="/teams" />
     </ReadFrame>

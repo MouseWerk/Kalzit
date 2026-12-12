@@ -27,9 +27,9 @@ async function picture(page: Page): Promise<{ drawn: boolean; data: string }> {
 
 test("shows the build, the company, the license and the shipped packages", async ({ page }) => {
   await signInOwner(page, "en");
-  await page.goto("/settings/about");
+  await page.goto("/admin/server/about");
   await expect(
-    page.getByRole("heading", { level: 2, name: t("settings.section.about.label") }),
+    page.getByRole("heading", { level: 1, name: t("settings.section.about.label") }),
   ).toBeVisible();
 
   const product = page.getByRole("region", { name: t("settings.about.product") });
@@ -79,7 +79,7 @@ test("shows this version's release notes from the bundle, and the earlier ones c
     }
   });
   await signInOwner(page, "en");
-  await page.goto("/settings/about");
+  await page.goto("/admin/server/about");
   const card = page.getByRole("region", { name: t("settings.about.releaseNotes") });
   const current = card.getByRole("region", {
     name: t("handbook.releaseNotes.current", { version: VERSION }),
@@ -107,7 +107,7 @@ test("shows this version's release notes from the bundle, and the earlier ones c
 
 async function openCrystal(page: Page) {
   await signInOwner(page, "en");
-  await page.goto("/settings/about");
+  await page.goto("/admin/server/about");
   await expect(page.locator(CANVAS)).toBeVisible();
   await expect.poll(async () => (await picture(page)).drawn).toBe(true);
 }

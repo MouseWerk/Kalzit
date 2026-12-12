@@ -325,7 +325,7 @@ describe("apps in the navigation", () => {
 
 describe("Verwaltung > Apps", () => {
   it("blocks an app and limits it to a role, at once and with undo", async () => {
-    const { user, server } = await openAdmin("/settings/org-apps", { setupServer: withApp });
+    const { user, server } = await openAdmin("/admin/org/apps", { setupServer: withApp });
     const card = await screen.findByRole("region", { name: "Capacity planning" });
     expect(within(card).getByText("12 kB of its storage used")).toBeTruthy();
     const role = within(card).getByRole("combobox", { name: "Who sees the app" });
@@ -346,7 +346,7 @@ describe("Verwaltung > Apps", () => {
   });
 
   it("says where apps come from while none is installed", async () => {
-    await openAdmin("/settings/org-apps");
+    await openAdmin("/admin/org/apps");
     expect(await screen.findByRole("heading", { name: "No apps installed" })).toBeTruthy();
   });
 });
@@ -364,7 +364,7 @@ describe("apps among the plugins", () => {
   });
 
   it("lists an app as its own kind and shows its pages and what it may do", async () => {
-    const { user } = await openAdmin("/settings/plugins", {
+    const { user } = await openAdmin("/admin/server/plugins", {
       isServerAdmin: true,
       setupServer: (server) => {
         server.areas.plugins.plugins.push(app);
@@ -408,7 +408,7 @@ describe("requests above the members", () => {
   };
 
   it("approves a request with a role and declines one after asking", async () => {
-    const { user, server } = await openAdmin("/admin/members", {
+    const { user, server } = await openAdmin("/admin/org/members", {
       isServerAdmin: true,
       setupServer: withRequests,
     });
@@ -445,7 +445,7 @@ describe("requests above the members", () => {
   });
 
   it("approves into the organization of the page, with the configured default role", async () => {
-    const { user, server } = await openAdmin("/admin/members", {
+    const { user, server } = await openAdmin("/admin/org/members", {
       isServerAdmin: true,
       setupServer: withRequests,
       setup: (admin) =>
@@ -476,7 +476,7 @@ describe("requests above the members", () => {
   });
 
   it("shows no requests to an organization admin, who cannot decide them", async () => {
-    const { server } = await openAdmin("/admin/members", { setupServer: withRequests });
+    const { server } = await openAdmin("/admin/org/members", { setupServer: withRequests });
     await screen.findByRole("table", { name: "People" });
     expect(screen.queryByRole("region", { name: /Requests/ })).toBeNull();
     expect(server.calls.some((call) => call.path.includes("/admin/registrations"))).toBe(false);

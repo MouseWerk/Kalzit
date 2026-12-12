@@ -11,7 +11,7 @@ Jaeger), nie von selbst umgewandelt. Seine Typen werden aus dem Server erzeugt
 
 ## Ein Token
 
-Lege in deiner Organisation ein Dienstkonto an (Verwaltung > Dienstkonten) mit der Rolle, die das
+Lege in deiner Organisation ein Dienstkonto an (Verwaltung > Organisation > Dienstkonten) mit der Rolle, die das
 Skript braucht, meist `viewer`, um Dashboards zu lesen, oder `editor`, um freie Abfragen
 auszuführen (`datasources:query`), und erzeuge dafür ein Token (`kz_sa_...`). Das Token wird
 einmal angezeigt. Bewahre es in deinem Geheimnisspeicher auf, nicht im Code; die Doku der

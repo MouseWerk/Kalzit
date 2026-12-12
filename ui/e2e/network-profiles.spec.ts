@@ -11,7 +11,7 @@ test("lists the built-in profiles and opens a new one's editor", { tag: "@smoke"
   page,
 }) => {
   await signInOwner(page, "en");
-  await page.goto("/settings/outbound");
+  await page.goto("/admin/server/outbound");
   const profiles = page.getByRole("list", { name: t("serverAdmin.outbound.profiles") });
   const rows = profiles.getByRole("listitem");
   await expect(rows.first()).toContainText(t("serverAdmin.outbound.direct"));

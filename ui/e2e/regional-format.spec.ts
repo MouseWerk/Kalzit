@@ -57,7 +57,7 @@ test("a person's regional format writes every date, apart from the language", as
 
 test("an organization's default applies to everyone without a choice", async ({ page }) => {
   await signInOwner(page);
-  await page.goto("/settings/organization");
+  await page.goto("/admin/org/general");
   const row = page.getByLabel(t("admin.settings.appearance.regional_format.label"));
   await selectOption(row, { label: choice("en-GB", "05/12/2026, 14:30") });
   // The change applies with its save; a page load before the save has answered may cancel it.
@@ -71,7 +71,7 @@ test("an organization's default applies to everyone without a choice", async ({ 
     // British, as the sessions' medium dates write it: 8 Dec 2026, 09:30.
     await expect(sessions(page)).toContainText(/\b\d{1,2} [A-Z][a-z]{2} 20\d\d, \d\d:\d\d\b/);
   } finally {
-    await page.goto("/settings/organization");
+    await page.goto("/admin/org/general");
     await selectOption(page.getByLabel(t("admin.settings.appearance.regional_format.label")), {
       label: t("settings.inherit"),
     });

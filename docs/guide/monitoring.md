@@ -27,7 +27,7 @@ allowed_networks = ["10.0.0.0/8"]           # KALZIT_METRICS_ALLOWED_NETWORKS
 The token needs at least 16 characters, 8 of them different; make one with
 `openssl rand -hex 32`.
 
-The settings are read at start; restart Kalzit after changing them. Settings > General shows them
+The settings are read at start; restart Kalzit after changing them. Administration > Server > General shows them
 read-only. A token in `kalzit.toml` works but logs a warning at start, since everyone who may read
 the file sees it; put it in the service's environment instead (systemd `Environment=` in a drop-in
 readable by root only, Docker secrets as an environment variable, the Windows service's

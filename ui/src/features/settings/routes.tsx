@@ -1,50 +1,39 @@
-import { createRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { appRoute } from "../../app/baseRoutes";
-import { keepHash } from "./keepHash";
+import { redirectLegacy } from "./legacy";
 
-// The settings page with one address per section (`/settings/appearance`) and per setting (its
-// row as the hash). Loaded on first use.
+// Konto, the person's own settings, with one address per section (`/account/profile`) and per
+// setting (its row as the hash). Verwaltung lives in features/admin/routes.tsx. Loaded on first
+// use.
 
-const settingsRoute = createRoute({
+const accountRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/settings",
-  component: lazyRouteComponent(() => import("./SettingsLayout"), "SettingsLayout"),
+  path: "/account",
+  component: lazyRouteComponent(() => import("./SettingsLayout"), "AccountFrame"),
 });
 
-const settingsIndexRoute = createRoute({
-  getParentRoute: () => settingsRoute,
+const accountIndexRoute = createRoute({
+  getParentRoute: () => accountRoute,
   path: "/",
-  component: lazyRouteComponent(() => import("./SectionPage"), "SettingsIndex"),
+  component: lazyRouteComponent(() => import("./SettingsLayout"), "AccountStart"),
 });
 
-const sectionRoute = createRoute({
-  getParentRoute: () => settingsRoute,
+const accountSectionRoute = createRoute({
+  getParentRoute: () => accountRoute,
   path: "/$section",
   component: lazyRouteComponent(() => import("./SectionPage"), "SectionPage"),
 });
 
-// One plugin, below its section (Verwaltung > Plugins > the plugin).
-const pluginRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "/plugins/$pluginId",
-  component: lazyRouteComponent(() => import("../plugins/PluginPage"), "PluginRoutePage"),
-});
-
-// The earlier addresses of the settings pages lead to their sections.
-const accountRedirect = createRoute({
+// The earlier settings page: each of its sections leads to its new address (legacy.ts); its
+// start, and a section that never existed, open Verwaltung or Konto, by the person.
+const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/account",
-  beforeLoad: ({ location }) => {
-    throw redirect({
-      to: "/settings/$section",
-      params: { section: "profile" },
-      replace: true,
-      ...keepHash(location),
-    });
-  },
+  path: "/settings/$",
+  beforeLoad: ({ location }) => redirectLegacy(location),
+  component: lazyRouteComponent(() => import("./SettingsLayout"), "LegacySettingsStart"),
 });
 
 export const settingsRoutes = [
-  settingsRoute.addChildren([settingsIndexRoute, sectionRoute, pluginRoute]),
-  accountRedirect,
+  accountRoute.addChildren([accountIndexRoute, accountSectionRoute]),
+  settingsRoute,
 ] as const;

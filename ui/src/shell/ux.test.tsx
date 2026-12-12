@@ -264,7 +264,7 @@ describe("organization menu", () => {
     expect(items.slice(0, 2)).toEqual(["Organization settings", "Members"]);
     expect(document.activeElement?.textContent).toBe("Organization settings");
     await user.keyboard("{ArrowDown}{Enter}");
-    await waitFor(() => expect(location().pathname).toBe("/admin/members"));
+    await waitFor(() => expect(location().pathname).toBe("/admin/org/members"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
@@ -484,7 +484,7 @@ describe("start page", () => {
       within(stats)
         .getByRole("link", { name: /^Members/ })
         .getAttribute("href"),
-    ).toBe("/admin/members");
+    ).toBe("/admin/org/members");
     expect(within(stats).getByRole("link", { name: /^Changes, 7 days/ })).toBeTruthy();
   });
 

@@ -35,8 +35,9 @@ interface TopBarProps {
 type HelpEntry = Extract<ToolbarMenuEntry, { kind?: "action" }> & { icon: IconName };
 
 /**
- * Help: the built-in handbook, the shortcuts and, as the one link outside, the repository. With
- * the handbook turned off (Settings > Appearance and brand) only the shortcuts stay (decision 8).
+ * Help: the built-in handbook, the shortcuts, About Kalzit and, as the one link outside, the
+ * repository. With the handbook turned off (Verwaltung > Server > Appearance and brand) only the
+ * shortcuts and About stay (decision 8).
  * In the top bar's Help menu, and on a narrow screen in the account menu (board MobileNav, 3).
  */
 export function useHelpEntries(): HelpEntry[] {
@@ -58,6 +59,13 @@ export function useHelpEntries(): HelpEntry[] {
     icon: "keyboard",
     shortcut: "help.toggle",
     onSelect: () => setOverlay("shortcuts"),
+  });
+  // Open to everyone; in the section list of the administration only for server admins.
+  help.push({
+    key: "about",
+    label: t("settings.section.about.label"),
+    icon: "info",
+    onSelect: () => void navigate({ to: "/admin/server/$section", params: { section: "about" } }),
   });
   if (handbook) {
     help.push({

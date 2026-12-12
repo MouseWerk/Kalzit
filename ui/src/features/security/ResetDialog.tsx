@@ -87,11 +87,7 @@ export function ResetSecondFactorDialog({
     return (
       <Dialog open title={title} onClose={onClose}>
         <DialogText>{t("security.admin.ownMissing")}</DialogText>
-        <Link
-          to="/settings/$section"
-          params={{ section: "account-security" }}
-          className={buttonClass()}
-        >
+        <Link to="/account/$section" params={{ section: "security" }} className={buttonClass()}>
           {t("security.account.setUp")}
         </Link>
       </Dialog>

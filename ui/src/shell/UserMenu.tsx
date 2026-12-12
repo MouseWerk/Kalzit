@@ -189,7 +189,7 @@ export function UserMenu({
             ) : null}
             {/* The own account: name, password, sessions (settings, "Profile and language"). */}
             <Link
-              to="/settings/$section"
+              to="/account/$section"
               params={{ section: "profile" }}
               role="menuitem"
               tabIndex={-1}

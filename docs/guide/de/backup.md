@@ -10,7 +10,7 @@ bevor du dich darauf verlässt.
 Kalzit kann sich selbst nach Zeitplan sichern (siehe [Geplante Sicherungen](#geplante-sicherungen)),
 oder du führst die Schritte unten aus deinem üblichen Sicherungswerkzeug oder einem Timer aus. Der
 eingebaute Updater sichert die SQLite-Datenbank vor jedem Update, das er selbst installiert (nicht
-vor einem Upgrade per Paket, MSI oder Image), und **Verwaltung** > **Updates** hat **Jetzt
+vor einem Upgrade per Paket, MSI oder Image), und **Verwaltung** > **Server** > **Updates** hat **Jetzt
 sichern**; diese Kopien bleiben auf derselben Festplatte und sind für den Weg zurück nach einem
 Update gedacht, nicht als deine einzige Sicherung ([Anleitung zu Updates](../../operations/de/updates.md#sicherungen)).
 
@@ -26,7 +26,7 @@ Datenordner), oder ein Bucket eines S3-kompatiblen Speichers (Amazon S3, MinIO, 
 Kalzit legt den Bucket nie an). Gespeichert wird das Ziel erst nach einem bestandenen
 Verbindungstest. Am Ziel bleiben die neuesten `backups.keep_count` (14) Sicherungen. Jeder Lauf
 steht im Verlauf und im Audit-Log (docs/api/backups.md). Eingerichtet wird das unter
-[Einstellungen > Sicherungen](app:/settings/backups).
+[Verwaltung > Server > Sicherungen](app:/admin/server/backups).
 
 Mit PostgreSQL enthält eine geplante Sicherung nur die Dateien und einen Hinweis auf `pg_dump`
 ([unten](#postgresql)): Die Datenbank sicherst du mit den Werkzeugen von PostgreSQL.
@@ -227,7 +227,7 @@ und nach jeder Änderung daran, wie du sicherst:
 3. Starte Kalzit und prüfe:
    - Du kannst dich anmelden, und Dashboards, Ordner und Auswertungen sind da;
    - **Verbindung testen** bei einer Datenquelle mit Passwort gelingt (der Schlüssel stimmt);
-   - Einstellungen > Plugins führt die Plugins als laufend auf;
+   - Verwaltung > Server > Plugins führt die Plugins als laufend auf;
    - das Audit-Log endet zum Zeitpunkt der Sicherung;
    - mit ACME zeigt die Zertifikatskarte das Zertifikat der Sicherung.
 4. Notiere, wie lange die Wiederherstellung gedauert hat, und entferne dann die Testinstallation.

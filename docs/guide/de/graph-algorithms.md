@@ -64,7 +64,7 @@ oder 0.8.4 installiert hat, rechnen im Server, bis ein Admin das Update bestäti
   zwischen Läufen leicht abweichen können.
 
 Die Schritte rechnen genau auf dem Ergebnis der Abfrage, nie auf der ganzen Datenbank. Ihre
-Grenzen sind Server-Einstellungen unter Einstellungen › Datenquellen und Ziele (Zeit, Knoten,
+Grenzen sind Server-Einstellungen unter Verwaltung › Server › Datenquellen und Ziele (Zeit, Knoten,
 Speicher, Schritte gleichzeitig, Pfade und Zyklen, Top-k, Vorschläge); eine Organisation kann sie
 über die API nur senken.
 

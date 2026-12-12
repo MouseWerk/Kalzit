@@ -130,7 +130,7 @@ Kalzit cannot back PostgreSQL up for you: use `pg_dump`.
 ### Updates
 
 Installed from a package, the package manager owns `/usr/bin/kalzit`: **Administration**
-(Verwaltung) > **Updates** shows a new release with its notes and the command that installs it,
+(Verwaltung) > **Server** > **Updates** shows a new release with its notes and the command that installs it,
 and neither the web interface nor `kalzit update apply` replaces the program. Download the new
 package for the same processor and install it like the first one:
 
@@ -350,7 +350,7 @@ same.
 ### Updates
 
 The built-in updater does not replace the program in a container: **Administration**
-(Verwaltung) > **Updates** shows that a release is available and says to update the image
+(Verwaltung) > **Server** > **Updates** shows that a release is available and says to update the image
 instead. Back up the volume (and the PostgreSQL database), then get the new version (with
 access to ghcr.io: `docker pull`; otherwise load the new release's archive as described in
 [Loading the image from the release](#loading-the-image-from-the-release)) and recreate the
@@ -463,7 +463,7 @@ docker buildx build --platform linux/amd64,linux/arm64 -t kalzit .
 The build compiles the web interface and the server; the server is cross-compiled for the other
 architecture, so a multi-architecture build needs no emulation. Build arguments:
 `CARGO_BUILD_JOBS` limits the parallel compile jobs, `KALZIT_BUILD_COMMIT` and
-`KALZIT_BUILD_DATE` set what **Settings** > **About Kalzit** (Über Kalzit) shows (the build has no Git history).
+`KALZIT_BUILD_DATE` set what **Administration** > **Server** > **About Kalzit** (Über Kalzit) shows (the build has no Git history).
 
 ## Windows
 
@@ -662,7 +662,7 @@ Do not mix the two ways: uninstall an MSI installation in Settings, Apps, and a
   the service. All settings are listed in the [README](../../README.md#configuration). Everyone on
   the computer may read the file, so put no secrets into it: give a PostgreSQL URL with a password
   in a file named by `KALZIT_DATABASE_URL_FILE` that only Administrators and the service may read.
-  Kalzit warns in its log and in **Settings** > **About Kalzit** (for server administrators) when
+  Kalzit warns in its log and in **Administration** > **Server** > **About Kalzit** (for server administrators) when
   `database.url` in the file holds a password.
 - The key for stored passwords is `secrets.key.dpapi` in the data folder, which only this
   computer can decrypt: back the data folder up as a whole ([Backup and restore](backup.md)),
@@ -674,7 +674,7 @@ Do not mix the two ways: uninstall an MSI installation in Settings, Apps, and a
   program is replaced, the service starts again; `kalzit.toml` and the data stay. The new version
   migrates the database on its first start, without the updater's backup and automatic return,
   so back up the data folder first ([Backup and restore](backup.md)). An older package than
-  the one installed is refused. The Updates page (Administration (Verwaltung) > Updates) tells you
+  the one installed is refused. The Updates page (Administration (Verwaltung) > Server > Updates) tells you
   when a release is out; it can also download and verify it for `kalzit update apply` from an
   elevated prompt (`Stop-Service Kalzit`, `& "C:\Program Files\Kalzit\kalzit.exe" update apply`,
   `Start-Service Kalzit`).

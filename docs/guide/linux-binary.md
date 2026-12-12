@@ -34,7 +34,7 @@ Where the binary goes decides who updates it:
   sudo install -o root -g root -m 0755 kalzit-<version>-linux-x64 /usr/local/bin/kalzit
   ```
 
-- **Updates by Kalzit** (Administration > Updates installs on its own, with an automatic return
+- **Updates by Kalzit** (Administration > Server > Updates installs on its own, with an automatic return
   when the new version does not start healthy): the binary and its folder belong to the service
   account.
 
@@ -178,7 +178,7 @@ the journal: `journalctl -u kalzit`.
   download and verify a release for `kalzit update apply`
   ([updates guide](../operations/updates.md#installing-from-the-command-line)), which keeps the
   previous binary and returns to it when the new one does not start healthy.
-- **Updates by Kalzit:** Administration > Updates, **Install now** or a planned time in the
+- **Updates by Kalzit:** Administration > Server > Updates, **Install now** or a planned time in the
   maintenance window ([Upgrading](upgrading.md)).
 
 ## Remove

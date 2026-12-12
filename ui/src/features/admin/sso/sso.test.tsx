@@ -12,7 +12,7 @@ afterEach(() => {
 
 async function openSignIn(path: string, arrange: (server: FakeServer) => void = () => {}) {
   const opened = await openAdmin(path, { isServerAdmin: true, setupServer: arrange });
-  await screen.findByRole("heading", { level: 2, name: "Sign-in" });
+  await screen.findByRole("heading", { level: 1, name: "Sign-in" });
   return opened;
 }
 
@@ -29,7 +29,7 @@ function saveButton(dialog: HTMLElement) {
 
 describe("sign-in administration, providers", () => {
   it("lists the providers with their place on the sign-in page, status and people", async () => {
-    await openSignIn("/settings/signin", (server) => {
+    await openSignIn("/admin/server/signin", (server) => {
       server.areas.sso.providers = [
         sampleProvider(),
         sampleProvider({
@@ -55,7 +55,7 @@ describe("sign-in administration, providers", () => {
   });
 
   it("keeps Save off until the connection check passed for the values now entered", async () => {
-    const { user, server } = await openSignIn("/settings/signin");
+    const { user, server } = await openSignIn("/admin/server/signin");
     await user.click(await screen.findByRole("button", { name: "Add provider" }));
     await chooseKind(user, "OpenID Connect");
     const dialog = await screen.findByRole("dialog", { name: "Add OpenID Connect" });
@@ -100,7 +100,7 @@ describe("sign-in administration, providers", () => {
   });
 
   it("shows a refused check at its field with a tinted field and the message on top", async () => {
-    const { user, server } = await openSignIn("/settings/signin");
+    const { user, server } = await openSignIn("/admin/server/signin");
     server.areas.sso.checkRefusal = {
       field: "issuer",
       reason: "sso.discovery_unreachable",
@@ -134,7 +134,7 @@ describe("sign-in administration, providers", () => {
   });
 
   it("runs a test sign-in in a new window and shows what the mapping would make of it", async () => {
-    const { user } = await openSignIn("/settings/signin", (server) => {
+    const { user } = await openSignIn("/admin/server/signin", (server) => {
       server.areas.sso.providers = [sampleProvider()];
     });
     const open = vi.spyOn(leavePage, "open").mockReturnValue(true);
@@ -153,7 +153,7 @@ describe("sign-in administration, providers", () => {
   });
 
   it("asks before a new issuer removes the links of the people, then saves", async () => {
-    const { user, server } = await openSignIn("/settings/signin", (server) => {
+    const { user, server } = await openSignIn("/admin/server/signin", (server) => {
       server.areas.sso.providers = [sampleProvider()];
     });
     await user.click(await screen.findByRole("button", { name: "Edit Müller SSO" }));
@@ -179,7 +179,7 @@ describe("sign-in administration, providers", () => {
   });
 
   it("changes the order of the buttons with Alt+Arrow, at once and with undo", async () => {
-    const { user, server } = await openSignIn("/settings/signin", (server) => {
+    const { user, server } = await openSignIn("/admin/server/signin", (server) => {
       server.areas.sso.providers = [
         sampleProvider(),
         sampleProvider({ id: "p2", slug: "partner", name: "Partner Portal", position: 1 }),
@@ -198,7 +198,7 @@ describe("sign-in administration, providers", () => {
 
 describe("sign-in administration, group mapping", () => {
   it("removes a mapping at once and undo brings it back", async () => {
-    const { user, server } = await openSignIn("/settings/signin#mappings", (server) => {
+    const { user, server } = await openSignIn("/admin/server/signin#mappings", (server) => {
       server.areas.sso.providers = [sampleProvider()];
       server.areas.sso.mappings = [sampleMapping()];
     });
@@ -223,7 +223,7 @@ describe("sign-in administration, group mapping", () => {
   });
 
   it("changes the rule for people without a matching group with undo", async () => {
-    const { user, server } = await openSignIn("/settings/signin#mappings", (server) => {
+    const { user, server } = await openSignIn("/admin/server/signin#mappings", (server) => {
       server.areas.sso.providers = [sampleProvider()];
     });
     await user.click(await screen.findByRole("radio", { name: "Refuse" }));
@@ -240,7 +240,7 @@ describe("sign-in administration, group mapping", () => {
 
 describe("sign-in administration, local sign-in", () => {
   it("keeps the switch locked while a check is not met and explains why", async () => {
-    await openSignIn("/settings/signin#local", (server) => {
+    await openSignIn("/admin/server/signin#local", (server) => {
       server.areas.sso.providers = [sampleProvider()];
       server.areas.sso.checks = {
         providerReady: { ok: true, name: "Müller SSO" },
@@ -259,7 +259,7 @@ describe("sign-in administration, local sign-in", () => {
   });
 
   it("changes where the password form stands at once, with undo", async () => {
-    const { user, server } = await openSignIn("/settings/signin#local");
+    const { user, server } = await openSignIn("/admin/server/signin#local");
     await user.click(await screen.findByRole("radio", { name: "Hidden" }));
     expect(await screen.findByText("The password form is now: Hidden.")).toBeTruthy();
     expect(server.areas.sso.passwordForm).toBe("hidden");

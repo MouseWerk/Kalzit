@@ -11,13 +11,13 @@ oder einem Herausgeber-Schlüssel, den ein Server-Admin hinzugefügt hat. Plugin
 vertrauen und sie freigeben ist Sache der Server-Admins; Organisationen können ein Plugin für sich
 sperren. API: [plugins](../../api/plugins.md).
 
-Die Seite ist **Einstellungen > Plugins**, in der Gruppe **Server**, mit drei Tabs: **Installiert**,
-**Katalog** und **Signatur und Vertrauen**. Jeder Tab hat eine eigene Adresse (`/settings/plugins`,
-`#catalog`, `#trust`), und jedes Plugin eine eigene Seite (`/settings/plugins/<plugin id>`).
+Die Seite ist **Verwaltung > Server > Plugins** mit drei Tabs: **Installiert**, **Katalog** und
+**Signatur und Vertrauen**. Jeder Tab hat eine eigene Adresse (`/admin/server/plugins`, `#catalog`,
+`#trust`), und jedes Plugin eine eigene Seite (`/admin/server/plugins/<plugin id>`).
 
 ## Installierte Plugins
 
-![Einstellungen > Plugins: die installierten Plugins mit Herausgeber, Signatur, Version, Netzwerkzielen und Zustand](../../screenshots/plugins.png)
+![Verwaltung > Server > Plugins: die installierten Plugins mit Herausgeber, Signatur, Version, Netzwerkzielen und Zustand](../../screenshots/plugins.png)
 
 Eine Leiste oben zählt die installierten Plugins, wie viele laufen, die Probleme, wartende
 Aktualisierungen, den Katalog und ob unsignierte Plugins erlaubt sind. **Alle**, **Probleme** und
@@ -67,7 +67,7 @@ weg. Liegen in beiden Ordnern Dateien, nutzt Kalzit den neuen und schreibt ins L
 nicht mehr genutzt wird; lösche ihn, sobald die Plugins laufen. Der Ordner muss dem Konto gehören,
 unter dem Kalzit läuft, und für alle anderen gesperrt sein (unter Linux Modus 0700), denn Kalzit
 startet die Programme darin; ein fehlender Ordner wird so angelegt. Sicherungen nehmen die Plugins
-aus diesem Ordner, und eine Wiederherstellung legt sie dorthin zurück. **Einstellungen > Speicher
+aus diesem Ordner, und eine Wiederherstellung legt sie dorthin zurück. **Verwaltung > Server > Speicher
 und Aufbewahrung** zeigt den genutzten Ordner.
 
 ## Aus Datei installieren
@@ -232,7 +232,7 @@ und jede Installation daraus stehen im Audit-Log, ebenso Änderungen ihrer Einst
 
 ## Plugins der Organisation
 
-**Einstellungen > Plugins der Organisation**, für Mitglieder mit `plugins:configure` (Admins und
+**Verwaltung > Organisation > Plugins**, für Mitglieder mit `plugins:configure` (Admins und
 Eigentümer), listet die Plugins des Servers mit einem Schalter **Angeboten**. Ein hier
 ausgeschaltetes Plugin wird in **Datenquelle hinzufügen** nicht angeboten, und die Quellen der
 Organisation mit seiner Art melden „Art nicht verfügbar“. Die Änderung gilt sofort und lässt sich
@@ -293,7 +293,7 @@ Organisation). Nie Passwörter oder Tokens von Datenquellen, Sitzungen, Schreibz
 anderer Organisationen. Eine Aktualisierung, die mehr verlangt, wartet auf Freigabe wie die
 Netzwerkziele eines Datenquellen-Plugins.
 
-**Einstellungen** > **Apps** (für Mitglieder mit `plugins:configure`) sperrt eine App für die
+**Verwaltung** > **Organisation** > **Apps** (für Mitglieder mit `plugins:configure`) sperrt eine App für die
 Organisation oder legt die niedrigste Rolle fest, die sie sieht (standardmäßig Betrachter). Details:
 [API-Referenz](../../api/plugins.md#app-plugins).
 

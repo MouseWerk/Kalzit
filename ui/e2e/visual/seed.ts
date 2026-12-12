@@ -278,7 +278,7 @@ export async function seedVisual(page: Page): Promise<Seed> {
   // they are now, before any screen was taken, once the server wrote the view above (it writes
   // its counts every 15 s; before that the page has no "recorded since").
   await usageWritten(request, orgId);
-  const usage = await recordAnswers(page, "/admin/usage", /\/usage(\/unused)?\?/);
+  const usage = await recordAnswers(page, "/admin/org/usage", /\/usage(\/unused)?\?/);
   const seed: Seed = {
     orgId,
     world,

@@ -360,7 +360,7 @@ export const SECTIONS: readonly SectionDef[] = [
   },
   {
     // The board docs/design/blueprint/Plugins.dc.html: tabs for the installed plugins, the
-    // catalog and the trusted keys; each plugin has its own page (`/settings/plugins/<id>`).
+    // catalog and the trusted keys; each plugin has its own page (`/admin/server/plugins/<id>`).
     id: "plugins",
     group: "server",
     kind: "plugins",

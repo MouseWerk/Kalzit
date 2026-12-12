@@ -32,7 +32,7 @@ function seed(...items: Invitation[]) {
 
 describe("invitations", () => {
   it("invites by mail after checking every address, and lists the open invitations", async () => {
-    const { user, server } = await openAdmin("/admin/members");
+    const { user, server } = await openAdmin("/admin/org/members");
     await user.click(await screen.findByRole("button", { name: "Invite" }));
     const dialog = screen.getByRole("dialog", { name: "Invite people" });
     await user.type(
@@ -63,7 +63,7 @@ describe("invitations", () => {
   });
 
   it("hands out the links to pass on without a mail server", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setupServer: (server) => {
         server.areas.mail.mailed = false;
       },
@@ -86,7 +86,7 @@ describe("invitations", () => {
   });
 
   it("names the address the server refused", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setupServer: (server) => {
         server.areas.mail.inviteAnswer = {
           status: 409,
@@ -107,7 +107,7 @@ describe("invitations", () => {
   });
 
   it("shows a refused mail with the server's answer", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       setupServer: seed(
         invitation({ delivery: "failed", deliveryDetail: "550 5.1.1 mailbox unknown" }),
       ),
@@ -120,7 +120,7 @@ describe("invitations", () => {
   });
 
   it("sends again, revokes after asking, and invites expired ones again", async () => {
-    const { user, server } = await openAdmin("/admin/members", {
+    const { user, server } = await openAdmin("/admin/org/members", {
       setupServer: seed(
         invitation(),
         invitation({ id: "i2", email: "finn@example.com", state: "expired" }),
@@ -151,7 +151,7 @@ describe("invitations", () => {
   });
 
   it("copies a pending invitation's link again", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setupServer: seed(
         invitation({ delivery: "none", deliveredAt: null }),
         invitation({ id: "i2", email: "mailed@example.com" }),
@@ -168,7 +168,7 @@ describe("invitations", () => {
   });
 
   it("is hidden without users:invite", async () => {
-    await openAdmin("/admin/members", {
+    await openAdmin("/admin/org/members", {
       permissions: ALL_PERMISSIONS.filter((permission) => permission !== "users:invite"),
       setupServer: seed(invitation()),
     });
@@ -178,7 +178,7 @@ describe("invitations", () => {
   });
 
   it("sends a member the password link from the row menu", async () => {
-    const { user, server } = await openAdmin("/admin/members");
+    const { user, server } = await openAdmin("/admin/org/members");
     const list = await screen.findByRole("table", { name: "People" });
     await user.click(within(list).getByRole("button", { name: "More for Grace Hopper" }));
     await user.click(await screen.findByRole("menuitem", { name: "Send password link" }));
@@ -187,7 +187,7 @@ describe("invitations", () => {
   });
 
   it("says when the server sends no mail for a password link", async () => {
-    const { user } = await openAdmin("/admin/members", {
+    const { user } = await openAdmin("/admin/org/members", {
       setupServer: (server) => {
         server.areas.mail.passwordLinkAnswer = {
           status: 409,

@@ -237,7 +237,7 @@ kann.
 - Öffne `https://kalzit.example.com`, melde dich an und öffne ein Dashboard mit eingeschaltetem
   **Live**: Die Panels aktualisieren sich ohne Neuladen. In den Entwicklertools des Browsers
   antwortet die Anfrage an `/api/orgs/.../live` mit `101 Switching Protocols`.
-- Einstellungen > Anmeldung und Sicherheit führt deine Anmeldung unter den letzten Anmeldungen mit
+- Konto > Anmeldung und Sicherheit führt deine Anmeldung unter den letzten Anmeldungen mit
   deiner eigenen Adresse, nicht mit der des Proxys.
 - Eine Einstellung zu speichern funktioniert. „Cross-origin request rejected“ heißt, dass
   `server.public_url` nicht zur Adresse im Browser passt (Schema, Host und Port) oder dass der
@@ -267,7 +267,7 @@ trusted_proxies = ["10.0.0.5/32"]    # the proxy's address
 `base_path` beginnt mit `/`, hat ein oder mehrere Segmente aus Buchstaben, Ziffern, `-`, `_`, `.`
 und `~` und keinen abschließenden Schrägstrich (`/kalzit/` wird als `/kalzit` gelesen; leer oder
 `/` ist die Wurzel). Wie jede Netzwerkeinstellung wird er beim Start gelesen: **Starte Kalzit nach
-einer Änderung neu.** Einstellungen > Netzwerk und HTTPS zeigt ihn schreibgeschützt mit
+einer Änderung neu.** Verwaltung > Server > Netzwerk und HTTPS zeigt ihn schreibgeschützt mit
 seiner Quelle.
 
 Mit einem Unterpfad:
@@ -301,7 +301,7 @@ den Host und seine übergeordnete Domain teilt; sonst gib Kalzit einen eigenen H
   setzen kann, kann einen Browser trotzdem abmelden oder von vorn beginnen lassen.
 
 Wenn du einen bestehenden Server auf einen Unterpfad umstellst, aktualisiere bei deinen
-Identitätsanbietern die Redirect-URI (OIDC) sowie ACS und Entity-ID (SAML): Einstellungen >
+Identitätsanbietern die Redirect-URI (OIDC) sowie ACS und Entity-ID (SAML): Verwaltung > Server >
 Anmeldung zeigt die neuen Adressen. Alle melden sich einmal neu an, da ihre Cookies zur Wurzel
 gehörten.
 

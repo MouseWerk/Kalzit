@@ -116,5 +116,5 @@ May 2026. 5 of 15 edges in the range."; a playback says where it stands at most 
 ## Limits
 
 The histogram draws at most 400 bars and a playback step lasts at least 250 milliseconds. The
-server admin can change both in **Settings > Graph**; an organization can only make them
-stricter in **Settings > Graph of the organization**.
+server admin can change both in **Administration > Server > Graph**; an organization can only make them
+stricter in **Administration > Organization > Graph**.

@@ -44,7 +44,7 @@ Jede Änderung an den Einstellungen einer Datenquelle verwirft ihre behaltenen A
 
 ### Für den Server
 
-Unter **Einstellungen > Datenquellen und Ziele** finden Server-Admins:
+Unter **Verwaltung > Server > Datenquellen und Ziele** finden Server-Admins:
 
 - **Abfrage-Cache**: an oder aus für den ganzen Server. Ausgeschaltet wird nichts behalten, und was
   behalten wurde, wird verworfen.

@@ -547,7 +547,7 @@ describe("updates page", () => {
   });
 
   it("opens at the setting a settings search found", async () => {
-    const { user } = await openAdmin("/settings/appearance", {
+    const { user } = await openAdmin("/admin/server/appearance", {
       isServerAdmin: true,
       setup: (admin) => {
         updatesRoutes(status());

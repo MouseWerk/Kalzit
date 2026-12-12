@@ -6,20 +6,23 @@ Organisationen, Mitglieder, Teams, Rollen, das Audit-Log, Server-Einstellungen u
 erscheinen nur für die, die sie öffnen dürfen. API: [access](../../api/access.md),
 [settings and dashboards](../../api/settings-dashboards.md) und [updates](../../api/updates.md).
 
-**Verwaltung** in der Gruppe **Organisation** listet die Bereiche, aufgeteilt in **Organisation**
-(für die Organisation, in der du arbeitest) und **Server** (für Server-Admins). **Mitglieder** hat
-außerdem einen eigenen Eintrag in der Seitenleiste.
+**Verwaltung** in der Gruppe **Organisation** der Seitenleiste hat zwei Ebenen: **Organisation**
+(für die Organisation, in der du arbeitest, `/admin/org/<abschnitt>`) und **Server** (für
+Server-Admins, `/admin/server/<abschnitt>`). Deine eigenen Einstellungen stehen unter **Konto**
+(`/account/<abschnitt>`), das sich über das Kontomenü unten in der Seitenleiste öffnet.
 
-- Organisation: **Mitglieder**, **Teams**, **Rollen**, **Dienstkonten**, **Freigaben**
+- Organisation: **Mitglieder**, **Teams**, **Rollen**, **Dienstkonten**, **Allgemein**,
+  **Teilen**, **Alerting**, **Berichte**, **KI**, **Graph**, **Plugins**, **Apps**, **Freigaben**
   ([Teilen](sharing.md)), **Provisioning** ([Provisioning als Code](provisioning.md)),
-  **Einstellungen**, **Audit-Log** und **Nutzung**.
-- Server: **Benutzer**, **Organisationen**, **Server-Einstellungen**, **Updates**, **Instanzen**
-  ([mehrere Server](../../operations/de/high-availability.md)), **Audit-Log des Servers** und
-  **Nutzung**.
+  **Audit-Log** und **Nutzung**.
+- Server: **Benutzer**, **Organisationen**, die Server-Einstellungen (siehe
+  [Einstellungen](#einstellungen)), **Updates**, **Instanzen**
+  ([mehrere Server](../../operations/de/high-availability.md)), **Audit-Log**, **Nutzung**,
+  **Export und Import** und **Über Kalzit**.
 
 ## Dein Konto
 
-Öffne deinen Namen unten in der Seitenleiste, dann **Dein Konto** (öffnet **Einstellungen** >
+Öffne deinen Namen unten in der Seitenleiste, dann **Dein Konto** (öffnet **Konto** >
 **Profil und Sprache**):
 
 - **Profil**: dein Name; die E-Mail-Adresse ändert ein Server-Admin.
@@ -50,7 +53,7 @@ außerdem einen eigenen Eintrag in der Seitenleiste.
 
 ## Organisationen
 
-Ein Server kann mehrere Organisationen enthalten. Server-Admins legen sie unter **Verwaltung** >
+Ein Server kann mehrere Organisationen enthalten. Server-Admins legen sie unter **Verwaltung** > **Server** >
 **Organisationen** an und benennen sie um (**Neue Organisation…**, mit einem ersten Eigentümer, der
 sie verwaltet). Die Liste sucht, filtert (**Meine**, **Nahe am Kontingent**, **Im Papierkorb**) und
 sortiert. Jede Organisation öffnet sich mit einer Übersicht und den Tabs **Mitglieder**, **Teams**,
@@ -64,9 +67,9 @@ Audit-Log dieser Organisation, markiert als Handlung eines Server-Admins.
 
 Eigentümer und Server-Admins können eine Organisation löschen: Namen eintippen und mit deinem
 zweiten Faktor bestätigen (ohne einen mit deinem Passwort). Sie liegt 30 Tage im Papierkorb
-(**Einstellungen** > **Regeln für Konten**), wo niemand sie erreicht; Server-Admins stellen sie
+(**Verwaltung** > **Server** > **Regeln für Konten**), wo niemand sie erreicht; Server-Admins stellen sie
 unter **Im Papierkorb** wieder her. Kontingente für Mitglieder, Dashboards, Datenquellen,
-Dienstkonten und Tokens stehen unter **Einstellungen** > **Kontingente** und je Organisation; eine
+Dienstkonten und Tokens stehen unter **Verwaltung** > **Server** > **Kontingente** und je Organisation; eine
 Organisation kann ihre nur senken.
 
 ## Mitglieder
@@ -98,7 +101,7 @@ Organisation kann ihre nur senken.
 **Einladen** nimmt eine oder mehrere E-Mail-Adressen (getrennt durch Komma, Leerzeichen oder
 Eingabe), eine Rolle und optional ein Team. Jeder Einladungslink gilt sieben Tage und einmal.
 
-- Mit einem Mailserver (Einstellungen > E-Mail) schickt Kalzit jeder Person eine Mail in ihrer
+- Mit einem Mailserver (Verwaltung > Server > E-Mail) schickt Kalzit jeder Person eine Mail in ihrer
   Sprache (oder der Standardsprache des Servers) mit dem Link; nichts darin verfolgt, wer sie liest.
 - Ohne Mailserver zeigt **Einladung erstellt** jeden Link, damit du ihn selbst weitergibst, zum
   Beispiel in einem Chat.
@@ -191,7 +194,7 @@ kürzeren Zeitraum oder einen Filter.
 
 ## Nutzung
 
-**Verwaltung** > **Nutzung** zeigt, wie deine Organisation Kalzit nutzt, für die letzten 24 Stunden,
+**Verwaltung** > **Organisation** > **Nutzung** zeigt, wie deine Organisation Kalzit nutzt, für die letzten 24 Stunden,
 7, 30 oder 90 Tage:
 
 - **Summen im Zeitraum**: Dashboard-Aufrufe, Panel-Läufe (Laden und Live-Aktualisierungen), Abfragen
@@ -213,13 +216,13 @@ nicht.
 **Datenschutz**: Kalzit zählt nur je Dashboard, Panel und Datenquelle und je Stunde, nie je Person.
 Es speichert zu diesen Zählern keinen Benutzer, keine Sitzung und keine Adresse, also kann niemand,
 auch kein Server-Admin, daraus ablesen, wer was geöffnet oder abgefragt hat. Die Zähler werden
-standardmäßig 90 Tage aufbewahrt. Unter **Einstellungen** > **Speicher und Aufbewahrung** schalten
+standardmäßig 90 Tage aufbewahrt. Unter **Verwaltung** > **Server** > **Speicher und Aufbewahrung** schalten
 Server-Admins **Nutzung aufzeichnen** aus (sofort, mit Rückgängig) und setzen **Aufbewahrung der
 Nutzung (Tage)** (1 bis 90). Details: [usage insights API](../../api/usage.md).
 
 ## Benutzer (Server-Admins)
 
-**Verwaltung** > **Benutzer** listet jedes Konto auf dem Server: Benutzer anlegen, umbenennen, ein
+**Verwaltung** > **Server** > **Benutzer** listet jedes Konto auf dem Server: Benutzer anlegen, umbenennen, ein
 Passwort setzen, einen Benutzer zum Server-Admin machen, **Sperren** und entsperren (ein gesperrter
 Benutzer wird abgemeldet und kann sich nicht anmelden). Der letzte Server-Admin und der letzte
 Eigentümer, der sich anmelden kann, sind geschützt.
@@ -233,14 +236,14 @@ gilt die alte), es als **Technisches Konto** markieren oder **Konto löschen** (
 eintippen und je Organisation wählen, wer seine Inhalte übernimmt). Jemanden zum Server-Admin
 machen, einen Server-Admin anlegen und das Passwort einer anderen Person setzen verlangen deinen
 zweiten Faktor, bestätigt in den letzten 10 Minuten. Neue Konten, die ein Server-Admin anlegt,
-kommen in die Organisation und Rolle aus **Einstellungen** > **Regeln für Konten**.
+kommen in die Organisation und Rolle aus **Verwaltung** > **Server** > **Regeln für Konten**.
 
 ## Einstellungen
 
-**Einstellungen** in der Seitenleiste ist eine Seite mit Abschnitten für den **Server**, deine
-**Organisation** und **Persönlich**, mit einem Feld **Einstellung suchen**, das eine Einstellung
-über ihren deutschen oder englischen Namen, ihre Beschreibung oder ihren Schlüssel findet und zu ihr
-springt; jeder Abschnitt und jede Einstellung hat eine eigene Adresse.
+Die Einstellungen sind Abschnitte der **Verwaltung** (für den **Server** und deine
+**Organisation**) und des **Kontos** (persönlich), mit einem Feld **Einstellung suchen**, das eine
+Einstellung über ihren deutschen oder englischen Namen, ihre Beschreibung oder ihren Schlüssel
+findet und zu ihr springt; jeder Abschnitt und jede Einstellung hat eine eigene Adresse.
 
 - Änderungen gelten sofort und lassen sich rückgängig machen.
 - Werte aus `kalzit.toml` oder der Umgebung erscheinen als **gesperrt** mit ihrer Quelle: Das
@@ -251,23 +254,21 @@ springt; jeder Abschnitt und jede Einstellung hat eine eigene Adresse.
   falscher Wert dich nie aussperren kann.
 - Ein langer Wert in einer Liste (zum Beispiel eine Zeitzone) endet mit „…“, wenn die Liste
   geschlossen ist; zeige darauf, um ihn ganz zu lesen.
-- Abschnitte für den **Server**: Darstellung und Marke, Allgemein, Netzwerk und HTTPS, Ausgehende Verbindungen
-  ([HTTPS](https.md), [Reverse Proxy](reverse-proxy.md)), CORS, Sitzungen und Sicherheit, Teilen,
-  Anmeldung (OpenID Connect, SAML, LDAP, Anmeldung mit Passwort und der zweite Faktor),
-  Registrierung, E-Mail, Datenquellen und Ziele, Karte, Graph, Plugins ([Plugins](plugins.md)), KI
-  ([KI](ai.md)), Alerting, Berichte, Speicher und Aufbewahrung, Regeln für Konten, Kontingente,
-  Sicherungen ([Sichern und wiederherstellen](backup.md)) und Updates. Für die **Organisation**:
-  Diese Organisation, Teilen in der Organisation, KI der Organisation, Alerting der Organisation,
-  Berichte der Organisation, Graph der Organisation, Plugins der Organisation und Apps.
-  **Persönlich**: Profil und Sprache, Anmeldung und Sicherheit ([Anmeldung und
-  Sicherheit](account-security.md)), Meine Freigaben und Tastenkürzel. Am Ende: Einstellungen
-  exportieren / importieren und Über Kalzit.
+- **Verwaltung** > **Server**: Anmeldung (OpenID Connect, SAML, LDAP, Anmeldung mit Passwort und
+  der zweite Faktor), Registrierung, Sitzungen und Sicherheit, Regeln für Konten, Allgemein,
+  Darstellung und Marke, Netzwerk und HTTPS, Ausgehende Verbindungen ([HTTPS](https.md),
+  [Reverse Proxy](reverse-proxy.md)), CORS, E-Mail, Datenquellen und Ziele, Graph, Karte, Teilen,
+  Alerting, Berichte, KI ([KI](ai.md)), Plugins ([Plugins](plugins.md)), Speicher und
+  Aufbewahrung, Kontingente, Sicherungen ([Sichern und wiederherstellen](backup.md)), Updates,
+  Export und Import und Über Kalzit. **Verwaltung** > **Organisation**: Allgemein, Teilen,
+  Alerting, Berichte, KI, Graph, Plugins und Apps. **Konto**: Profil und Sprache, Anmeldung und
+  Sicherheit ([Anmeldung und Sicherheit](account-security.md)), Tastenkürzel und Meine Freigaben.
 
-![Einstellungen: Darstellung und Marke](../../screenshots/settings-dark.png)
+![Verwaltung > Server > Darstellung und Marke](../../screenshots/settings-dark.png)
 
 ### E-Mail (Mailserver)
 
-**Einstellungen** > **E-Mail** legt den Mailserver fest, mit dem Kalzit Einladungen und
+**Verwaltung** > **Server** > **E-Mail** legt den Mailserver fest, mit dem Kalzit Einladungen und
 Passwort-Links verschickt. Ohne ihn erscheinen Einladungen als Links zum Kopieren, und Admins setzen
 Passwörter unter **Benutzer**.
 
@@ -437,8 +438,9 @@ Karten die Umrisse und sagen es, und diese Seite zeigt den letzten Fehler. Detai
 
 ### Einstellungen exportieren und importieren
 
-**Einstellungen exportieren / importieren** lädt die Einstellungen des Servers oder die einer
-Organisation als JSON-Datei herunter; exportiert werden nur Einstellungen, die du ändern darfst, und
+**Verwaltung** > **Server** > **Export und Import** (für Admins einer Organisation ohne
+Server-Rechte: **Verwaltung** > **Organisation** > **Export und Import**) lädt die Einstellungen
+des Servers oder die einer Organisation als JSON-Datei herunter; exportiert werden nur Einstellungen, die du ändern darfst, und
 nie Geheimnisse. **Importieren** zeigt jede Änderung („Wird geändert“, „Unverändert“, „Gesperrt“,
 „Abgelehnt“, „Hier unbekannt“), bevor irgendetwas angewendet wird, wendet alle zusammen an und lässt
 sich rückgängig machen.
@@ -459,7 +461,7 @@ Tage auch für die schon im Papierkorb), ob und wie lange Nutzung aufgezeichnet 
 
 ## Updates
 
-**Verwaltung** > **Updates** (Server-Admins). Kalzit installiert nur Versionen, die mit seinem
+**Verwaltung** > **Server** > **Updates** (Server-Admins). Kalzit installiert nur Versionen, die mit seinem
 eingebauten Schlüssel signiert sind; eine ältere Version, eine veränderte Datei oder ein Paket für
 eine andere Plattform wird abgelehnt. Die vollständige Anleitung für Betreiber, mit dem
 Release-Schlüssel, der Kommandozeile und der Wiederherstellung, steht in der
@@ -472,7 +474,7 @@ Release-Schlüssel, der Kommandozeile und der Wiederherstellung, steht in der
 1. **Jetzt suchen** (oder **Automatisch suchen**, täglich, standardmäßig aus; **Kanal** Stabil oder
    Vorschau). Eine neue Version erscheint mit ihren Release Notes, ihrer Größe und der geprüften
    Signatur. Kanal, tägliche Suche und Wartungsfenster werden nur hier gesetzt, gelten sofort und
-   lassen sich rückgängig machen; **Einstellungen** > **Updates** verlinkt hierher und enthält die
+   lassen sich rückgängig machen; die Einstellungen darunter auf derselben Seite enthalten die
    Zahl der behaltenen Versionen und das Zeitlimit für die Gesundheitsprüfung.
 2. **Herunterladen**, dann **Jetzt installieren**, oder plane es: **Heute … planen** oder **Morgen …
    planen** startet im **Wartungsfenster** (02:00 bis 04:00, sofern du es nicht änderst).

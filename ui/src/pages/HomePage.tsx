@@ -278,7 +278,7 @@ function Stats({ orgId }: { orgId: string }) {
     stats.push({
       key: "members",
       label: "shell.start.stat.members",
-      to: "/admin/members",
+      to: "/admin/org/members",
       count: members.data,
       failed: members.isError,
       well: <MembersArt />,
@@ -288,7 +288,7 @@ function Stats({ orgId }: { orgId: string }) {
     stats.push({
       key: "activity",
       label: "shell.start.stat.activity",
-      to: "/admin/audit",
+      to: "/admin/org/audit",
       count: activity.data?.total,
       failed: activity.isError,
       well: <Sparkline values={activity.data?.perDay ?? []} />,

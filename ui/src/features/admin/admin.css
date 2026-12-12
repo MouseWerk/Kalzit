@@ -1,73 +1,8 @@
 /*
- * Administration and account: overview, lists of rows, dialogs, notices and the
+ * Administration and account: lists of rows, dialogs, notices and the
  * settings and permission editors. Tokens only; states use a neutral tint and text weight.
  */
 @layer features {
-  /* Overview */
-
-  .admin-overview {
-    display: grid;
-    gap: var(--space-6);
-  }
-
-  /* The live regions stay in place while empty, but take no row (and no gap) until they speak. */
-  .admin-overview > .admin-notice:not(:has(.notice)) {
-    position: absolute;
-  }
-
-  /*
-   * The overview as grouped lists: Organisation and Server, each in small groups of rows with an
-   * icon, the name, one short line and, where known, a state. Kept to the reading width, so a
-   * wide window does not stretch it into a row of cards.
-   */
-  .admin-overview__group {
-    display: grid;
-    gap: var(--space-3);
-    max-width: var(--content-max-width);
-  }
-
-  .admin-overview__heading {
-    display: grid;
-    gap: var(--space-half);
-  }
-
-  .admin-overview__hint {
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-  }
-
-  .admin-overview__clusters {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-    align-items: start;
-    gap: var(--space-4);
-  }
-
-  .admin-overview__cluster {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .admin-overview__cluster-title {
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  .admin-rows {
-    display: grid;
-    overflow: hidden;
-    padding: 0;
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    list-style: none;
-  }
-
-  .admin-rows > li + li {
-    border-block-start: var(--border-width) solid var(--border);
-  }
-
   .admin-row {
     display: flex;
     align-items: center;
@@ -78,49 +13,14 @@
     transition: background-color var(--duration-fast) var(--easing);
   }
 
-  /* An overview row is a link as a whole: the tint covers the row from edge to edge. */
-  .admin-rows .admin-row:hover {
-    background: var(--bg-hover);
-  }
-
-  /* The icon's tile and the state's pill step up a shade, so they stay visible on the tint. */
-  .admin-rows .admin-row:is(:hover, :focus-visible) :is(.admin-row__icon, .admin-row__status) {
-    background: var(--bg-active);
-  }
-
   /* Inside the rounded list, which clips: the ring is drawn inward. */
   .admin-row:focus-visible {
     outline: var(--focus-outline);
     outline-offset: calc(var(--focus-ring-width) * -1);
   }
 
-  .admin-row__icon {
-    display: grid;
-    flex: none;
-    width: var(--space-8);
-    height: var(--space-8);
-    place-items: center;
-    border-radius: var(--radius-md);
-    background: var(--bg-hover);
-    color: var(--text-muted);
-  }
-
-  .admin-row__text {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-
   .admin-row__title {
     font-weight: var(--font-weight-semibold);
-  }
-
-  .admin-row__summary {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--font-size-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .admin-row__count {
@@ -128,21 +28,6 @@
     color: var(--text-muted);
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
-  }
-
-  .admin-row__status {
-    flex: none;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--text-muted);
-    font-size: var(--font-size-xs);
-    white-space: nowrap;
-  }
-
-  .admin-row__chevron {
-    flex: none;
-    color: var(--text-muted);
   }
 
   /* Section */

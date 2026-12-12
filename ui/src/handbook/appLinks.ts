@@ -1,10 +1,10 @@
 import type { IconName } from "../components/Icon";
 import { NAV_ITEMS } from "../features/nav";
-import { SECTIONS } from "../features/settings/sections";
+import { frameSectionAt, mayOpen } from "../features/settings/frame";
 import type { OrgPermissions } from "../org/useOrg";
 
 /**
- * Links from the handbook into the app (`[Settings > Backups](app:/settings/backups)`,
+ * Links from the handbook into the app (`[Verwaltung > Server > Sicherungen](app:/admin/server/backups)`,
  * decision 7): who may open the screen, by the same rules as the navigation. Only for showing the
  * button; the server checks every request of the screen anyway.
  */
@@ -25,13 +25,10 @@ export function appLinkAccess(
   orgId: string | undefined,
 ): { allowed: boolean; icon: IconName } {
   const path = pathOf(target);
-  const settings = /^\/settings\/([\w-]+)$/.exec(path);
-  if (settings !== null) {
-    const section = SECTIONS.find((candidate) => candidate.id === settings[1]);
-    return {
-      allowed: section === undefined || section.visible({ permissions, orgId }),
-      icon: "settings",
-    };
+  // A section of Konto or Verwaltung, or a page below one: by the rule of its section list.
+  const section = frameSectionAt(path);
+  if (section !== undefined) {
+    return { allowed: mayOpen(section, { permissions, orgId }), icon: "settings" };
   }
   // The entry of the main navigation the path lies under, and its sub-page if it has one.
   let best: { allowed: boolean; icon: IconName; length: number } | undefined;

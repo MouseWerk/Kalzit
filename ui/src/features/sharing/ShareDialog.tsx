@@ -797,7 +797,7 @@ function PublicLinkTab({
   const createdId = created === null ? undefined : shareOf(created.share).id;
   const others = existing.filter((share) => shareOf(share).id !== createdId);
   const all = canSeeAll ? (
-    <Link to="/admin/shares" className="share__all">
+    <Link to="/admin/org/shares" className="share__all">
       {t("sharing.public.all")}
     </Link>
   ) : undefined;

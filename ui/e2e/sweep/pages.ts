@@ -279,7 +279,10 @@ async function sectionReady(page: Page): Promise<void> {
   await expect(page.locator("#settings-section-title")).toBeVisible();
 }
 
-/** The settings sections, read from the list the settings page itself is built from. */
+/**
+ * The addresses of the settings sections in Konto and Verwaltung, read from the table their
+ * earlier addresses lead by (src/features/settings/legacy.ts), so a new section shows up here.
+ */
 function settingsSections(): string[] {
   const file = resolve(
     dirname(fileURLToPath(import.meta.url)),
@@ -288,9 +291,9 @@ function settingsSections(): string[] {
     "src",
     "features",
     "settings",
-    "sections.ts",
+    "legacy.ts",
   );
-  return [...readFileSync(file, "utf8").matchAll(/^ {4}id: "([\w-]+)",$/gm)].map(
+  return [...readFileSync(file, "utf8").matchAll(/^ {2}"?[\w-]+"?: "(\/[\w/-]+)",$/gm)].map(
     (match) => match[1] ?? "",
   );
 }
@@ -312,14 +315,19 @@ const mainPaths = new Set(
 );
 
 const sections: SweepPage[] = settingsSections()
-  .filter((id) => !mainPaths.has(`/settings/${id}`))
-  .map((id) => ({ name: `settings: ${id}`, path: () => `/settings/${id}`, ready: sectionReady }));
+  .filter((path) => !mainPaths.has(path))
+  .map((path) => ({
+    name: `settings: ${path}`,
+    path: () => path,
+    // Updates is a page of its own with its settings below it.
+    ready: path === "/admin/server/updates" ? anyHeading : sectionReady,
+  }));
 
 const app: SweepPage[] = [
   { name: "administration", path: () => "/admin", ready: anyHeading },
-  { name: "settings", path: () => "/settings", ready: sectionReady },
-  { name: "team", path: (_w, x) => `/admin/teams/${x.teamId}`, ready: anyHeading },
-  { name: "role", path: (_w, x) => `/admin/roles/${x.roleId}`, ready: anyHeading },
+  { name: "account", path: () => "/account", ready: sectionReady },
+  { name: "team", path: (_w, x) => `/admin/org/teams/${x.teamId}`, ready: anyHeading },
+  { name: "role", path: (_w, x) => `/admin/org/roles/${x.roleId}`, ready: anyHeading },
   {
     name: "dashboard editing",
     path: (w) => `/dashboards/${w.dashboardId}`,

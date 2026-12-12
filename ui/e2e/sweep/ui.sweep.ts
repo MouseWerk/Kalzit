@@ -246,7 +246,7 @@ test.describe("the sweep itself", () => {
    */
   test("each check catches its probe", async ({ page }) => {
     await signInOwner(page);
-    await page.goto("/admin/members");
+    await page.goto("/admin/org/members");
     await expect(page.locator("main h1").first()).toBeVisible();
     await page.evaluate(() => {
       const host = document.createElement("div");

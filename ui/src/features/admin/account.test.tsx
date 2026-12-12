@@ -8,7 +8,7 @@ describe("own account", () => {
     await openAdmin("/account", { permissions: ["dashboards:read"] });
     // The account lives in the settings now; its old address leads there.
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Profile and language" }),
+      await screen.findByRole("heading", { level: 1, name: "Profile and language" }),
     ).toBeTruthy();
     expect(document.title).toBe("Profile and language – Kalzit");
   });

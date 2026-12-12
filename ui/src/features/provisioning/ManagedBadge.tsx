@@ -191,7 +191,7 @@ export function ManagedBadge({
             ) : null}
             {access.orgId === current?.id && access.has("provisioning:read") ? (
               <Link
-                to="/admin/provisioning"
+                to="/admin/org/provisioning"
                 className={buttonClass({ variant: "ghost", size: "small" })}
               >
                 {t("provisioning.popover.page")}
