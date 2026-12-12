@@ -53,7 +53,7 @@ test("Sign-in and security lists the person's own recent sign-ins with browser a
 
   await test.step("the list links to the sessions", async () => {
     await aside.getByRole("link", { name: t("security.signIns.allSessions") }).click();
-    await expect(page).toHaveURL(/\/settings\/profile#sessions$/, { timeout: STEP_MS });
+    await expect(page).toHaveURL(/\/account\/profile#sessions$/, { timeout: STEP_MS });
   });
 
   await test.step("the list is bounded, and another person's sign-ins stay closed", async () => {

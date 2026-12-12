@@ -48,8 +48,18 @@ test("the query editor is styled under the server's Content-Security-Policy", as
   // through modulepreload links added on the way, which WebKit reports as unused when its
   // timer after the load event runs before the import asked for them (vite.config.ts).
   const html = await (await page.request.get("/explore")).text();
-  // The shell itself keeps its preloads, so the first load still fetches in parallel.
-  expect(html).toContain('rel="modulepreload"');
+  // The shell itself keeps its preloads, so the first load still fetches in parallel: every
+  // chunk the entry script imports statically has its link in index.html (none when the start
+  // is one script).
+  const entry = /<script type="module" crossorigin src="([^"]+)"/.exec(html)?.[1] ?? "";
+  expect(entry).not.toBe("");
+  const script = await (await page.request.get(entry)).text();
+  const statics = [...script.matchAll(/import\s*(?:\{[^}]*\}\s*from\s*)?"\.\/([^"]+\.js)"/g)].map(
+    (match) => match[1] ?? "",
+  );
+  for (const file of statics) {
+    expect(html).toContain(`<link rel="modulepreload" crossorigin href="/assets/${file}">`);
+  }
   const addedPreloads = await page.evaluate(
     (served) =>
       [...document.querySelectorAll('link[rel="modulepreload"]')]
