@@ -366,8 +366,8 @@ Die Optionen sind wie im Panel-Editor gruppiert:
   zusätzlich öffnen**.
 - **Layout** (nur Hierarchie): **Kalzit-Schichten (Standard)** oder **ELK geschichtet**, siehe
   unten.
-- **Explorer**, **Limits und Gruppen** (**Knotenlimit**, **Knoten nach Label gruppieren**) und
-  **Zeit** (eine Kanten-Property mit einem Zeitstempel fügt einen Zeitregler hinzu; getrennt von
+- **Explorer**, **Große Ergebnisse** (Netzwerk; siehe [Große Ergebnisse](#große-ergebnisse)),
+  **Limits und Gruppen** (Hierarchie und Pfade: **Knotenlimit**) und **Zeit** (eine Kanten-Property mit einem Zeitstempel fügt einen Zeitregler hinzu; getrennt von
   der Zeitleiste, siehe [Zeit im Graphen](graph-time.md)).
 - **Aktionen**: ein Dashboard, eine Seite von Kalzit oder eine Adresse, geöffnet mit Werten eines
   Knotens, siehe [Aktionen an Knoten](#aktionen-an-knoten).
@@ -559,6 +559,52 @@ nächstgelegenen Knoten, Eingabe lädt Nachbarn oder öffnet eine Gruppe, Esc he
 |---|---|
 | ![Ein Kategorienbaum als Hierarchie in Schichten](../../screenshots/graph-hierarchy-dark.png) | ![Ein kürzester Pfad von einem Kunden zu einem Produkt](../../screenshots/graph-path-dark.png) |
 | Hierarchie | Pfade |
+
+### Große Ergebnisse
+
+Ein Netzwerk, dessen Ergebnis mehr Knoten hat als sein **Knotenlimit** (5.000, wenn nicht anders
+eingestellt, höchstens 20.000), wird als Ganzes auf dem Server gehalten und als Gruppen
+gezeichnet: Eine Gruppe steht für ihre Knoten mit deren Anzahl, und Kanten zwischen Gruppen
+werden als je eine Linie gezeichnet. Eine geöffnete Gruppe zeichnet ihre Knoten oder ihre
+nächste Ebene; **Unterteilen…** teilt eine Gruppe nach einer Property; ein Knoten lässt sich
+neben seiner Gruppe zeigen und mit **Zurück in die Gruppe** wieder einordnen. Gruppieren ist eine
+Ansicht: Das Ergebnis bleibt, wie es ist.
+
+**Große Ergebnisse** im Panel-Editor legt fest, wie ein Netzwerk-Panel das macht:
+
+- **Gruppieren**: **Automatisch** gruppiert erst, wenn das Ergebnis über dem Knotenlimit liegt;
+  **Immer** gruppiert jedes Ergebnis; **Aus** zeigt das Ergebnis bis zum Knotenlimit, wie es ist,
+  und fragt darüber, ob es in Gruppen geteilt oder die am stärksten vernetzten Knoten gezeigt
+  werden.
+- **Ebenen**: bis zu drei Ebenen, von außen nach innen. Die erste gruppiert alle Knoten, nach
+  Label oder nach einer Property; die nächsten nach einer Property, aller Knoten oder der Knoten
+  eines Labels. Ein Property-Name mit mehr als 100 Zeichen kann keine Ebene bilden; das Feld sagt
+  es und lässt die Ebenen, wie sie waren.
+- **Offen beim Laden**: Label-Gruppen, die für alle offen sind, die das Panel öffnen (höchstens
+  20).
+- **Knotenlimit**: wie viele Knoten das Panel höchstens zeichnet.
+- **Kanten bündeln**: Kanten zwischen zwei Gruppen als eine Linie, breiter mit mehr Kanten. Aus:
+  keine Linien zwischen geschlossenen Gruppen.
+
+Was jemand öffnet, bleibt seins: die Ebenen, die offenen und unterteilten Gruppen und die neben
+ihrer Gruppe gezeigten Knoten bleiben für diese Person an diesem Dashboard-Panel, in einem mit
+**Teilen** kopierten Link (innerhalb der Organisation) und in einer gespeicherten
+[Exploration](graph-explorations.md). Hat sich das Ergebnis geändert, sagt das Panel, wie viele
+der gespeicherten Gruppen oder Knoten nicht mehr darin sind.
+
+**Tabelle** in der Werkzeugleiste des Panels zeigt ein großes Ergebnis als Tabellen, auf dem
+Server berechnet und seitenweise gelesen: **Gruppen** (ein Baum mit den Knoten jeder Gruppe,
+ihrem **Anteil**, **Kanten innen** und **Kanten nach außen**; eine Kante zwischen zwei Gruppen
+zählt bei beiden), **Knoten**, **Kanten** und **Bündel**. Knoten und Kanten lassen sich durchsuchen
+und sortieren. **Knoten zeigen** an einer Gruppe und **Kanten zeigen** an einem Bündel öffnen die
+anderen Tabellen eingeschränkt darauf, **Alle zeigen** hebt das wieder auf. Die Tabellen ändern
+nicht, was die Zeichnung zeigt.
+
+Panels eines Dashboards mit derselben Abfrage, denselben Optionen und demselben Zeitraum teilen
+sich einen Lesevorgang und ein gehaltenes Ergebnis; ein Panel, das fragt, während gelesen wird,
+folgt dessen Fortschritt. Ein [Bericht](reports.md) zeichnet ein großes Netzwerk als die
+gespeicherten Gruppen des Panels, mit einer Zeile wie „4 Gruppen für 100.000 Knoten“. Über einen
+[öffentlichen Link](sharing.md) zeigt ein Netzwerk höchstens sein Knotenlimit.
 
 Graph-Schritte (Anzahl je Label, Grad, Top N, gemeinsame Nachbarn, eine Tabelle aus dem Graphen)
 wirken auf das Ergebnis eines Graph-Panels wie in Explore; siehe

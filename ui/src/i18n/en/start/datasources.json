@@ -1121,6 +1121,7 @@
   "datasources.reason.graph.filter_invalid": "The filters are not valid.",
   "datasources.reason.graph.filter_unsupported": "Lifetimes and times read from other values do not work here yet.",
   "datasources.reason.graph.search_invalid": "Enter a search text that is not too long.",
+  "datasources.reason.graph.rows_invalid": "This table cannot be read like this: too many nodes, or a search text that is too long.",
   "datasources.reason.settings.tls_pin_unsupported": "This kind checks certificates with its own driver and cannot trust a single certificate.",
   "datasources.reason.settings.tls_pin_invalid": "A fingerprint has 64 hex digits.",
   "datasources.reason.settings.network_profile_unsupported": "This kind connects with its own driver and always goes out directly.",

@@ -1,5 +1,5 @@
 import { useEffect, useId } from "react";
-import type { FrozenHeld } from "./heldResults";
+import type { FrozenHeld, GroupLevel } from "./heldResults";
 
 /**
  * What the canvases of held results draw now, by result id and canvas: a snapshot keeps that
@@ -18,9 +18,34 @@ export function heldViewOf(resultId: string): FrozenHeld | undefined {
   return last;
 }
 
-/** Keeps the view of a canvas known while it draws `resultId`; `null` for a frozen canvas. */
-export function useRememberedView(resultId: string, view: FrozenHeld | null): void {
+/** The levels saved with the panel that draws `resultId` (`groupLevels`), by result id. */
+const panelLevels = new Map<string, readonly GroupLevel[]>();
+
+/**
+ * The levels saved with the panel that draws `resultId`; empty when it has none. A public
+ * snapshot may keep a view grouped by them, as a public link's visitors see it (D18).
+ */
+export function panelLevelsOf(resultId: string): readonly GroupLevel[] {
+  return panelLevels.get(resultId) ?? [];
+}
+
+/**
+ * Keeps the view of a canvas known while it draws `resultId`; `null` for a frozen canvas.
+ * `saved` are the levels saved with its panel.
+ */
+export function useRememberedView(
+  resultId: string,
+  view: FrozenHeld | null,
+  saved: readonly GroupLevel[] = [],
+): void {
   const canvas = useId();
+  useEffect(() => {
+    if (saved.length === 0) return;
+    panelLevels.set(resultId, saved);
+    return () => {
+      if (panelLevels.get(resultId) === saved) panelLevels.delete(resultId);
+    };
+  }, [resultId, saved]);
   useEffect(() => {
     if (view === null) return;
     let canvases = views.get(resultId);

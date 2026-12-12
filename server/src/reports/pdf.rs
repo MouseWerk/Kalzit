@@ -107,6 +107,11 @@ struct Words {
     more_series: &'static str,
     more_documents: &'static str,
     more_nodes: &'static str,
+    /// "4 Gruppen für 100.000 Knoten": one group, several groups, "for", "nodes".
+    groups_for: (&'static str, &'static str, &'static str, &'static str),
+    /// The name of the group of the rest ("14 weitere") and of nodes without a value.
+    other_groups: &'static str,
+    without: &'static str,
     more_edges: &'static str,
     more_spans: &'static str,
     more_bars: &'static str,
@@ -131,6 +136,9 @@ const DE: Words = Words {
     more_series: "weitere Reihen nicht gezeigt.",
     more_documents: "weitere Dokumente oder Zeilen nicht gezeigt.",
     more_nodes: "weitere Knoten nicht gezeigt.",
+    groups_for: ("Gruppe", "Gruppen", "für", "Knoten"),
+    other_groups: "weitere",
+    without: "ohne",
     more_edges: "weitere Beziehungen nicht gezeigt.",
     more_spans: "weitere Spans nicht gezeigt; als Tabelle mit dem Schritt spanTable.",
     more_bars: "weitere Kategorien nicht gezeigt.",
@@ -154,6 +162,9 @@ const EN: Words = Words {
     more_series: "more series not shown.",
     more_documents: "more documents or lines not shown.",
     more_nodes: "more nodes not shown.",
+    groups_for: ("group", "groups", "for", "nodes"),
+    other_groups: "more",
+    without: "without",
     more_edges: "more relationships not shown.",
     more_spans: "more spans not shown; as a table with the spanTable step.",
     more_bars: "more categories not shown.",
@@ -577,6 +588,8 @@ enum Body<'g> {
         graph: &'g GraphSet,
         nodes: usize,
         edges: usize,
+        /// Its groups, when it is too large to draw node by node.
+        groups: Option<&'g crate::graph_hold::groups::GraphSummary>,
     },
     Text(String),
     Placeholder {
@@ -639,7 +652,7 @@ fn body<'g>(panel: &'g PanelOut, zone: Tz, w: &Words) -> Body<'g> {
         if let Some((name, graph)) = results.graphs.first() {
             let nodes = results.totals.get(&format!("{name}#nodes")).copied().unwrap_or(graph.nodes.len());
             let edges = results.totals.get(&format!("{name}#edges")).copied().unwrap_or(graph.edges.len());
-            return Body::Graph { graph, nodes, edges };
+            return Body::Graph { graph, nodes, edges, groups: results.groups.get(name) };
         }
     } else if DOCUMENT_KINDS.contains(&kind) {
         if let Some((name, set)) = results.documents.first() {
@@ -929,7 +942,8 @@ fn body_height(body: &Body<'_>, fonts: &Fonts, w: f32) -> f32 {
         }
         Body::Documents { lines, more } => LINE_H * lines.len() as f32 + note_h(*more),
         Body::Trace { rows, more, .. } => 14.0 + ROW_H * rows.len() as f32 + note_h(*more),
-        Body::Graph { graph, nodes, edges } => {
+        Body::Graph { groups: Some(_), .. } => 250.0 + 16.0,
+        Body::Graph { graph, nodes, edges, .. } => {
             let cut = nodes.saturating_sub(graph.nodes.len().min(MAX_GRAPH_NODES))
                 + edges.saturating_sub(graph.edges.len().min(MAX_GRAPH_EDGES));
             250.0 + note_h(cut) + 16.0
@@ -1137,7 +1151,12 @@ fn draw_card(
         Body::Stats(stats) => draw_stats(pen, stats, bx, by, bw, lang, panel.unit.as_deref()),
         Body::Table { frame, total, note } => draw_table(pen, frame, *total, *note, bx, by, bw, bh, zone, lang, words),
         Body::Documents { lines, more } => draw_documents(pen, lines, *more, bx, by, bw, words),
-        Body::Graph { graph, nodes, edges } => draw_graph(pen, graph, *nodes, *edges, bx, by, bw, bh, words),
+        Body::Graph { graph, groups: Some(summary), .. } => {
+            draw_groups(pen, graph, summary, bx, by, bw, bh, lang, words)
+        }
+        Body::Graph { graph, nodes, edges, groups: None } => {
+            draw_graph(pen, graph, *nodes, *edges, bx, by, bw, bh, words)
+        }
         Body::Trace { rows, from, to, more } => draw_trace(pen, rows, *from, *to, *more, bx, by, bw, lang, words),
         Body::Text(text) => {
             let mut ty = by + 9.0;
@@ -1672,6 +1691,78 @@ fn draw_graph(
     } else {
         note(pen, x, ly + 16.0, more_edges, words.more_edges);
     }
+}
+
+/// A graph too large to draw node by node, as its groups (Graph087 frame 16, "Bericht"): a disc
+/// per group, sized by its nodes, in the colour of the label it stands under, with its name and
+/// exact count; a line per bundle, wider with more edges; and the line "4 Gruppen für 100.000
+/// Knoten" below.
+#[expect(clippy::too_many_arguments, reason = "the groups' place and what they need to draw")]
+fn draw_groups(
+    pen: &mut Pen<'_, '_>,
+    graph: &GraphSet,
+    summary: &crate::graph_hold::groups::GraphSummary,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    lang: ReportLanguage,
+    words: &Words,
+) {
+    use crate::graph_hold::groups::GroupKind;
+    let groups: Vec<_> = summary.groups.iter().take(MAX_GRAPH_NODES).collect();
+    if groups.is_empty() {
+        pen.text(x, y + 12.0, 9.0, Weight::Regular, MUTED, words.no_data);
+        return;
+    }
+    let area_h = (h - 16.0).max(80.0);
+    let index: BTreeMap<&str, usize> = groups.iter().enumerate().map(|(i, g)| (g.id.as_str(), i)).collect();
+    let edges: Vec<(usize, usize)> = summary
+        .bundles
+        .iter()
+        .filter_map(|b| Some((*index.get(b.from.as_str())?, *index.get(b.to.as_str())?)))
+        .collect();
+    let pos = layout(groups.len(), &edges);
+    let biggest = groups.iter().map(|g| g.nodes).max().unwrap_or(1).max(1) as f32;
+    let radius = |n: usize| 6.0 + 18.0 * ((n as f32) / biggest).sqrt();
+    let pad = 34.0;
+    let at = |i: usize| (x + pad + pos[i].0 * (w - 2.0 * pad), y + 26.0 + pos[i].1 * (area_h - 56.0));
+    let most = summary.bundles.iter().map(|b| b.edges).max().unwrap_or(1).max(1) as f32;
+    for b in &summary.bundles {
+        let (Some(&a), Some(&c)) = (index.get(b.from.as_str()), index.get(b.to.as_str())) else { continue };
+        let (p, q) = (at(a), at(c));
+        let width = 0.6 + 3.4 * ((b.edges as f32).ln_1p() / most.ln_1p());
+        pen.line(p.0, p.1, q.0, q.1, (190, 190, 196), width);
+    }
+    let labels: Vec<&str> = graph.schema.labels.iter().map(String::as_str).collect();
+    for (i, g) in groups.iter().enumerate() {
+        let (cx, cy) = at(i);
+        let root = g.id.strip_prefix("g:").and_then(|rest| rest.split('/').next()).unwrap_or_default();
+        let tone = labels.iter().position(|l| *l == root).unwrap_or(0);
+        pen.fill_path(circle_path(cx, cy, radius(g.nodes)), PALETTE[tone % PALETTE.len()]);
+        let name = match g.kind {
+            GroupKind::Other => {
+                format!("{} {}", number_with(g.values.unwrap_or(0) as f64, 0, lang), words.other_groups)
+            }
+            GroupKind::None => match &g.key {
+                Some(key) => format!("{} {key}", words.without),
+                None => words.without.to_string(),
+            },
+            _ => g.caption.clone(),
+        };
+        let text = format!("{name} {}", number_with(g.nodes as f64, 0, lang));
+        let text = pen.fonts.fit(&text, 140.0, 7.5, Weight::Regular);
+        pen.text_center(cx, cy + radius(g.nodes) + 9.0, 7.5, Weight::Regular, TEXT, &text);
+    }
+    let (one, many, for_word, nodes_word) = words.groups_for;
+    let count = summary.groups.len();
+    let line = format!(
+        "{} {} {for_word} {} {nodes_word}",
+        number_with(count as f64, 0, lang),
+        if count == 1 { one } else { many },
+        number_with(summary.totals.nodes as f64, 0, lang),
+    );
+    pen.text(x, y + area_h + 10.0, 8.0, Weight::Regular, MUTED, &line);
 }
 
 /// One span of a waterfall.

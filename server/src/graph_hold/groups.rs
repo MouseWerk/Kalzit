@@ -407,7 +407,7 @@ pub struct Opened<'a> {
     pub faded_edges: Vec<&'a str>,
 }
 
-fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>) -> ApiError {
+pub(super) fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>) -> ApiError {
     ApiError::validation(message).with_field(field).because(reason)
 }
 
@@ -416,7 +416,7 @@ fn invalid(field: &'static str, reason: &'static str, message: impl Into<String>
 
 /// A scalar read as the filter bar reads it (`ui/src/panels/graph/filters/evaluate.ts`).
 #[derive(Clone, Debug, PartialEq)]
-enum Read {
+pub(super) enum Read {
     Number(f64),
     Time(f64),
     Text(String),
@@ -450,7 +450,7 @@ fn parse_time(text: &str) -> Option<f64> {
         .map(|t| t.and_utc().timestamp_millis() as f64)
 }
 
-fn read_scalar(value: &Value) -> Option<Read> {
+pub(super) fn read_scalar(value: &Value) -> Option<Read> {
     match value {
         Value::Null | Value::Array(_) => None,
         Value::Number(n) => n.as_f64().filter(|f| f.is_finite()).map(Read::Number),
@@ -484,7 +484,7 @@ fn read_scalar(value: &Value) -> Option<Read> {
 }
 
 /// The text of a scalar, for search and text groups.
-fn text_of(value: &Value) -> Option<String> {
+pub(super) fn text_of(value: &Value) -> Option<String> {
     match value {
         Value::Null | Value::Array(_) => None,
         Value::String(s) => Some(s.clone()),
@@ -1046,13 +1046,13 @@ pub fn checked_levels(levels: &[Level]) -> ApiResult<Vec<Level>> {
 /// Built once per request; a snapshot's freeze builds it once for all its openings
 /// (`frozen::freeze`).
 pub(super) struct Grouped {
-    levels: Vec<Level>,
+    pub(super) levels: Vec<Level>,
     dividers: Vec<Divider>,
     /// Per node: whether it is in the view at all (hiding filters leave nodes out).
-    keep: Vec<bool>,
+    pub(super) keep: Vec<bool>,
     passes: Passes,
     /// Per node, its group id at each depth it reaches (empty for nodes left out).
-    paths: Vec<Vec<String>>,
+    pub(super) paths: Vec<Vec<String>>,
     /// Per group id, how it is shown.
     steps: HashMap<String, (usize, Step)>,
 }
@@ -1112,6 +1112,31 @@ impl Grouped {
             at = next;
         }
         Some(at)
+    }
+
+    /// The depth of group `id`, if the result has it.
+    pub(super) fn depth_of(&self, id: &str) -> Option<usize> {
+        self.steps.get(id).map(|(d, _)| *d)
+    }
+
+    /// Group `id` as a summary shows it, with its counts.
+    pub(super) fn group_out(&self, id: &str, nodes: usize, inner_edges: usize, has_next: bool) -> Option<GroupOut> {
+        let (depth, step) = self.steps.get(id)?;
+        Some(GroupOut {
+            id: id.to_string(),
+            parent: id.rfind('/').filter(|_| *depth > 0).map(|at| id[..at].to_string()),
+            depth: *depth,
+            kind: step.kind,
+            caption: step.caption.clone(),
+            key: self.dividers[*depth].key().map(str::to_string),
+            min: step.min,
+            max: step.max,
+            values: if step.kind == GroupKind::Other { self.dividers[*depth].others() } else { None },
+            nodes,
+            inner_edges,
+            has_next,
+            matched: None,
+        })
     }
 }
 
@@ -1205,23 +1230,10 @@ pub(super) fn summary_in(
     }
     let mut groups: Vec<GroupOut> = counts
         .into_iter()
-        .map(|(id, c)| {
-            let (depth, step) = &g.steps[id];
-            GroupOut {
-                id: id.to_string(),
-                parent: id.rfind('/').filter(|_| *depth > 0).map(|at| id[..at].to_string()),
-                depth: *depth,
-                kind: step.kind,
-                caption: step.caption.clone(),
-                key: g.dividers[*depth].key().map(str::to_string),
-                min: step.min,
-                max: step.max,
-                values: if step.kind == GroupKind::Other { g.dividers[*depth].others() } else { None },
-                nodes: c.nodes,
-                inner_edges: c.inner,
-                has_next: c.next,
-                matched: dims.then_some(c.matched),
-            }
+        .filter_map(|(id, c)| {
+            let mut group = g.group_out(id, c.nodes, c.inner, c.next)?;
+            group.matched = dims.then_some(c.matched);
+            Some(group)
         })
         .collect();
     groups.sort_by(group_order);

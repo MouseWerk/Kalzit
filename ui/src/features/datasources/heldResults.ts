@@ -66,6 +66,8 @@ export interface HeldSource {
   summary: (body: SummaryBody, signal?: AbortSignal) => Promise<HeldSummary>;
   open: (body: OpenBody, signal?: AbortSignal) => Promise<HeldOpened>;
   search: (body: SearchBody, signal?: AbortSignal) => Promise<{ hits: HeldHit[]; total: number }>;
+  /** Pages of its tables (frame 14); without, the panel shows the drawn graph's own table. */
+  rows?: (body: HeldRowsRequest, signal?: AbortSignal) => Promise<HeldRows>;
   /** Visitors and snapshot readers see the groups as the panel shows them: no other levels. */
   fixedLevels: boolean;
   /** A snapshot's view: open on load, read-only; what was closed stays closed (D19). */
@@ -335,6 +337,99 @@ export function goneCauseOf(error: unknown): "gone" | "rights" | "elsewhere" | n
   if (reason?.reason !== "graph.result_gone") return null;
   const cause = reason.params?.cause;
   return cause === "rights" || cause === "elsewhere" ? cause : "gone";
+}
+
+/** The tables of a held result (board Graph087, frame 14), worked out on the server. */
+export type HeldTable = "groups" | "nodes" | "edges" | "bundles";
+
+/** A node found again by the value of its label's key property. */
+export interface HeldKeyMatch {
+  label: string;
+  key: string;
+  value: unknown;
+}
+
+export interface HeldRowsRequest {
+  table: HeldTable;
+  levels: readonly GroupLevel[];
+  /** Groups open in the tree. */
+  expand?: readonly string[];
+  /** Nodes of this group only; edges with an end in it. */
+  group?: string;
+  /** Edges of one bundle: from the first group to the second. */
+  between?: readonly [string, string];
+  text?: string;
+  keys?: readonly HeldKeyMatch[];
+  /** Nodes by id (a person's pulled-out nodes, kept in their view state). */
+  ids?: readonly string[];
+  /** A column (`label`, `degree`, `group`, `id`, `type`, `from`, `to`) or `p:<key>`. */
+  sort?: { by: string; desc?: boolean };
+  offset?: number;
+  /** At most 200 rows; 50 without. */
+  limit?: number;
+}
+
+export interface HeldGroupRow extends HeldGroup {
+  /** Its nodes' share of the row above, or of all nodes at the top. */
+  share: number;
+  outerEdges: number;
+  expanded: boolean;
+}
+
+export interface HeldNodeRow {
+  node: Node;
+  path: string[];
+  degree: number;
+}
+
+export interface HeldEdgeRow {
+  edge: Edge;
+  fromPath: string[];
+  toPath: string[];
+}
+
+interface Page<T> {
+  rows: T[];
+  total: number;
+  /** The offset of the following page, if there is one. */
+  next?: number;
+}
+
+export type HeldRows =
+  | ({ table: "groups"; nodes: number } & Page<HeldGroupRow>)
+  | ({ table: "nodes" } & Page<HeldNodeRow>)
+  | ({ table: "edges"; ends: Node[] } & Page<HeldEdgeRow>)
+  | ({ table: "bundles" } & Page<HeldBundle>);
+
+/** One page of a table of a held result. */
+export async function fetchRows(
+  held: HeldRef,
+  body: HeldRowsRequest,
+  signal?: AbortSignal,
+): Promise<HeldRows> {
+  if (held.source !== undefined) {
+    if (held.source.rows === undefined) throw invalid("rows");
+    return held.source.rows(body, signal);
+  }
+  return rowsAt(resultPath(held), body, signal);
+}
+
+/** `fetchRows` for the result at `path`. */
+export async function rowsAt(
+  path: string,
+  body: HeldRowsRequest,
+  signal?: AbortSignal,
+): Promise<HeldRows> {
+  const answer = await send("POST", `${path}/rows`, body, signal);
+  if (
+    !isRecord(answer) ||
+    answer.table !== body.table ||
+    !Array.isArray(answer.rows) ||
+    typeof answer.total !== "number"
+  ) {
+    throw invalid("rows");
+  }
+  return answer as unknown as HeldRows;
 }
 
 /** Whether an error says the group does not fit into the free places (`graph.draw_budget`). */

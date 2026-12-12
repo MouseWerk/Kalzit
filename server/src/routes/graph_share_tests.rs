@@ -466,7 +466,7 @@ async fn a_member_without_public_rights_freezes_views_only_into_internal_snapsho
 }
 
 #[tokio::test]
-async fn a_public_snapshot_groups_by_label_alone_never_by_a_property_the_panel_does_not_show() {
+async fn a_public_snapshot_groups_as_the_panel_never_by_a_property_the_panel_does_not_show() {
     let t = T::new().await;
     let source = t.source().await;
     t.setting("server", "sharing.public_enabled", json!(true)).await;
@@ -505,6 +505,22 @@ async fn a_public_snapshot_groups_by_label_alone_never_by_a_property_the_panel_d
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    // A panel that saves its levels (`groupLevels`) shows those groups to visitors of a public
+    // link: a public snapshot may keep a view grouped by them, and no other.
+    let saved = dashboard_of(
+        &t,
+        json!({ "id": "g1", "type": "network", "title": "Nach Land", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name",
+                             "groupLevels": [{ "by": "label" }, { "by": "property", "key": "land" }] },
+                "targets": [ { "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 10 } } ] }),
+    )
+    .await;
+    let r = t.post(&format!("~/dashboards/{saved}/snapshots"), by_land(true), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let by_name = json!({ "timeRange": range()["timeRange"], "public": true,
+                          "graphViews": { "g1": { "levels": [{ "by": "label" }, { "by": "property", "key": "name" }] } } });
+    let r = t.post(&format!("~/dashboards/{saved}/snapshots"), by_name, &t.owner).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text());
     t.finish().await;
 }
 
@@ -1108,5 +1124,148 @@ async fn a_public_stream_whose_hiding_work_fails_sends_nothing_of_the_result() {
     let lines = r.lines();
     assert_eq!(summary_groups(&lines)["g:Kunde"], 1_000, "{}", r.text());
     assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
+    t.finish().await;
+}
+
+/// Whether node `id` passes `kunde_de`: every Produkt node (odd), and the Kunde nodes from DE.
+fn shown_by_kunde_de(id: &str) -> bool {
+    let i: usize = id[1..].parse().unwrap();
+    i % 2 == 1 || i.is_multiple_of(6)
+}
+
+#[tokio::test]
+async fn visitors_tables_and_saved_levels_keep_to_the_panels_stored_filters() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let levels = json!([{ "by": "label" }, { "by": "property", "key": "land" }]);
+    let dashboard = dashboard_of(
+        &t,
+        json!({ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name", "filters": kunde_de(0), "groupLevels": levels },
+                "targets": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 3_000 } }] }),
+    )
+    .await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let id = result_id(&r.lines());
+    let path = |rest: &str| format!("{base}/graph/results/{id}/{rest}");
+    // What a visitor sends instead: no filters, an empty set, or a dimming one of their own.
+    let sent = [
+        None,
+        Some(json!({ "mode": "hide", "filters": [] })),
+        Some(json!({ "mode": "dim", "filters": [{ "id": "x", "target": { "kind": "node" }, "property": "land",
+                                                   "condition": { "kind": "values", "values": ["AT"] } }] })),
+    ];
+    for filters in sent {
+        let with = |mut body: Value| {
+            body["levels"] = levels.clone();
+            if let Some(f) = &filters {
+                body["filters"] = f.clone();
+            }
+            body
+        };
+        // The tables: the 3,000 Produkt nodes and the 1,000 Kunde nodes from DE, nothing hidden.
+        let r = t.send(Method::POST, &path("rows"), Some(with(json!({ "table": "nodes", "limit": 200 }))), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        assert_eq!(r.json()["total"], 4_000, "{}", r.text().chars().take(300).collect::<String>());
+        for row in r.json()["rows"].as_array().unwrap() {
+            assert!(shown_by_kunde_de(row["node"]["id"].as_str().unwrap()), "{row}");
+        }
+        let r = t
+            .send(Method::POST, &path("rows"), Some(with(json!({ "table": "nodes", "group": "g:Kunde" }))), None)
+            .await;
+        assert_eq!(r.json()["total"], 1_000, "{}", r.text().chars().take(300).collect::<String>());
+        let r = t.send(Method::POST, &path("rows"), Some(with(json!({ "table": "edges", "limit": 200 }))), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        for row in r.json()["rows"].as_array().unwrap() {
+            for end in ["from", "to"] {
+                assert!(shown_by_kunde_de(row["edge"][end].as_str().unwrap()), "{row}");
+            }
+        }
+        let r = t
+            .send(Method::POST, &path("rows"), Some(with(json!({ "table": "groups", "expand": ["g:Kunde"] }))), None)
+            .await;
+        assert_eq!(r.json()["nodes"], 4_000, "{}", r.text());
+        let groups = r.json();
+        let ids: Vec<&str> = groups["rows"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
+        assert!(ids.contains(&"g:Kunde/land=DE") && !ids.iter().any(|g| g.starts_with("g:Kunde/land=A")), "{ids:?}");
+        // The bundles join only groups of shown nodes: below Kunde, only DE.
+        let r = t
+            .send(Method::POST, &path("rows"), Some(with(json!({ "table": "bundles", "expand": ["g:Kunde"] }))), None)
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let bundles = r.json();
+        let rows = bundles["rows"].as_array().unwrap();
+        assert!(!rows.is_empty(), "{bundles}");
+        for row in rows {
+            for end in ["from", "to"] {
+                let group = row[end].as_str().unwrap();
+                assert!(group == "g:Produkt" || group == "g:Kunde/land=DE", "{row}");
+            }
+        }
+        // The saved levels: below Kunde only DE, and its nodes are all there is to open or find.
+        let s = t.send(Method::POST, &path("summary"), Some(with(json!({ "expand": ["g:Kunde"] }))), None).await;
+        assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+        let summary = s.json();
+        let below: Vec<&str> = summary["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["id"].as_str().unwrap())
+            .filter(|g| g.starts_with("g:Kunde/"))
+            .collect();
+        assert_eq!(below, ["g:Kunde/land=DE"], "{}", s.text());
+        let o = t
+            .send(
+                Method::POST,
+                &path("open"),
+                Some(with(json!({ "group": "g:Kunde/land=DE", "maxNodes": 2_000 }))),
+                None,
+            )
+            .await;
+        assert_eq!(o.status, StatusCode::OK, "{}", o.text());
+        let nodes: Vec<Value> =
+            of_type(&o.lines(), "nodes").iter().flat_map(|l| l["items"].as_array().unwrap().clone()).collect();
+        assert_eq!(nodes.len(), 1_000);
+        assert!(not_kunde_de(&nodes).is_empty());
+        let f = t.send(Method::POST, &path("search"), Some(with(json!({ "text": "Kunde" }))), None).await;
+        assert_eq!(f.status, StatusCode::OK, "{}", f.text());
+        assert!(f.json()["total"].as_u64().unwrap() > 0);
+        for hit in f.json()["hits"].as_array().unwrap() {
+            assert!(shown_by_kunde_de(hit["node"]["id"].as_str().unwrap()), "{hit}");
+        }
+    }
+
+    // A hiding set the result cannot take refuses the tables too, with the filter's place.
+    let hiding = filtered_dashboard(&t, &source, lifetime("hide")).await;
+    let token = public_link(&t, &hiding, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let id = result_id(&r.lines());
+    for table in ["groups", "nodes", "edges", "bundles"] {
+        let r = t
+            .send(Method::POST, &format!("{base}/graph/results/{id}/rows"), Some(json!({ "table": table })), None)
+            .await;
+        assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "graph.filter_unsupported"));
+        assert_eq!(r.json()["error"]["params"]["filter"], "0", "{}", r.text());
+    }
+
+    // Members keep the filters they send: a hiding one narrows their own table.
+    let mine = result_id(&t.stream(&source, json!({ "nodes": 6_000, "edges": 3_000 }), &t.owner).await.lines());
+    let rows = |filters: Value| {
+        let t = &t;
+        let mine = mine.clone();
+        async move {
+            t.post(&format!("~/graph/results/{mine}/rows"), json!({ "table": "nodes", "filters": filters }), &t.owner)
+                .await
+        }
+    };
+    assert_eq!(rows(Value::Null).await.json()["total"], 6_000);
+    let r = rows(kunde_de(0)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    assert_eq!(r.json()["total"], 4_000, "{}", r.text().chars().take(300).collect::<String>());
     t.finish().await;
 }

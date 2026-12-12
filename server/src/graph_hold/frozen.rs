@@ -112,13 +112,16 @@ impl FrozenView {
         Ok(())
     }
 
-    /// Refuses levels other than the panel's own (by label) for a view that may go public: a
-    /// group's caption would show the values of a property the panel does not show (D2, D18).
-    pub fn check_visitor_levels(&self) -> ApiResult<()> {
-        if self.levels.len() <= 1 && self.levels.iter().all(|l| *l == Level::Label) {
+    /// Refuses levels other than the panel's own for a view that may go public: by label, or the
+    /// levels saved with the panel (`groupLevels`, `saved`), as a public link's visitors see them
+    /// (`routes::sharing::visitor_levels`). Any other level's captions would show the values of a
+    /// property the panel does not show (D2, D18).
+    pub fn check_visitor_levels(&self, saved: &[Level]) -> ApiResult<()> {
+        let by_label = self.levels.len() <= 1 && self.levels.iter().all(|l| *l == Level::Label);
+        if by_label || (!saved.is_empty() && self.levels == saved) {
             return Ok(());
         }
-        Err(ApiError::validation("a public snapshot keeps the groups as the panel shows them: by label")
+        Err(ApiError::validation("a public snapshot keeps the groups as the panel shows them")
             .with_field("graphViews")
             .because("graph.level_invalid"))
     }
@@ -1016,12 +1019,17 @@ mod tests {
         assert!(view.check_places(101).is_ok());
         let refused = view.check_places(100).err().unwrap();
         assert_eq!(refused.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(FrozenView::default().check_visitor_levels().is_ok());
-        assert!(FrozenView { levels: vec![Level::Label], ..FrozenView::default() }.check_visitor_levels().is_ok());
+        assert!(FrozenView::default().check_visitor_levels(&[]).is_ok());
+        assert!(FrozenView { levels: vec![Level::Label], ..FrozenView::default() }.check_visitor_levels(&[]).is_ok());
         let by_name = FrozenView {
             levels: vec![Level::Label, Level::Property { key: "name".into(), label: None, unit: None }],
             ..FrozenView::default()
         };
-        assert!(by_name.check_visitor_levels().is_err());
+        assert!(by_name.check_visitor_levels(&[]).is_err());
+        // The levels saved with the panel are what visitors see: a view grouped by them stays,
+        // one grouped otherwise is refused.
+        assert!(by_name.check_visitor_levels(&by_name.levels.clone()).is_ok());
+        let by_land = vec![Level::Label, Level::Property { key: "land".into(), label: None, unit: None }];
+        assert!(by_name.check_visitor_levels(&by_land).is_err());
     }
 }

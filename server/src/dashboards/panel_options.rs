@@ -90,6 +90,10 @@ pub const MAX_DATA_LINKS: usize = 20;
 pub const MAX_DATA_LINK_URL_CHARS: usize = 2048;
 /// The hard cap on drawn nodes per graph panel (`MAX_NODE_LIMIT` in the UI).
 pub const MAX_NODE_LIMIT: u32 = 20_000;
+/// Groups a graph panel opens when a held result loads ("Offen beim Laden", Graph087 frame 15),
+/// and their longest id.
+pub const MAX_OPEN_ON_LOAD: usize = 20;
+pub const MAX_GROUP_ID_CHARS: usize = 512;
 /// Neighbours one expand step of the explorer adds at most (`MAX_EXPAND_LIMIT` in the UI).
 pub const MAX_EXPAND_LIMIT: u32 = 200;
 /// Node sizes of the graph panels on screen, in px (`MIN_SIZE`, `MAX_SIZE` in the UI).
@@ -858,6 +862,45 @@ struct GraphOptions {
     /// The time bar's sources, step, mode and playback, saved with the panel for everyone
     /// (0.8.4, `graph_timebar`); its range is a time filter in `filters`.
     time_bar: Option<super::graph_timebar::TimeBar>,
+    /// "Große Ergebnisse" (Graph087, frame 15): the levels a held result is grouped by, the
+    /// groups open when it loads (by their readable ids), and whether edges between open groups
+    /// are bundled; saved for everyone.
+    group_levels: Option<Vec<crate::graph_hold::groups::Level>>,
+    open_on_load: Option<Vec<String>>,
+    bundle_edges: Option<bool>,
+}
+
+/// The levels a graph panel groups a held result by (`groupLevels`); empty: by label. Options
+/// that do not read as levels count as none.
+pub fn graph_levels(options: &Value) -> Vec<crate::graph_hold::groups::Level> {
+    options
+        .get("groupLevels")
+        .and_then(|v| serde_json::from_value::<Vec<crate::graph_hold::groups::Level>>(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+/// The levels of a panel: at most three, the first for all nodes, property keys and labels as
+/// the other graph texts.
+fn check_group_levels(levels: &[crate::graph_hold::groups::Level]) -> Result<(), String> {
+    use crate::graph_hold::groups::{Level, MAX_LEVELS};
+    if levels.len() > MAX_LEVELS {
+        return Err(format!("options.groupLevels takes at most {MAX_LEVELS} levels"));
+    }
+    if matches!(levels.first(), Some(Level::Property { label: Some(_), .. })) {
+        return Err("options.groupLevels takes a first level for all nodes".into());
+    }
+    for level in levels {
+        if let Level::Property { key, label, .. } = level {
+            check_text("options.groupLevels", key, MAX_GRAPH_TEXT_CHARS, false)?;
+            if key.trim().is_empty() {
+                return Err("options.groupLevels takes property keys that are not empty".into());
+            }
+            if let Some(label) = label {
+                check_text("options.groupLevels", label, MAX_GRAPH_TEXT_CHARS, false)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A node pinned with the panel: its id and its place in the drawing's own units.
@@ -1673,6 +1716,26 @@ pub fn check(kind: &str, options: &Value, field_config: &Value) -> Result<(), St
                     let within = |v: f64| v.is_finite() && v.abs() <= MAX_PINNED_COORDINATE;
                     if !within(node.x) || !within(node.y) {
                         return Err("options.pinned takes coordinates within 1e9 of zero".into());
+                    }
+                }
+            }
+            if let Some(levels) = &o.group_levels {
+                check_group_levels(levels)?;
+            }
+            if let Some(open) = &o.open_on_load {
+                if open.len() > MAX_OPEN_ON_LOAD {
+                    return Err(format!("options.openOnLoad takes at most {MAX_OPEN_ON_LOAD} groups"));
+                }
+                let mut seen = std::collections::HashSet::new();
+                for id in open {
+                    let chars = id.chars().count();
+                    if !id.starts_with("g:") || chars > MAX_GROUP_ID_CHARS || id.chars().any(char::is_control) {
+                        return Err(format!(
+                            "options.openOnLoad takes group ids (g:...) of up to {MAX_GROUP_ID_CHARS} characters"
+                        ));
+                    }
+                    if !seen.insert(id.as_str()) {
+                        return Err("options.openOnLoad names each group once".into());
                     }
                 }
             }

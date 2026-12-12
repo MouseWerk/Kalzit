@@ -25,6 +25,12 @@ const SCHEMA = {
   propertyKeys: { Customer: ["name"], Product: ["name"] },
 };
 
+/**
+ * More edges than a canvas draws (100,000): a held result within the limits opens whole on its
+ * own ("Automatisch", frame 15), so this one is over them and opens group by group.
+ */
+const EDGES = 120_000;
+
 const group = (id: string, caption: string, nodes: number) => ({
   id,
   depth: 0,
@@ -38,8 +44,8 @@ const group = (id: string, caption: string, nodes: number) => ({
 const SUMMARY = {
   levels: [{ by: "label" }],
   groups: [group("g:Customer", "Customer", 3), group("g:Product", "Product", 2)],
-  bundles: [{ from: "g:Customer", to: "g:Product", edges: 2_400, types: { BOUGHT: 2_400 } }],
-  totals: { nodes: 5, edges: 2_400, groups: 2, bundles: 1, innerEdges: 0 },
+  bundles: [{ from: "g:Customer", to: "g:Product", edges: EDGES, types: { BOUGHT: EDGES } }],
+  totals: { nodes: 5, edges: EDGES, groups: 2, bundles: 1, innerEdges: 0 },
   complete: true,
 };
 
@@ -63,13 +69,13 @@ const BOUGHT = [
 function heldLines(resultId: string): unknown[] {
   return [
     { type: "start", refId: "A", resultId },
-    { type: "progress", refId: "A", nodes: 5, edges: 2_400, ms: 900 },
+    { type: "progress", refId: "A", nodes: 5, edges: EDGES, ms: 900 },
     { type: "held", refId: "A", resultId, expiresInS: 900 },
     {
       type: "end",
       refId: "A",
       nodes: 5,
-      edges: 2_400,
+      edges: EDGES,
       schema: SCHEMA,
       held: true,
       resultId,
@@ -143,7 +149,7 @@ test.describe("Open groups as rings", () => {
         if (Array.isArray(body.between)) {
           return fulfillLines(route, [
             { type: "edges", items: BOUGHT },
-            { type: "end", nodesOf: 0, edgesOf: 2_400, missing: 0 },
+            { type: "end", nodesOf: 0, edgesOf: EDGES, missing: 0 },
           ]);
         }
         const items = body.group === "g:Customer" ? CUSTOMERS : PRODUCTS;

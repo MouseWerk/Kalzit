@@ -322,6 +322,13 @@ interface PanelViewState {
   hiddenEdges?: string[];  // edge ids hidden from the view; the same bounds
   released?: string[];     // nodes the panel pins (options.pinned) that this viewer released
   filters?: GraphFilterSet; // the viewer's own filters (0.8.4); absent, the panel's apply
+  held?: HeldView;         // what they opened in a held result (0.8.7); absent, as the panel opens it
+}
+interface HeldView {
+  levels?: GroupLevel[];   // at most 3, as in /graph/results/…/summary; absent, the panel's
+  open?: string[];         // group ids whose nodes are drawn, at most 200, `g:…`, each once
+  expand?: string[];       // group ids shown divided by their next level; the same bounds
+  pulled?: string[];       // node ids pulled out of closed groups, at most 200
 }
 interface Position {
   id: string;              // a node id, as in `pinned`

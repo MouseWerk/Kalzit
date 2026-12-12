@@ -598,4 +598,157 @@ test.describe("Large graph results on the canvas", () => {
     expect(reads).toBe(1);
     expect(released).toEqual([]);
   });
+
+  test("opens as the panel saves it and reads its tables a page at a time", {
+    tag: "@smoke",
+  }, async ({ page }) => {
+    const title = "Who buys where";
+    const owner = await Api.owner();
+    let dashboardId = "";
+    try {
+      dashboardId = await owner.createDashboard({
+        schemaVersion: 1,
+        title: unique("Held tables"),
+        timeRange: { from: "now-6h", to: "now" },
+        panels: [
+          {
+            id: "g1",
+            type: "network",
+            title,
+            grid: { x: 0, y: 0, w: 24, h: 12 },
+            // Grouped always, by label and country, the products open on load (frame 15).
+            options: {
+              cluster: "label",
+              groupLevels: [{ by: "label" }, { by: "property", key: "country", label: "Customer" }],
+              openOnLoad: ["g:Product"],
+            },
+            targets: [{ refId: "A", datasourceId: sourceId, query: { cypher: QUERY } }],
+          },
+        ],
+      });
+    } finally {
+      await owner.dispose();
+    }
+    await signInOwner(page);
+    const asked: { path: string; body: Record<string, unknown> }[] = [];
+    let streamUrl = "";
+    await page.route(/\/panels\/g1\/query\/stream(\?.*)?$/, (route) => {
+      streamUrl = route.request().url();
+      return fulfillLines(route, heldLines("r_e2e_tables"));
+    });
+    const customers = (country: string, nodes: number) => ({
+      ...group(`g:Customer/country=${country}`, country, nodes),
+      parent: "g:Customer",
+      depth: 1,
+      kind: "value",
+      key: "country",
+    });
+    await page.route(/\/api\/orgs\/[^/]+\/graph\/results\/r_e2e_tables(\/\w+)?$/, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "DELETE") return route.fulfill({ status: 204 });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      asked.push({ path, body });
+      if (path.endsWith("/summary")) {
+        // Few enough products to open on load within the panel's limit.
+        const groups = [SUMMARY.groups[0], group("g:Product", "Product", 1_200)];
+        return route.fulfill({ json: { ...SUMMARY, groups, levels: body.levels } });
+      }
+      if (path.endsWith("/open")) {
+        return fulfillLines(route, [
+          {
+            type: "nodes",
+            items: [{ id: "p1", labels: ["Product"], properties: { name: "Tee" } }],
+          },
+          { type: "end", nodes: 1, nodesOf: 1, edges: 0, edgesOf: 0, missing: 0 },
+        ]);
+      }
+      if (path.endsWith("/rows") && body.table === "groups") {
+        const open = (body.expand as string[]).includes("g:Customer");
+        const top = { share: 0.8, outerEdges: 431_600, expanded: open };
+        return route.fulfill({
+          json: {
+            table: "groups",
+            rows: [
+              { ...group("g:Customer", "Customer", 78_400, true), ...top },
+              ...(open
+                ? [
+                    {
+                      ...customers("AT", 18_400),
+                      share: 0.23,
+                      outerEdges: 90_000,
+                      expanded: false,
+                    },
+                    {
+                      ...customers("DE", 60_000),
+                      share: 0.77,
+                      outerEdges: 341_600,
+                      expanded: false,
+                    },
+                  ]
+                : []),
+              {
+                ...group("g:Product", "Product", 19_200),
+                share: 0.2,
+                outerEdges: 431_600,
+                expanded: false,
+              },
+            ],
+            total: open ? 4 : 2,
+            nodes: 97_600,
+          },
+        });
+      }
+      if (path.endsWith("/rows") && body.table === "nodes") {
+        const offset = Number(body.offset ?? 0);
+        return route.fulfill({
+          json: {
+            table: "nodes",
+            rows: Array.from({ length: 50 }, (_, i) => ({
+              node: {
+                id: `c${offset + i}`,
+                labels: ["Customer"],
+                properties: { name: `Kunde ${offset + i}` },
+              },
+              path: ["g:Customer"],
+              degree: 3,
+            })),
+            total: 78_400,
+            next: offset + 50,
+          },
+        });
+      }
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(`/dashboards/${dashboardId}`, { timeout: STEP_MS });
+    const panel = page.getByRole("article", { name: title, exact: true });
+    await expect(
+      panel.getByRole("button", { name: t("graphCanvas.held.groups"), exact: true }),
+    ).toBeVisible({ timeout: STEP_MS });
+    // Panels share one read per run of the dashboard; the saved levels and open group are asked.
+    expect(new URL(streamUrl).searchParams.get("share")).toMatch(/^\w+:\d+$/);
+    await expect
+      .poll(() => asked.some((a) => a.path.endsWith("/open") && a.body.group === "g:Product"))
+      .toBe(true);
+    const summary = asked.find((a) => a.path.endsWith("/summary"));
+    expect(summary?.body.levels).toEqual([
+      { by: "label" },
+      { by: "property", key: "country", label: "Customer" },
+    ]);
+
+    // The tables: the groups as a tree, a row opened below; the nodes a page at a time.
+    await panel.getByRole("button", { name: t("graph.view.table"), exact: true }).click();
+    const tabs = panel.getByRole("tablist");
+    await expect(tabs.getByRole("tab", { name: t("graphCanvas.held.table.groups") })).toBeVisible();
+    const tree = panel.getByRole("tabpanel");
+    await tree.getByRole("button", { name: "Customer", exact: true }).click();
+    await expect(tree.getByRole("rowheader", { name: "DE" })).toBeVisible({ timeout: STEP_MS });
+    await tabs.getByRole("tab", { name: t("graphCanvas.held.table.nodes") }).click();
+    await expect(tree.getByText("Kunde 0", { exact: true })).toBeVisible({ timeout: STEP_MS });
+    await tree.getByRole("button", { name: t("graphCanvas.held.table.next") }).click();
+    await expect(tree.getByText("Kunde 50", { exact: true })).toBeVisible({ timeout: STEP_MS });
+    await expect(
+      tree.getByText(t("graphCanvas.held.table.page", { from: "51", to: "100", total: "78,400" })),
+    ).toBeVisible();
+  });
 });

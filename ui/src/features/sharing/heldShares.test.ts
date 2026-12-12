@@ -3,7 +3,13 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GraphSet, QueryResponse } from "../../api/generated/shapes";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
-import { fetchSummary, type HeldGraphSet, heldOf, openHeld } from "../datasources/heldResults";
+import {
+  fetchRows,
+  fetchSummary,
+  type HeldGraphSet,
+  heldOf,
+  openHeld,
+} from "../datasources/heldResults";
 import { heldViewOf, useRememberedView } from "../datasources/heldViews";
 import {
   graphViewsOf,
@@ -168,6 +174,9 @@ describe("a snapshot's frozen graph", () => {
       fadedNodes: [],
       fadedEdges: [],
     });
+    // A snapshot keeps no tables: they are not asked for.
+    expect(held.source?.rows).toBeUndefined();
+    await expect(fetchRows(held, { table: "groups", levels: [] })).rejects.toThrow();
     // Nothing of it asks the server.
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -230,6 +239,9 @@ describe("a public link's large graph", () => {
     if (held === undefined) return;
     await fetchSummary(held, { levels: [{ by: "label" }], expand: [] });
     expect(paths[1]).toBe("/api/public/dashboards/tok/graph/results/r_ab_1/summary");
+    // Its tables come from the link's routes too (frame 14).
+    await fetchRows(held, { table: "groups", levels: [{ by: "label" }] }).catch(() => undefined);
+    expect(paths[2]).toBe("/api/public/dashboards/tok/graph/results/r_ab_1/rows");
   });
 
   it("reads again when the result is gone and closes the page when the link is", async () => {
@@ -310,6 +322,10 @@ describe("a snapshot of a dashboard with held results", () => {
       pulled: deeper.pulled,
     });
     again.unmount();
+    // A view grouped by the levels saved with its panel stays so, as visitors see it (D18).
+    const saved = renderHook(() => useRememberedView("r_ab_7", deeper, deeper.levels));
+    expect(graphViewsOf(client, "o1", "d1", {}, true).g1).toEqual({ ...deeper, result: "r_ab_7" });
+    saved.unmount();
   });
 
   it("keeps the view of each canvas of one result until that canvas goes", () => {

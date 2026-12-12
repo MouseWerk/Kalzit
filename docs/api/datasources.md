@@ -2451,6 +2451,15 @@ under `graph.hold_max_per_person` the caller's other results go first, and only 
 none does the caller hold one more for that while. Another
 person's id is left alone.
 
+On a panel's stream, `share=<token>` (1 to 100 characters; the UI sends its page and the
+dashboard's run, which a refresh changes) lets panels of one dashboard share a read: when the
+same person asks with the same token for a panel with the same stored queries, query options,
+dashboard version and request, they get the held results of the first panel's read instead of a
+read of their own. A panel that asks while that read runs follows its `progress` lines and then
+gets its result; when the read ends with something not held (a small or failed answer, a cancel),
+the panel reads itself. A shared result stays readable through any of the panels that showed it,
+with the read right on the dashboard.
+
 Lines, each with `type` and the `refId` of its query:
 
 | `type` | fields | meaning |
@@ -2544,6 +2553,22 @@ asks a data source.
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
   ids. Answer `hits`, `total`. Only nodes that match the filters are found, whether they hide or
   dim.
+- `POST …/rows` `{"table", "levels", "filters", "expand", "group", "between", "text", "keys",
+  "ids", "sort", "offset", "limit"}`: one page (default 50, at most 200 rows; `next` is the offset
+  of the following page) of a table of the result (board Graph087, frame 14). `table` `groups`:
+  the groups as a tree, the top level and below each group in `expand` its next level; each row is
+  a group as in `/summary` with `share` (of the row above, or of all nodes at the top),
+  `outerEdges` (an edge between two groups counts at both) and `expanded`; plus `nodes` in all.
+  `nodes`: `node`, `path`, `degree`, within one `group`, with `text` in the label or a value,
+  found by `keys` (`label`, `key`, `value`: a node of that label whose key property has the
+  value; at most 1,000) or by `ids` (at most 1,000). `edges`: `edge`, `fromPath`, `toPath`,
+  with an end in `group` or from the first to the second group of `between`, and `ends`, the
+  end nodes of the page. `bundles`: the bundles as `/summary` draws them with `expand`.
+  `sort` is `{"by", "desc"}` with `by` `degree`, `label`, `group`, `id` (nodes), `type`,
+  `from`, `to` (edges) or `p:<key>` for a property; values that are missing sort last. An
+  unknown `group` answers `422` with `graph.group_unknown`, other invalid fields
+  `graph.rows_invalid`. Hiding `filters` leave their nodes and those nodes' edges out of every
+  table. Answer `table`, `rows`, `total`, `next`.
 - `POST …/distribution` `{"target", "property"}`: the numbers of the filter bar and the time bar
   on the whole result. Without `property` the catalog: `catalog` lists every filterable property
   per node label and edge type (`target`, `property`, `kind` `number`, `text` or `time`,
@@ -2571,9 +2596,10 @@ does not match; dimming ones keep it and count what matches (`matched`).
 Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
 panel; a large answer is held once per link and panel for every visitor until the dashboard, the
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
-`/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
-panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`) and the panel's stored filters (`options.filters`, checked when the
+`/summary`, `/open`, `/search` and `/rows` work on it under the link's checks; once the
+dashboard, the panel or the variables changed it is released (`404`). Visitors group by label or
+by the levels saved with the panel (`groupLevels`; other `levels` answer `403`) and keep the
+panel's stored filters (`options.filters`, checked when the
 panel was saved): filters a visitor sends are ignored (D2). Dimming filters on a lifetime or a
 value read as a time are left aside, as the canvas does; a hiding set with one answers `422
 graph.filter_unsupported` for that panel, since leaving it out would show what the panel hides.
@@ -3916,6 +3942,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
 | `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet; visitors of a public link get it for a panel whose hiding filters hold one, with `filter` as that filter's place in the panel's set (from 0) |
 | `graph.search_invalid` | | the search text is empty or too long |
+| `graph.rows_invalid` | `max` | a table request of a held result names too many node ids or keys (`max`), or its text filter is too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |
 | `jira.version_untested` | `version` | warning of a passed Jira test: a Data Center release older than 10.3 |

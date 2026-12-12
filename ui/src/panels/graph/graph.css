@@ -933,6 +933,22 @@
     border: 0;
   }
 
+  /* "Ebenen" of large results (board Graph087, frame 15): one row per level. */
+  .graph-options__levels {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-1);
+    padding: 0;
+    list-style: none;
+  }
+
+  .graph-options__level {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
   .graph-options__label-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

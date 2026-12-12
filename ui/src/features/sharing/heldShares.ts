@@ -12,10 +12,11 @@ import {
   type HeldSummary,
   heldOf,
   openAt,
+  rowsAt,
   searchAt,
   summaryAt,
 } from "../datasources/heldResults";
-import { heldViewOf } from "../datasources/heldViews";
+import { heldViewOf, panelLevelsOf } from "../datasources/heldViews";
 import { errorReason } from "../datasources/reasons";
 
 /*
@@ -60,6 +61,7 @@ export function publicHeldSource(
     summary: (body, signal) => guarded(() => summaryAt(path, body, signal)),
     open: (body, signal) => guarded(() => openAt(path, body, signal)),
     search: (body, signal) => guarded(() => searchAt(path, body, signal)),
+    rows: (body, signal) => guarded(() => rowsAt(path, body, signal)),
     fixedLevels: true,
   };
 }
@@ -258,8 +260,9 @@ export function withFrozenViews(
 /**
  * What the canvases of a dashboard's graph panels draw of their held results now, by panel id:
  * a snapshot keeps those views (D19). `closed` names groups to leave closed per panel (a
- * snapshot that would be too large otherwise, frame 16). A public snapshot groups by label
- * alone, as visitors do (`byLabel`): a view grouped further keeps its label groups.
+ * snapshot that would be too large otherwise, frame 16). A public snapshot groups as visitors
+ * do (`byLabel`): by label, or by the levels saved with the panel; a view grouped otherwise
+ * keeps its label groups.
  */
 export function graphViewsOf(
   client: QueryClient,
@@ -284,8 +287,10 @@ export function graphViewsOf(
       const shut = closed[panelId] ?? [];
       const open = view.open.filter((o) => !shut.includes(o.group));
       const labelled = view.levels.length <= 1 && view.levels.every((l) => l.by === "label");
+      const saved = panelLevelsOf(held.resultId);
+      const asPanel = saved.length > 0 && JSON.stringify(view.levels) === JSON.stringify(saved);
       views[panelId] =
-        !byLabel || labelled
+        !byLabel || labelled || asPanel
           ? { ...view, open, result: held.resultId }
           : {
               levels: [],

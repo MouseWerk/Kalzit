@@ -1094,6 +1094,10 @@ async fn a_public_result_goes_with_a_changed_dashboard() {
     t.finish().await;
 }
 
+// Tables, saved options and view state, and shared holds of held results.
+#[path = "graph_panel_tests.rs"]
+mod panel_tests;
+
 #[tokio::test]
 async fn held_results_group_by_communities_filter_and_export_on_the_server() {
     let t = T::new().await;

@@ -1121,6 +1121,7 @@
   "datasources.reason.graph.filter_invalid": "Die Filter sind ungültig.",
   "datasources.reason.graph.filter_unsupported": "Lebensdauern und aus anderen Werten gelesene Zeiten gehen hier noch nicht.",
   "datasources.reason.graph.search_invalid": "Gib einen Suchtext ein, nicht zu lang.",
+  "datasources.reason.graph.rows_invalid": "Diese Tabelle lässt sich so nicht lesen: zu viele Knoten oder ein zu langer Suchtext.",
   "datasources.reason.settings.tls_pin_unsupported": "Diese Art prüft Zertifikate mit ihrem eigenen Treiber und kann nicht einem einzelnen Zertifikat vertrauen.",
   "datasources.reason.settings.tls_pin_invalid": "Ein Fingerabdruck hat 64 Hex-Ziffern.",
   "datasources.reason.settings.network_profile_unsupported": "Diese Art verbindet sich mit ihrem eigenen Treiber und geht immer direkt hinaus.",

@@ -89,6 +89,8 @@ pub fn routes() -> Vec<RouteDef> {
             .long_running(),
         route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/search", Public, public_result_search)
             .long_running(),
+        route(Method::POST, "/public/dashboards/{token}/graph/results/{resultId}/rows", Public, public_result_rows)
+            .long_running(),
         route(Method::GET, "/public/snapshots/{token}", Public, public_snapshot),
     ]
 }
@@ -173,6 +175,7 @@ async fn panel_stream(
         limits,
         keep_partial: false,
         quiet: true,
+        share: None,
         replaces: None,
     };
     Ok(graph_stream::respond(state.clone(), hold, job))
@@ -182,21 +185,24 @@ async fn panel_stream(
 /// visitor sees what the panel shows (D2), so a filter that hides nodes cannot be left out.
 type StoredFilters = Option<crate::dashboards::graph_filters::GraphFilters>;
 
-/// Runs `work` on the result `id` of the link of `token` (`link_result`) for a visitor, with the
-/// panel's stored filters: in one of the organization's visitor slots (`SharingState::public_run`)
-/// and the visitors' turns of held-result work, so visitors never keep the organization's members
+/// Runs `work` on the result `id` of the link of `token` (`link_result`) for a visitor, for the
+/// groups of `levels` (which must be the panel's, `visitor_levels`) and with the panel's stored
+/// filters: in one of the organization's visitor slots (`SharingState::public_run`) and the
+/// visitors' turns of held-result work, so visitors never keep the organization's members
 /// waiting.
 async fn visitor_work<T: Send + 'static>(
     state: &AppState,
     info: &RequestInfo,
     token: &str,
     id: &str,
+    levels: &[crate::graph_hold::groups::Level],
     work: impl FnOnce(&crate::graph_hold::Held, StoredFilters, &crate::graph_hold::groups::Work) -> ApiResult<T>
     + Send
     + 'static,
 ) -> ApiResult<T> {
     use super::graph_results::{Lane, blocking_within, work_for};
-    let (held, org_id, stored) = link_result(state, info, token, id).await?;
+    let LinkResult { held, org_id, levels: saved, filters: stored } = link_result(state, info, token, id).await?;
+    visitor_levels(levels, &saved)?;
     let filters = stored.map(held_filters).transpose()?;
     // The query timeout; the work stops when the visitor goes away (`_cancel`). The filters are
     // the panel's own, checked when it was saved: within the ceilings, not the organization's
@@ -213,6 +219,15 @@ async fn visitor_work<T: Send + 'static>(
     .await
 }
 
+/// A public link's held result with the link's organization, and the levels and filters saved
+/// with its panel.
+struct LinkResult {
+    held: std::sync::Arc<crate::graph_hold::Held>,
+    org_id: String,
+    levels: Vec<crate::graph_hold::groups::Level>,
+    filters: StoredFilters,
+}
+
 /// The part of a panel's stored filters a visitor's held result works out (`groups::held_part`).
 /// A hiding set with a filter that runs in the browser only is refused for this panel
 /// (`422 graph.filter_unsupported`): leaving it out would show what the panel hides (D2).
@@ -223,13 +238,8 @@ fn held_filters(
 }
 
 /// The result `id` when the link of `token` works now and holds it for one of its panels, with
-/// the link's organization and the panel's stored filters.
-async fn link_result(
-    state: &AppState,
-    info: &RequestInfo,
-    token: &str,
-    id: &str,
-) -> ApiResult<(std::sync::Arc<crate::graph_hold::Held>, String, StoredFilters)> {
+/// the link's organization and the panel's saved levels and stored filters.
+async fn link_result(state: &AppState, info: &RequestInfo, token: &str, id: &str) -> ApiResult<LinkResult> {
     use crate::graph_hold::{Gone, Origin, Owner};
     let (row, link) = open_link(state, info, token).await?;
     let now = state.clock.monotonic_ms();
@@ -239,11 +249,13 @@ async fn link_result(
         .map_err(Gone::error)?;
     // It must still be what the panel shows: the same stored content and values (M7). A changed
     // dashboard, panel or variable releases it; the next visitor reads again.
-    let mut filters = None;
+    let (mut levels, mut filters) = (Vec::new(), None);
     let current = match &held.owner {
         Owner::Link { panel_id, .. } => match link.panels.iter().position(|p| p.panel.id == *panel_id) {
             Some(at) => {
-                filters = crate::dashboards::graph_filters::of_options(&link.panels[at].panel.options);
+                let options = &link.panels[at].panel.options;
+                levels = crate::dashboards::panel_options::graph_levels(options);
+                filters = crate::dashboards::graph_filters::of_options(options);
                 Some(content_hash(&link, at, &current_variables(&link.model, &row.variables()?))?)
             }
             None => None,
@@ -256,7 +268,7 @@ async fn link_result(
         state.graph_results.remove(id);
         return Err(Gone::Gone.error());
     }
-    Ok((held, row.org_id, filters))
+    Ok(LinkResult { held, org_id: row.org_id, levels, filters })
 }
 
 /// A hash of what a public link's panel `at` shows: the stored dashboard, the panel and the
@@ -266,10 +278,15 @@ fn content_hash(link: &OpenLink, at: usize, variables: &BTreeMap<String, Value>)
     Ok(hex::encode(sha2::Sha256::digest(&content)))
 }
 
-/// Visitors see the groups as the panel shows them: by label (D18, "Gruppieren ändern: nein").
-fn visitor_levels(levels: &[crate::graph_hold::groups::Level]) -> ApiResult<()> {
+/// Visitors see the groups as the panel shows them (D18, "Gruppieren ändern: nein"): by label,
+/// or by the levels saved with the panel (frame 15).
+fn visitor_levels(
+    levels: &[crate::graph_hold::groups::Level],
+    saved: &[crate::graph_hold::groups::Level],
+) -> ApiResult<()> {
     use crate::graph_hold::groups::Level;
-    if levels.iter().all(|l| *l == Level::Label) && levels.len() <= 1 {
+    let by_label = levels.iter().all(|l| *l == Level::Label) && levels.len() <= 1;
+    if by_label || (!saved.is_empty() && levels == saved) {
         Ok(())
     } else {
         Err(ApiError::forbidden("visitors of a public link see the groups as the panel shows them"))
@@ -282,7 +299,7 @@ async fn public_result_status(
     Path((token, id)): Path<(String, String)>,
 ) -> Response {
     let answer = async {
-        let (held, _, stored) = link_result(&state, &info, &token, &id).await?;
+        let LinkResult { held, filters: stored, .. } = link_result(&state, &info, &token, &id).await?;
         let mut status = super::graph_results::status_of(&state, &held);
         // Its counts and schema keep to the panel's stored filters, as its groups do (D2).
         if let Some(set) = stored.map(held_filters).transpose()? {
@@ -315,8 +332,8 @@ async fn public_result_summary(
 ) -> Response {
     let answer = async {
         let JsonBody(mut req) = body?;
-        visitor_levels(&req.levels)?;
-        let summary = visitor_work(&state, &info, &token, &id, move |h, filters, work| {
+        let levels = req.levels.clone();
+        let summary = visitor_work(&state, &info, &token, &id, &levels, move |h, filters, work| {
             use crate::graph_hold::groups;
             req.filters = filters;
             groups::summary_with(h, &req, groups::no_partitions(), work)
@@ -335,8 +352,8 @@ async fn public_result_open(
 ) -> Response {
     let answer = async {
         let JsonBody(mut req) = body?;
-        visitor_levels(&req.levels)?;
-        let lines = visitor_work(&state, &info, &token, &id, move |h, filters, work| {
+        let levels = req.levels.clone();
+        let lines = visitor_work(&state, &info, &token, &id, &levels, move |h, filters, work| {
             req.filters = filters;
             super::graph_results::opened_body(h, &req, work)
         })
@@ -354,14 +371,37 @@ async fn public_result_search(
 ) -> Response {
     let answer = async {
         let JsonBody(mut req) = body?;
-        visitor_levels(&req.levels)?;
-        let found = visitor_work(&state, &info, &token, &id, move |h, filters, work| {
+        let levels = req.levels.clone();
+        let found = visitor_work(&state, &info, &token, &id, &levels, move |h, filters, work| {
             use crate::graph_hold::groups;
             req.filters = filters;
             groups::search_with(h, &req, groups::no_partitions(), work)
         })
         .await?;
         Ok::<_, ApiError>(Json(found))
+    };
+    public(answer.await)
+}
+
+/// A page of the held result's tables for a visitor (D18): the tables of the groups as the panel
+/// shows them.
+async fn public_result_rows(
+    State(state): State<AppState>,
+    Extension(info): Extension<RequestInfo>,
+    Path((token, id)): Path<(String, String)>,
+    body: Result<JsonBody<crate::graph_hold::rows::RowsRequest>, ApiError>,
+) -> Response {
+    let answer = async {
+        let JsonBody(mut req) = body?;
+        let levels = req.levels.clone();
+        let rows = visitor_work(&state, &info, &token, &id, &levels, move |h, filters, work| {
+            use crate::graph_hold::{groups, rows};
+            // The panel's stored filters, never the visitor's (D2).
+            req.filters = filters;
+            rows::rows_with(h, &req, groups::no_partitions(), work)
+        })
+        .await?;
+        Ok::<_, ApiError>(Json(rows))
     };
     public(answer.await)
 }
@@ -1717,13 +1757,16 @@ async fn create_snapshot(
     for (panel_id, view) in &views {
         view.check()?;
         // A view draws no more than its panel's places (board Graph087, D19).
-        if let Some(p) = panels.iter().find(|p| p.panel.id == *panel_id) {
+        let panel = panels.iter().find(|p| p.panel.id == *panel_id);
+        if let Some(p) = panel {
             view.check_places(sharing::node_limit(&p.panel))?;
         }
-        // A public snapshot keeps the panel's groups, by label: groups by a property would show
-        // its values, which the panel may not show (D2).
+        // A public snapshot keeps the panel's groups, by label or by its saved levels: groups by
+        // another property would show its values, which the panel may not show (D2).
         if body.public {
-            view.check_visitor_levels()?;
+            let saved =
+                panel.map(|p| crate::dashboards::panel_options::graph_levels(&p.panel.options)).unwrap_or_default();
+            view.check_visitor_levels(&saved)?;
         }
     }
     state.sharing.admit_snapshot(&state, &ctx.user.id)?;

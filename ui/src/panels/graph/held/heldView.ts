@@ -1,12 +1,15 @@
+import type { ReactNode } from "react";
 import type { Edge, GraphSet, Node, Notice } from "../../../api/generated/shapes";
 import type {
   GroupLevel,
   HeldBundle,
   HeldGroup,
+  HeldKeyMatch,
   HeldOpened,
   HeldSummary,
 } from "../../../features/datasources/heldResults";
 import type { HeldViewInput } from "../view";
+import type { SavedHeld } from "../viewState";
 
 /**
  * What the canvas draws of a held result (board Graph087, frames 1, 6, 7 and 12), worked out
@@ -62,6 +65,18 @@ export interface HeldCanvas {
   /** Puts a pulled-out node back into its group; `name` is its caption, for the history. */
   pullBack: (nodeId: string, name: string) => void;
   isPulled: (nodeId: string) => boolean;
+  /** What the person opened, to keep in their view state; null: as the panel opens it. */
+  saved: SavedHeld | null;
+  /**
+   * Puts a kept state back (null: the panel's own), with pulled-out nodes found by key values
+   * (an exploration's) besides those kept by id.
+   */
+  restore: (saved: SavedHeld | null, keys?: readonly HeldKeyMatch[]) => void;
+  /**
+   * The tables of the held result (frame 14), drawn in place of the graph's own tables; null
+   * where they cannot be read (a snapshot keeps only what was drawn).
+   */
+  table: (() => ReactNode) | null;
   /** G: opens "Gruppen" (frame 25). */
   openLevels: () => void;
   /**
@@ -76,6 +91,20 @@ export type StepRecorder = (label: string, undo: () => void, redo: () => void) =
 
 export function groupNodeId(group: string): string {
   return `${GROUP_NODE}${group}`;
+}
+
+/** The id of a top-level group by label, as the server names it (`g:` and the label). */
+export function labelGroupId(label: string): string {
+  let out = "g:";
+  for (const c of label) {
+    const code = c.codePointAt(0) ?? 0;
+    if (c === "%" || c === "/" || c === "=" || c === "~" || code < 0x20 || code === 0x7f) {
+      out += [...new TextEncoder().encode(c)]
+        .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
+        .join("");
+    } else out += c;
+  }
+  return out;
 }
 
 /** The label a group stands under: the first step of its id (`g:Kunde/land=DE`), decoded. */

@@ -23,6 +23,9 @@
 
 pub mod frozen;
 pub mod groups;
+pub mod rows;
+pub mod saved;
+pub mod share;
 pub mod tap;
 
 use std::collections::HashMap;
@@ -64,6 +67,8 @@ pub const IDLE_MINUTES_CEILING: u64 = 240;
 pub const DEFAULT_MAX_SERVER_BYTES: usize = 2_000_000_000;
 pub const MAX_SERVER_BYTES_CEILING: usize = 256_000_000_000;
 
+/// Panels one held result is shared with at most, besides the one that read it.
+const MAX_VIEWS: usize = 100;
 /// Community and component levels one held result keeps worked out (board Graph087, frame 5: at
 /// most 3 levels, and a person tries another one now and then).
 pub const MAX_PARTITIONS: usize = 4;
@@ -219,6 +224,9 @@ pub struct Held {
     /// The order it was held in, for the oldest of a person when the clock stands still.
     seq: u64,
     last_access: AtomicI64,
+    /// Other panels of the dashboard that show it (`share`): a panel's result may be read with
+    /// the right to any of them.
+    views: Mutex<Vec<String>>,
 }
 
 impl Held {
@@ -254,7 +262,21 @@ impl Held {
             created: 0,
             seq: 0,
             last_access: AtomicI64::new(0),
+            views: Mutex::default(),
         }
+    }
+
+    /// Adds a panel that shows this result too (`share`).
+    pub fn add_view(&self, panel_id: &str) {
+        let mut views = self.views.lock_or_recover();
+        if views.len() < MAX_VIEWS && !views.iter().any(|v| v == panel_id) {
+            views.push(panel_id.to_string());
+        }
+    }
+
+    /// The other panels that show it.
+    pub fn views(&self) -> Vec<String> {
+        self.views.lock_or_recover().clone()
     }
 
     /// The data source its query read (`source`).
@@ -420,12 +442,14 @@ pub struct HeldResults {
     /// The first characters of a hash of this process's cluster id: in every result id.
     tag: String,
     inner: Mutex<Inner>,
+    /// Reads shared by the panels of a dashboard (`share`).
+    pub shares: Arc<share::Shares>,
 }
 
 impl HeldResults {
     pub fn new(instance_id: &str) -> Self {
         let tag = hex::encode(Sha256::digest(instance_id.as_bytes()))[..8].to_string();
-        Self { tag, inner: Mutex::default() }
+        Self { tag, inner: Mutex::default(), shares: Arc::default() }
     }
 
     /// A new result id: `r_<server tag>_<random>`, long and random, but never the key to it.
@@ -638,9 +662,11 @@ impl HeldResults {
         remove_locked(&mut self.inner.lock_or_recover(), id)
     }
 
-    /// Drops what expired by `now`.
+    /// Drops what expired by `now`, and the shared reads whose results are gone.
     pub fn sweep(&self, now: i64) {
-        sweep(&mut self.inner.lock_or_recover(), now);
+        let mut inner = self.inner.lock_or_recover();
+        sweep(&mut inner, now);
+        self.shares.retain_held(|id| inner.entries.contains_key(id));
     }
 
     /// The memory held now, and how many results.

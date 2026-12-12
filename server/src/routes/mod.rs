@@ -496,6 +496,7 @@ mod access_guard {
         "POST /public/dashboards/{token}/graph/results/{resultId}/summary",
         "POST /public/dashboards/{token}/graph/results/{resultId}/open",
         "POST /public/dashboards/{token}/graph/results/{resultId}/search",
+        "POST /public/dashboards/{token}/graph/results/{resultId}/rows",
         // Map images for a public link that shows a map (`routes::map`).
         "GET /public/dashboards/{token}/map",
         "GET /public/dashboards/{token}/map/tiles/{z}/{x}/{y}",

@@ -246,6 +246,16 @@ function editorOptions(type: string): unknown[] {
         }),
       ),
       parseGraphOptions({ sizeBy: "", nodeLimit: 1, expandLimit: 1, explorer: false }),
+      // "Große Ergebnisse" (0.8.7): three levels, the most groups open on load, no bundles.
+      parseGraphOptions({
+        groupLevels: [
+          { by: "label" },
+          { by: "property", key: "since", label: "Customer", unit: "quarter" },
+          { by: "property", key: LONGEST },
+        ],
+        openOnLoad: Array.from({ length: 20 }, (_, i) => `g:${i}:${"x".repeat(500)}`),
+        bundleEdges: false,
+      }),
       // Data links stored before actions, as the editor writes them back: as actions.
       parseGraphOptions({ dataLinks: dataLinks(LONGEST) }),
       // The filter bar (0.8.4): every kind of filter and target, the longest texts, hide.

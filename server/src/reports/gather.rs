@@ -64,6 +64,9 @@ pub struct Results {
     pub totals: BTreeMap<String, usize>,
     /// Stat values were reduced already: each numeric field holds its one value.
     pub reduced: bool,
+    /// Per graph too large to draw node by node, its groups as the panel saves them (levels and
+    /// the groups open on load; Graph087 frame 16, "Bericht"): drawn instead of its nodes.
+    pub groups: BTreeMap<String, crate::graph_hold::groups::GraphSummary>,
     /// A target ran on a picked data source without the dashboard's ad hoc filters, which belong
     /// to the variable's default source (`query::PanelRun::unfiltered`); the report says so.
     pub filters_not_applied: bool,
@@ -441,6 +444,26 @@ fn rows_of(frame: &crate::shapes::Frame, keep: &[usize]) -> crate::shapes::Frame
     }
 }
 
+/// The groups of a graph too large to draw node by node, by the panel's saved levels (by label
+/// when they do not divide it), with the groups open on load shown by their next level. The graph
+/// comes back unchanged.
+fn saved_groups(
+    graph: GraphSet,
+    name: &str,
+    levels: &[crate::graph_hold::groups::Level],
+    open: &[String],
+) -> (GraphSet, Option<crate::graph_hold::groups::GraphSummary>) {
+    use crate::graph_hold::groups::{SummaryRequest, summary};
+    use crate::graph_hold::{Held, Origin, Owner};
+    let owner = Owner::Person { org_id: String::new(), user_id: String::new() };
+    let held = Held::new(String::new(), name.to_string(), owner, Origin::Free { sources: Vec::new() }, graph, true, 0);
+    let ask = |levels: &[crate::graph_hold::groups::Level]| {
+        summary(&held, &SummaryRequest { levels: levels.to_vec(), filters: None, expand: open.to_vec() }).ok()
+    };
+    let found = ask(levels).or_else(|| ask(&[]));
+    (held.graph, found)
+}
+
 /// Cuts a panel's results to what its PDF card draws, keeping the counts for its notes.
 pub fn trim(out: &mut PanelOut) {
     use super::pdf::{
@@ -448,6 +471,16 @@ pub fn trim(out: &mut PanelOut) {
     };
     let kind = out.kind.clone();
     let reducer = out.options.get("reducer").and_then(Value::as_str).unwrap_or("last").to_string();
+    // A network panel groups what is too large to draw as its options say ("Große Ergebnisse").
+    let grouping = out.options.get("cluster").and_then(Value::as_str).unwrap_or("auto").to_string();
+    let levels = crate::dashboards::panel_options::graph_levels(&out.options);
+    let open: Vec<String> = out
+        .options
+        .get("openOnLoad")
+        .and_then(Value::as_array)
+        .map(|ids| ids.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let bundles = out.options.get("bundleEdges").and_then(Value::as_bool).unwrap_or(true);
     let Content::Results(r) = &mut out.content else { return };
     for f in &mut r.frames {
         let rows = f.frame.rows();
@@ -496,6 +529,17 @@ pub fn trim(out: &mut PanelOut) {
     for (name, g) in &mut r.graphs {
         r.totals.insert(format!("{name}#nodes"), g.nodes.len());
         r.totals.insert(format!("{name}#edges"), g.edges.len());
+        let grouped = (g.nodes.len() > MAX_GRAPH_NODES && grouping != "off") || grouping == "label";
+        if kind == "network" && grouped && !g.nodes.is_empty() {
+            let (graph, summary) = saved_groups(std::mem::take(g), name, &levels, &open);
+            *g = graph;
+            if let Some(mut summary) = summary {
+                if !bundles {
+                    summary.bundles.clear();
+                }
+                r.groups.insert(name.clone(), summary);
+            }
+        }
         g.nodes.truncate(MAX_GRAPH_NODES);
         let kept: BTreeSet<&str> = g.nodes.iter().map(|n| n.id.as_str()).collect();
         let edges: Vec<crate::shapes::Edge> = g

@@ -69,6 +69,11 @@ export interface StreamOptions {
   replaces?: string | undefined;
   /** Whether the server keeps what a stopped read read (a free query without steps). */
   keeps?: boolean | undefined;
+  /**
+   * A panel's run of its dashboard on this page (`?share=`): panels with the same stored queries
+   * and values share one read and one held result within it (board Graph087, frame 15).
+   */
+  share?: string | undefined;
 }
 
 interface Building {
@@ -418,7 +423,7 @@ async function streamed(
   options: StreamOptions,
 ): Promise<QueryResponse> {
   const stream = new GraphStream(orgId);
-  const { signal, stop, onProgress, replaces, keeps = false } = options;
+  const { signal, stop, onProgress, replaces, keeps = false, share } = options;
   // Stopping closes the request like cancelling does, but the answer resolves with what was kept.
   const reading = new AbortController();
   const forward = () => reading.abort(signal?.reason);
@@ -426,10 +431,15 @@ async function streamed(
   signal?.addEventListener("abort", forward, { once: true });
   stop?.addEventListener("abort", halt, { once: true });
   if (signal?.aborted) forward();
-  const query = replaces === undefined ? "" : `?replaces=${encodeURIComponent(replaces)}`;
+  const params = new URLSearchParams();
+  if (replaces !== undefined) params.set("replaces", replaces);
+  if (share !== undefined) params.set("share", share);
+  const query = params.size === 0 ? "" : `?${params.toString()}`;
   // What the server may hold of an answer nobody takes: a free query without steps keeps what
-  // it read; any query keeps what already ended held.
-  const unclaimed = () => (keeps ? stream.openIds() : stream.heldIds());
+  // it read; any query keeps what already ended held. A result another view shows (one panel
+  // shares it with another) stays.
+  const unclaimed = () =>
+    (keeps ? stream.openIds() : stream.heldIds()).filter((id) => !claimed(id));
   try {
     await requestLines(
       `${path}${query}`,
@@ -520,15 +530,24 @@ const lastHeld = new Map<string, { orgId: string; ids: string[] }>();
 /** Entries gone from the cache whose results a view still shows (as a placeholder). */
 const waiting = new Set<string>();
 
+/** Whether an entry other than `except` holds `id` (panels sharing one held result). */
+function claimed(id: string, except?: string): boolean {
+  for (const [owner, held] of lastHeld) {
+    if (owner !== except && held.ids.includes(id)) return true;
+  }
+  return false;
+}
+
 /** The query client of each entry that holds results, while the entry is in its cache. */
 const clientOf = new Map<string, QueryClient>();
 
-/** Releases what an entry holds (the entry left the cache). */
+/** Releases what an entry holds (the entry left the cache), unless another entry holds it too. */
 export function releaseOwner(owner: string): void {
   const held = lastHeld.get(owner);
   if (held === undefined) return;
   lastHeld.delete(owner);
-  releaseHeld(held.orgId, held.ids, 1);
+  const free = held.ids.filter((id) => !claimed(id));
+  if (free.length > 0) releaseHeld(held.orgId, free, 1);
 }
 
 /** Whether some view of `client` shows one of `ids` (its own answer or a placeholder). */
@@ -679,7 +698,10 @@ export async function readGraphs(
   const reading = startReading(key);
   const before = lastHeld.get(owner);
   const client = clientOf.get(owner);
-  const [replaces, ...others] = before?.ids ?? [];
+  // Results another entry shows too (a panel sharing them) are neither replaced nor released.
+  const own = (before?.ids ?? []).filter((id) => !claimed(id, owner));
+  const shared = (before?.ids ?? []).filter((id) => !own.includes(id));
+  const [replaces, ...others] = own;
   try {
     const response = await run({
       signal,
@@ -690,18 +712,32 @@ export async function readGraphs(
     const held = heldIdsOf(response);
     // A read that ended released the first on the server. A stopped one did not: the server keeps
     // it beside what the stop kept (a free query) or answers without anything held (a panel), so
-    // it goes here, since the new answer is what the view shows now. The others go in any case.
+    // it goes here, since the new answer is what the view shows now. The others go in any case,
+    // unless the new answer is the same result again.
     const stopped = reading.stop.aborted && replaces !== undefined && !held.includes(replaces);
-    const gone = stopped ? [replaces, ...others] : others;
+    const gone = (stopped ? [replaces, ...others] : others).filter((id) => !held.includes(id));
     if (before !== undefined && gone.length > 0) releaseHeld(before.orgId, gone, 1);
     const unowned =
       signal?.aborted === true ||
       (client !== undefined && client.getQueryCache().get(owner) === undefined);
+    // Whether this entry's state is still the one the read started from (`releaseOwner` may
+    // have taken it meanwhile, and released what it held).
+    const ours = lastHeld.get(owner) === before;
     if (unowned) {
-      releaseHeld(orgId, held, 1);
-      if (lastHeld.get(owner) === before) lastHeld.delete(owner);
+      // Results another panel shows too stay held for it.
+      const free = held.filter((id) => !claimed(id, owner));
+      if (free.length > 0) releaseHeld(orgId, free, 1);
+      if (ours) lastHeld.delete(owner);
     } else if (held.length > 0) lastHeld.set(owner, { orgId, ids: held });
     else lastHeld.delete(owner);
+    // A result this entry shared with another one was neither replaced nor released above. When
+    // panels sharing it read again together, each saw the other still holding it; the last one
+    // to finish finds nobody holding it any more and releases it. An answer nobody owns any more
+    // never releases a shared id: the server's expiry takes it instead.
+    if (before !== undefined && ours && !unowned) {
+      const left = shared.filter((id) => !held.includes(id) && !claimed(id));
+      if (left.length > 0) releaseHeld(before.orgId, left, 1);
+    }
     return response;
   } finally {
     reading.finish();

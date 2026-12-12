@@ -973,6 +973,8 @@ export function GraphPanelBody({
     const state = kept.state;
     // The panel's own pinned nodes may come from explorer steps too: fetched like the person's.
     const ofPanel = options.pinned.map((place) => place.id);
+    // A held result's open groups: the person's own, else as the panel opens them.
+    if (editOptions === undefined) held?.restore(state?.held ?? null);
     if (state !== null && editOptions === undefined) {
       viewEdits.restore(state);
       restoreFilters(state.filters);
@@ -996,6 +998,7 @@ export function GraphPanelBody({
     editOptions,
     restoreFilters,
     restoreTimeBar,
+    held,
   ]);
   // A pinned node's data, once it is in the model (pinned now, or kept from an earlier visit).
   useEffect(() => {
@@ -1021,6 +1024,7 @@ export function GraphPanelBody({
   const keptEdits = viewEdits.edits;
   const keptFilters = filters.own;
   const keptTimeBar = timeBarState.own;
+  const keptHeld = held?.saved ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `kept.keep` sends; the state decides when
   useEffect(() => {
     if (restoredState && editOptions === undefined) {
@@ -1028,9 +1032,10 @@ export function GraphPanelBody({
         ...stateFromEdits(keptEdits, keptSelection),
         filters: keptFilters,
         timeBar: keptTimeBar,
+        held: keptHeld,
       });
     }
-  }, [restoredState, keptEdits, keptSelection, keptFilters, keptTimeBar]);
+  }, [restoredState, keptEdits, keptSelection, keptFilters, keptTimeBar, keptHeld]);
 
   // The exploration (board Graph084, frames 11 to 13): what saving reads, and the stored steps
   // and view put back when a saved one opens.
@@ -1039,7 +1044,9 @@ export function GraphPanelBody({
     explorer,
     timeRange,
     model,
-    view: () => stateFromEdits(viewEdits.edits, keptSelection),
+    view: () => ({ ...stateFromEdits(viewEdits.edits, keptSelection), held: keptHeld }),
+    datasourceId: graphs[0]?.datasourceId,
+    restoreHeld: held === null ? undefined : (saved, keys) => held.restore(saved, keys),
     apply: (state) => {
       viewEdits.restore(state);
       setSelection(state.selected.map((id) => `n:${id}`));
@@ -3591,6 +3598,9 @@ export function GraphPanelBody({
               />
             )}
           </div>
+        ) : held !== null && held.table !== null ? (
+          // A held result's tables are worked out on the server, a page at a time (frame 14).
+          held.table()
         ) : (
           <GraphTable
             model={model}

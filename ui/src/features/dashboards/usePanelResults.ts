@@ -77,6 +77,9 @@ export interface PanelLiveOptions {
   paused?: boolean | undefined;
 }
 
+/** This page's own name for its runs of dashboards (`?share=`), new with every page load. */
+const PAGE_RUN = Math.random().toString(36).slice(2, 12);
+
 /**
  * The outcomes of one panel's queries. Panels query in parallel through the shared limiter, and
  * a panel that unmounts cancels its query (TanStack Query aborts the signal it handed out).
@@ -153,7 +156,8 @@ export function usePanelResults(input: PanelQueryInput) {
                       dashboardId,
                       panel.id,
                       { ...common, cursors: {} },
-                      options,
+                      // Panels with the same query and values share one held result per run.
+                      { ...options, share: `${PAGE_RUN}:${input.run}` },
                     )
                   : runQueryStreamed(orgId, free, options),
               signal,

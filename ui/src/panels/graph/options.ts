@@ -1,9 +1,11 @@
 import { isRecord } from "../../api/client";
+import type { GroupLevel } from "../../features/datasources/heldResults";
 import { clipChars } from "../../lib/chars";
 import { type NodeAction, parseActions } from "./actions";
 import { MAX_EXPAND_LIMIT } from "./adapter";
 import type { PinnedPlace } from "./canvas/edits";
 import { type GraphFilterSet, readFilterSet } from "./filters/model";
+import { readLevels } from "./held/saved";
 import { type GraphStyle, parseGraphStyle } from "./style/schema";
 import { readTimeBar, type TimeBarSettings } from "./timebar/model";
 
@@ -170,6 +172,12 @@ export interface GraphPanelOptions {
   labelTop: number;
   nodeLimit: number;
   cluster: ClusterMode;
+  /** The levels a held result is grouped by ("Große Ergebnisse", board Graph087 frame 15). */
+  groupLevels: GroupLevel[];
+  /** Groups a held result opens on load, by group id. */
+  openOnLoad: string[];
+  /** Edges between groups drawn as one bundle each (frame 15, "Kanten bündeln"). */
+  bundleEdges: boolean;
   /** Edge property with a timestamp; turns on the time slider. */
   timeProperty: string;
   explorer: boolean;
@@ -379,6 +387,9 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     labelTop: clampInt(value.labelTop, 0, MAX_LABEL_TOP, 0),
     nodeLimit: clampInt(value.nodeLimit, 1, MAX_NODE_LIMIT, DEFAULT_NODE_LIMIT),
     cluster: choice(CLUSTER_MODES, value.cluster, "auto"),
+    groupLevels: readLevels(value.groupLevels),
+    openOnLoad: openOnLoadOf(value.openOnLoad),
+    bundleEdges: value.bundleEdges !== false,
     timeProperty: text(value.timeProperty),
     explorer,
     expandLimit: clampInt(value.expandLimit, 1, MAX_EXPAND_LIMIT, DEFAULT_EXPAND_LIMIT),
@@ -417,6 +428,24 @@ export function parseGraphOptions(stored: unknown): GraphPanelOptions {
     ...filtersOf(value.filters),
     ...timeBarOf(value.timeBar),
   };
+}
+
+/** Levels a held result is grouped by at most (D8). */
+export const MAX_GROUP_LEVELS = 3;
+
+/** Groups opened on load, as the server keeps them (`MAX_OPEN_ON_LOAD`). */
+export const MAX_OPEN_ON_LOAD = 20;
+
+function openOnLoadOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter(
+    (id): id is string =>
+      typeof id === "string" &&
+      id.startsWith("g:") &&
+      [...id].length <= 512 &&
+      ![...id].some((c) => (c.codePointAt(0) ?? 0) < 0x20),
+  );
+  return [...new Set(ids)].slice(0, MAX_OPEN_ON_LOAD);
 }
 
 /** The panel's stored filters, as `{ filters }` where it keeps a set, else nothing. */

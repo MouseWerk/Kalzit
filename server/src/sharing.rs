@@ -980,7 +980,8 @@ const MAX_SHOWN_PATHS: usize = 50;
 const PROPERTY_OPTIONS: &[&str] = &["colorProperty", "sizeBy", "edgeWidthBy", "timeProperty", "variableProperty"];
 
 /// The properties the panel's saved filters read (`options.filters.filters[].property`, and the
-/// end of a lifetime, `condition.until`) and the ones its time bar reads (`options.timeBar.sources`,
+/// end of a lifetime, `condition.until`), the ones its saved levels group by (`groupLevels`) and
+/// the ones its time bar reads (`options.timeBar.sources`,
 /// with their `until`), each on its target only: a node filter on the nodes of its label (all
 /// nodes without one), an edge filter on the edges of its type (all edges without one). The
 /// derived ones (`@label`, `@type`, `@degree`) are left out; the page works them out itself.
@@ -1014,10 +1015,19 @@ impl<'a> FilterReads<'a> {
                 }
             }
         }
+        // The panel's saved levels (`options.groupLevels`, board Graph087 frame 15) group a large
+        // result by a property of its nodes (of one label's, if the level names one): the page
+        // shows those values as group names, so they stay.
+        let levels = options.get("groupLevels").and_then(Value::as_array).into_iter().flatten();
+        for level in levels.filter(|l| l.get("by").and_then(Value::as_str) == Some("property")) {
+            if let Some(key) = level.get("key").and_then(Value::as_str).filter(|k| !k.is_empty()) {
+                reads.nodes.push((level.get("label").and_then(Value::as_str), key));
+            }
+        }
         reads
     }
 
-    /// Whether a filter reads `key` on a node with these labels.
+    /// Whether a filter or a saved level reads `key` on a node with these labels.
     fn node_reads(&self, labels: &[String], key: &str) -> bool {
         self.nodes
             .iter()
@@ -2968,6 +2978,32 @@ mod tests {
                     "KENNT": ["since", "weight"], "ARBEITET": ["weight"] }),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn graph_panels_without_details_keep_what_their_saved_levels_group_by() {
+        let graph = json!({ "shape": "graph", "graph": {
+            "nodes": [ { "id": "1", "labels": ["Kunde"], "properties": { "name": "Ana", "land": "DE", "segment": "A", "secret": "x" } },
+                       { "id": "2", "labels": ["Produkt"], "properties": { "name": "Lampe", "land": "AT", "segment": "B" } } ],
+            "edges": [],
+            "schema": { "labels": ["Kunde", "Produkt"], "edgeTypes": [],
+                        "propertyKeys": { "Kunde": ["name", "land", "segment", "secret"], "Produkt": ["name", "land", "segment"] } } } });
+        let p = panel(json!({
+            "id": "p", "type": "network", "grid": { "x": 0, "y": 0, "w": 1, "h": 1 },
+            "targets": [ { "refId": "A", "datasourceId": "d", "query": {} } ],
+            "options": { "clickDetails": false, "groupLevels": [
+                { "by": "property", "key": "land" },
+                { "by": "property", "key": "segment", "label": "Kunde" } ] }
+        }));
+        let response = QueryResponse { panel_options: None, results: BTreeMap::from([("A".into(), ok(graph))]) };
+        let shown = serde_json::to_value(shown(&p, response, 5, Default::default())).unwrap();
+        let g = &shown["results"]["A"]["result"]["graph"];
+        let find =
+            |id: &str| g["nodes"].as_array().unwrap().iter().find(|n| n["id"] == id).unwrap()["properties"].clone();
+        // The levels' values are the group names the page shows: they stay, each on its label;
+        // nothing else does.
+        assert_eq!(find("1"), json!({ "name": "Ana", "land": "DE", "segment": "A" }), "{shown}");
+        assert_eq!(find("2"), json!({ "name": "Lampe", "land": "AT" }), "{shown}");
     }
 
     #[test]
