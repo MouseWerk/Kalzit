@@ -2493,24 +2493,44 @@ another Kalzit server holds answers `cause` `elsewhere`: run the query again her
 asks a data source.
 
 - `GET` the state: `id`, `nodes`, `edges`, `bytes`, `complete`, `readAt`, `readMs`,
-  `expiresInS`, `schema`, `truncated`, `notices`. Every request moves the expiry.
+  `expiresInS`, `schema`, `truncated`, `notices`, `mayWorkOut` (whether the caller may have
+  community and component levels worked out, see below). Every request moves the expiry.
 - `DELETE` releases it (`204`).
 - `POST …/summary` `{"levels", "filters", "expand"}`: the groups. `levels` (at most 3, default
-  `[{"by": "label"}]`) are `{"by": "label"}` or `{"by": "property", "key", "label", "unit"}`;
-  the first level applies to every node (no `label`), later ones may name the label they divide.
+  `[{"by": "label"}]`) are `{"by": "label"}`, `{"by": "property", "key", "label", "unit"}`,
+  `{"by": "community", "algorithm", "label"}` (`algorithm` `louvain`, the default, or `leiden`)
+  or `{"by": "component", "label"}` (weakly connected components); the first level applies to
+  every node (no `label`), later ones may name the label they divide. Communities and components
+  are numbered by size (`c=1` the largest community, `k=1` the largest component; the 12 largest
+  plus one group of the rest). They are worked out the first time a request needs them, on the
+  nodes the level applies to and the edges between them, and kept with the result: communities in
+  the source's library where it has one (the step `communities`, read-only, as in the step
+  catalog), otherwise and for components in Kalzit with the step's own code, under the limits of
+  graph steps (`steps.algorithm_too_large`, `steps.algorithm_memory`, `steps.timeout`). The answer's
+  `places` say per such level where it ran: `level`, `ranIn` (`database` or `server`), `reason`
+  (`algorithm.*`, why not in the library) and `communities`. These levels need what the step
+  needs: on a panel's result `datasources:query` on its source, otherwise `403` with
+  `graph.level_forbidden`, also for levels already worked out.
   Numbers divide into 5 classes, dates (`unit` `year`, `quarter` or `month`) into periods, text
   into its 12 most frequent values plus one group of the rest; text with mostly distinct values
   is refused (`graph.property_unsuitable`). `expand` lists group ids to show divided by the next
   level (at most 500). Answer: `levels`, `groups` (`id`, `parent`, `depth`, `kind` `label`,
-  `value`, `range`, `period`, `other` or `none`, `caption`, `key`, `min`, `max`, `values`,
-  `nodes`, `innerEdges`, `hasNext`), `bundles` (`from`, `to`, `edges`, `types`: the edges between
-  two shown groups per direction), `totals`, `complete`. Group ids are paths such as
+  `value`, `range`, `period`, `community`, `component`, `other` or `none`, `caption`, `key`,
+  `min`, `max`, `values`, `nodes`, `innerEdges`, `hasNext`, `matched`), `bundles` (`from`, `to`,
+  `edges`, `types`, `matched`: the edges between two shown groups per direction), `totals`
+  (with filters also `matchedNodes`, `matchedEdges`, `allNodes`, `allEdges`), `complete`,
+  `places`. Groups come largest first, the groups of the rest (`other`) and without a value
+  (`none`) after the named ones of their level. Group ids are paths such as
   `g:Kunde/land=DE` with `%`, `/`, `=` and `~` percent-encoded (`~none` and `~other` name the
   groups without a value and of the rest).
+- `filters` take the organization's limits (`graph.max_filters`, `graph.max_filter_values`;
+  `graph.filter_invalid` beyond them) and run over the whole result within the query timeout
+  (`504 query_timeout` with `steps.timeout`).
 - `POST …/open` `{"levels", "filters", "group", "ids", "maxNodes", "maxEdges", "partial"}`: the
   nodes of a group (or the whole result without `group`) or of up to 1,000 `ids`, with the edges
   among them, as NDJSON lines `nodes`, `edges` and `end` (`nodes`, `nodesOf`, `edges`,
-  `edgesOf`, `missing`). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
+  `edgesOf`, `missing`, and with dimming filters `fadedNodes` and `fadedEdges`: the ids sent that
+  do not match). More than `maxNodes` (default and at most 20,000) answer `409 conflict`
   with `graph.draw_budget` (`nodes`, `max`, `next`); with `partial` the best connected nodes that
   fit are sent instead. Edges beyond `maxEdges` (default and at most 100,000) are left out;
   `edgesOf` says how many there are. The UI sends the places and edges still free on its canvas
@@ -2518,19 +2538,57 @@ asks a data source.
   (two other groups, without `group` and `ids`, else `422` with `graph.level_invalid`) the answer
   has no nodes, only the edges between the two groups' nodes in both directions within
   `maxEdges`: the canvas draws them between two open groups, as bundled arcs from 2,000 on.
+  `filters` apply to them as to an opened group: hiding ones leave edges out, dimming ones name
+  the edges that do not match in `fadedEdges`.
 - `POST …/search` `{"levels", "filters", "text", "limit"}`: nodes whose label or a property
   value contains `text` (ignoring case), at most `limit` (default 50, at most 200); each hit with its `path` of group
-  ids. Answer `hits`, `total`.
+  ids. Answer `hits`, `total`. Only nodes that match the filters are found, whether they hide or
+  dim.
+- `POST …/distribution` `{"target", "property"}`: the numbers of the filter bar and the time bar
+  on the whole result. Without `property` the catalog: `catalog` lists every filterable property
+  per node label and edge type (`target`, `property`, `kind` `number`, `text` or `time`,
+  `inScope`, `withValue`, `min`, `max`, `distinct`; at most 500), then `@label`, `@degree` and
+  `@type`. With `property` (and `target`, default all nodes): `kind`, `inScope`, `withValue`,
+  `bins` (`from`, `to`, `count`; at most 24 equal steps) for numbers and times, or `values`
+  (`value`, `count`; the 200 most frequent) and `distinct` for text. Both scan the whole result
+  within the query timeout and stop when the request goes away (`504` with `steps.timeout`, `422`
+  with `steps.cancelled` on `property`).
+- `POST …/export` `{"format", "language", "levels", "filters", "expand", "nodes", "title"}`
+  (needs `data:export`): the result as a file, made on the server from what it holds, with the
+  export limits, slots and audit entry of every export (`data.exported`, without ids or values).
+  `format` `graphml`, `json`, `csvNodes` or `csvEdges` writes the whole result, or with `nodes`
+  (at most 50,000 ids, else `422` with `export.too_many_nodes`) only those nodes and the edges
+  between them ("Nur Gezeichnetes"); groups never stand in it as nodes. `csvGroups` and
+  `csvBundles` write the groups or bundles of the view (`levels`, `filters`, `expand`) as a
+  table. A result whose read ended early says
+  "Incomplete" in a GraphML file's header. A public link's result is never exported.
 
-`filters` are the panel's graph filters (`docs/api/dashboards.md`); edge filters and time
-filters with a format are not supported here yet (`graph.filter_unsupported`).
+`filters` are the panel's graph filters (`docs/api/dashboards.md`), node and edge filters alike;
+lifetimes (`until`) and values read as times (`format`) are worked out only in the browser and
+refused here (`graph.filter_unsupported` with the filter's id). Hiding filters leave out what
+does not match; dimming ones keep it and count what matches (`matched`).
 
 Public links: `POST /public/dashboards/{token}/panels/{panelId}/query/stream` streams a graph
 panel; a large answer is held once per link and panel for every visitor until the dashboard, the
 variables or the range change, and `GET /public/dashboards/{token}/graph/results/{resultId}` with
 `/summary`, `/open` and `/search` work on it under the link's checks; once the dashboard, the
 panel or the variables changed it is released (`404`). Visitors keep the panel's grouping by label
-(other `levels` answer `403`). While a public stream reads it sends no `start`, `progress` or
+(other `levels` answer `403`) and the panel's stored filters (`options.filters`, checked when the
+panel was saved): filters a visitor sends are ignored (D2). Dimming filters on a lifetime or a
+value read as a time are left aside, as the canvas does; a hiding set with one answers `422
+graph.filter_unsupported` for that panel, since leaving it out would show what the panel hides.
+The stream and `GET .../graph/results/{resultId}` keep to the same filters: the overview's groups,
+the `end` line's and the status's node and edge counts and the schema count and name only what a
+hiding set leaves (a label or edge type that is all hidden is not named), and paths and
+suggested edges are not sent then; with a hiding set the result cannot take, the stream sends an
+`error` line with `graph.filter_unsupported` instead of the overview, the `end` line counts
+nothing, and the status answers `422`. When the work on a hiding set fails (the visitors' lane
+stays busy past the public wait, or the work itself fails), the stream fails closed in the same
+way: an `error` line (such as `sharing.busy`), no overview, and an `end` line that counts and names
+nothing. With a hiding set the status leaves out `bytes` (the memory grows with what is hidden),
+and the status and the stream keep of their notices only `graph.incomplete`, without params
+(visitors get no source notices at all); after such an `error` line the stream sends no notices.
+While a public stream reads it sends no `start`, `progress` or
 `summary` lines, only a keep-alive `{"type": "progress"}` every 5 seconds: every other line comes
 from the answer as visitors see it, without hidden queries.
 
@@ -3618,6 +3676,7 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `export.frame_missing` | `frame` | no result with this reference id after the steps (`field: frame`) |
 | `export.format_unsupported` | `shape`, `format` | the format does not write results of this shape (`field: format`); a step makes a table |
 | `export.scope_too_large` | `max` | a graph's `graph` scope names more than `max` nodes (`field: graph`) |
+| `export.too_many_nodes` | `max` | a held graph result's export names more than `max` nodes (`field: nodes`) |
 | `export.too_many_rows` | `max` | Excel takes at most `max` rows |
 | `export.too_many_columns` | `max` | Excel takes at most `max` columns |
 | `export.too_many_events` | `max` | an audit log export would hold more than `max` events (docs/api/settings-dashboards.md) |
@@ -3843,14 +3902,19 @@ The browser shows these at the step; the export routes answer them as `422 valid
 | `graph.columns_omitted` | `columns` | notice: these columns or printed values hold no graph elements and are not in the graph |
 | `graph.paths_cut` | `count` | notice: `count` paths are left out because the graph was cut (a plugin's result beyond the limits) |
 | `graph.incomplete` | | notice: the read ended early (the request closed or the time ran out); the graph holds what was read |
+| `graph.snapshot_levels_gone` | | notice on a snapshot's frozen graph: its view is kept by label, because the community or component groups of the creator's held result were not at hand (released, or never worked out) |
+| `graph.snapshot_levels_forbidden` | | notice on a snapshot's frozen graph: its view is kept by label, because community and component levels need `datasources:query` on the source |
+| `graph.snapshot_filters_unsupported` | | notice on a snapshot's frozen graph: it keeps nothing of the graph, because the panel hides nodes by a lifetime or a value read as a time, which a held result does not take (leaving the filter out would show what the panel hides) |
+| `graph.snapshot_levels_unsuitable` | | notice on a snapshot's frozen graph: its view is kept by label, because the result read for the snapshot does not divide by the view's levels |
 | `graph.result_gone` | `cause` | a held graph result is not there: `gone` (released, expired or unknown), `rights` (the right to read it is lost) or `elsewhere` (another server holds it); run the query again |
 | `graph.hold_busy` | | the server holds as many large graph results as its memory allows; try again later |
 | `graph.draw_budget` | `nodes`, `max`, `next` | the nodes to open do not fit into the free places (`max`); `next` says whether the group can be divided further |
 | `graph.group_unknown` | | the held result has no such group (with these levels and filters) |
 | `graph.level_invalid` | | the grouping levels, groups to divide or ids are not valid (too many, or the first level names a label) |
+| `graph.level_forbidden` | | community and component levels on a panel's result need `datasources:query` on its source |
 | `graph.property_unsuitable` | `key` | the property has mostly distinct text values and divides into no useful groups |
 | `graph.filter_invalid` | | the filters of a held result request are not valid |
-| `graph.filter_unsupported` | | edge filters and formatted time filters do not work on a held result yet |
+| `graph.filter_unsupported` | `filter` | lifetimes (`until`) and values read as times (`format`) do not work on a held result yet; visitors of a public link get it for a panel whose hiding filters hold one, with `filter` as that filter's place in the panel's set (from 0) |
 | `graph.search_invalid` | | the search text is empty or too long |
 | `plugin.part_skipped` | `count` | notice: a plugin sent `count` result parts of a newer protocol version, which were skipped |
 | `jira.account_can_write` | | warning of a passed Jira test: the account may create issues; Kalzit never writes through the source |

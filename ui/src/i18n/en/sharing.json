@@ -97,6 +97,7 @@
   "sharing.snapshot.noResultOne": "The panel {names} has no result right now. The snapshot runs every panel again when it is made; if this one still has no result then, it stays without one.",
   "sharing.snapshot.noResultMany": "{count} panels have no result right now: {names}. The snapshot runs every panel again when it is made; those that still have no result then stay without one.",
   "sharing.snapshot.untitledPanel": "untitled",
+  "sharing.snapshot.keptAs": "{panel}: {reason}",
   "sharing.snapshot.create": "Create snapshot",
   "sharing.snapshot.creating": "Running the panels…",
   "sharing.snapshot.created": "Snapshot created, {size}",

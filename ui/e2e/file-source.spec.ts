@@ -30,6 +30,7 @@ test("the owner connects a CSV file and explores it with the file query editor",
 }, async ({ page }) => {
   const source = unique("Regionen");
   const path = join(filesDir(), "regions.csv");
+  let sourceId = "";
 
   await test.step("sign in", () => within("sign in", STEP_MS, signInOwner(page)));
 
@@ -49,10 +50,13 @@ test("the owner connects a CSV file and explores it with the file query editor",
     await expect(page.getByRole("heading", { level: 1, name: source, exact: true })).toBeVisible({
       timeout: STEP_MS,
     });
+    sourceId = new URL(page.url()).pathname.split("/").pop() ?? "";
+    expect(sourceId).not.toBe("new");
   });
 
   await test.step("open it in Explore", async () => {
-    await page.goto("/explore", { timeout: STEP_MS });
+    // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+    await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
     await selectOption(
       page.getByLabel(t("explore.datasource")),
       { label: source },

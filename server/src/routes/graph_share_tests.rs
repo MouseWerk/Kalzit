@@ -2,9 +2,12 @@
 //! D18 and D19), through the real router with the graph kind of `graph_tests`.
 
 use axum::http::{Method, StatusCode};
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::{NOW, T, of_type, result_id};
+use crate::graph_hold::frozen::{BY_LABEL_FORBIDDEN, BY_LABEL_GONE, BY_LABEL_UNSUITABLE, FILTERS_UNSUPPORTED};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -546,5 +549,564 @@ async fn a_snapshot_whose_freeze_cannot_run_in_time_answers_a_timeout() {
     // Nothing was stored.
     let list = t.get(&format!("~/dashboards/{dashboard}/snapshots"), &t.owner).await;
     assert_eq!(list.json()["items"], json!([]), "{}", list.text());
+    t.finish().await;
+}
+
+/// The panel's stored filters: Kunde nodes from DE alone, hidden otherwise, after `trivial`
+/// filters that keep every node.
+fn kunde_de(trivial: usize) -> Value {
+    let mut filters: Vec<Value> = (0..trivial)
+        .map(|i| {
+            json!({ "id": format!("t{i}"), "target": { "kind": "node" }, "property": "@label",
+                    "condition": { "kind": "values", "values": ["Kunde", "Produkt"] } })
+        })
+        .collect();
+    filters.push(json!({ "id": "de", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+                         "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }));
+    json!({ "mode": "hide", "filters": filters })
+}
+
+/// A network panel over 6,000 nodes with the stored filters `filters`.
+async fn filtered_dashboard(t: &T, source: &str, filters: Value) -> String {
+    filtered_dashboard_of(t, source, filters, json!({ "nodes": 6_000, "edges": 50 })).await
+}
+
+/// A network panel with the stored filters `filters` over the source's answer to `query`.
+async fn filtered_dashboard_of(t: &T, source: &str, filters: Value, query: Value) -> String {
+    dashboard_of(
+        t,
+        json!({ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                "options": { "clickDetails": false, "caption": "name", "filters": filters },
+                "targets": [{ "refId": "A", "datasourceId": source, "query": query }] }),
+    )
+    .await
+}
+
+/// The ids of `nodes` that are not Kunde nodes from DE (`n{i}`: Kunde for even `i`, DE for
+/// `i % 3 == 0`); Produkt nodes count too, for a view of the Kunde group alone.
+fn not_kunde_de(nodes: &[Value]) -> Vec<String> {
+    nodes
+        .iter()
+        .map(|n| n["id"].as_str().unwrap().to_string())
+        .filter(|id| !id[1..].parse::<usize>().unwrap().is_multiple_of(6))
+        .collect()
+}
+
+#[tokio::test]
+async fn visitors_get_the_panels_stored_filters_whatever_they_send() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    // More filters than a visitor could once send (10): the panel's own, within the settings.
+    let dashboard = filtered_dashboard(&t, &source, kunde_de(11)).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let id = result_id(&r.lines());
+    let open = format!("{base}/graph/results/{id}/open");
+    let summary = format!("{base}/graph/results/{id}/summary");
+    // Without filters, with none, or with a dimming one of their own: the panel's hide filter
+    // holds, so only the 1,000 Kunde nodes from DE are there.
+    let none = json!({ "mode": "dim", "filters": [] });
+    for sent in [json!({ "group": "g:Kunde" }), json!({ "group": "g:Kunde", "filters": none })] {
+        let r = t.send(Method::POST, &open, Some(sent), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        let nodes: Vec<Value> =
+            of_type(&lines, "nodes").iter().flat_map(|l| l["items"].as_array().unwrap().clone()).collect();
+        assert_eq!(nodes.len(), 1_000, "{}", r.text().chars().take(400).collect::<String>());
+        assert!(not_kunde_de(&nodes).is_empty());
+    }
+    let s = t.send(Method::POST, &summary, Some(json!({ "filters": none })), None).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let kunde = s.json()["groups"].as_array().unwrap().iter().find(|g| g["id"] == "g:Kunde").cloned().unwrap();
+    assert_eq!(kunde["nodes"], 1_000, "{kunde}");
+    // A visitor cannot find a hidden node by searching either.
+    let found = t
+        .send(Method::POST, &format!("{base}/graph/results/{id}/search"), Some(json!({ "text": "Kunde 2" })), None)
+        .await;
+    assert_eq!(found.status, StatusCode::OK, "{}", found.text());
+    assert!(found.json()["total"].as_u64().unwrap() > 0, "{}", found.text());
+    for hit in found.json()["hits"].as_array().unwrap() {
+        let id = hit["node"]["id"].as_str().unwrap();
+        let i: usize = id[1..].parse().unwrap();
+        assert!(i % 2 == 1 || i.is_multiple_of(6), "{hit}");
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_keeps_to_the_panels_stored_filters() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    for public in [false, true] {
+        let body = json!({
+            "timeRange": range()["timeRange"], "public": public,
+            "graphViews": { "g1": { "open": [{ "group": "g:Kunde", "max": 3_000 }],
+                                    "pulled": [{ "id": "n2" }, { "id": "n6" }] } }
+        });
+        let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body, &t.owner).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+        let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+        let answer = stored(&t, &id).await;
+        let graph = &answer["results"]["A"]["result"]["graph"];
+        // The 1,000 Kunde nodes from DE; the pulled-out Kunde 2 (AT) is hidden too.
+        let nodes = graph["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 1_000, "public {public}");
+        assert!(not_kunde_de(nodes).is_empty(), "public {public}");
+        let kunde = graph["frozen"]["summary"]["groups"].as_array().unwrap().iter().find(|g| g["id"] == "g:Kunde");
+        assert_eq!(kunde.unwrap()["nodes"], 1_000);
+        assert_eq!(graph["frozen"]["pulled"], json!([{ "id": "n6", "path": ["g:Kunde"] }]));
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_of_components_keeps_its_groups_open_groups_and_pulled_nodes() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 400 })).await;
+    // The creator's canvas: the panel's result, divided into its components.
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {} });
+    let r = t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &t.owner).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let result = result_id(&r.lines());
+    let levels = json!([{ "by": "component" }]);
+    let s = t.post(&format!("~/graph/results/{result}/summary"), json!({ "levels": levels }), &t.owner).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let groups = s.json()["groups"].as_array().unwrap().clone();
+    let first = groups.iter().find(|g| g["id"] == "g:k=1").cloned().unwrap();
+    let size = first["nodes"].as_u64().unwrap();
+    assert!(size > 1, "{first}");
+    let view = |result: &str| {
+        json!({ "timeRange": range()["timeRange"],
+                "graphViews": { "g1": { "levels": levels, "result": result,
+                                        "open": [{ "group": "g:k=1", "max": 3_000 }],
+                                        "pulled": [{ "id": "n5999" }] } } })
+    };
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), view(&result), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert!(r.json().get("notices").is_none(), "{}", r.text());
+    let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+    let answer = stored(&t, &id).await;
+    let graph = &answer["results"]["A"]["result"]["graph"];
+    let frozen = &graph["frozen"];
+    assert_eq!(frozen["levels"], levels);
+    assert_eq!(frozen["summary"]["groups"].as_array().unwrap().len(), groups.len());
+    assert_eq!(frozen["open"][0]["group"], "g:k=1");
+    assert_eq!(frozen["pulled"][0]["id"], "n5999");
+    assert_eq!(graph["nodes"].as_array().unwrap().len() as u64, size + 1);
+    assert!(graph["notices"].as_array().is_none_or(|n| n.is_empty()), "{}", graph["notices"]);
+
+    // Not the snapshot's: someone else's result of this panel, the creator's free query, or the
+    // creator's result read for another range. By label, and it says why.
+    let (_, editor) = t.member("Emil", "editor").await;
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {} });
+    let r = t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &editor).await;
+    let foreign = result_id(&r.lines());
+    let s = t.post(&format!("~/graph/results/{foreign}/summary"), json!({ "levels": levels }), &editor).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let free = json!({ "queries": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 400 } }],
+                       "timeRange": range()["timeRange"] });
+    let own_free = result_id(&t.post("~/query/stream", free, &t.owner).await.lines());
+    let s = t.post(&format!("~/graph/results/{own_free}/summary"), json!({ "levels": levels }), &t.owner).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let mut later = view(&result);
+    later["timeRange"]["from"] = json!(NOW - 7_200_000);
+    for body in [view(&foreign), view(&own_free), later] {
+        let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body, &t.owner).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+        assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_GONE, "{}", r.text());
+    }
+    // Levels the result read for the snapshot does not divide by: by label, and it says why.
+    let by_name = json!({ "timeRange": range()["timeRange"],
+                          "graphViews": { "g1": { "levels": [{ "by": "property", "key": "name" }] } } });
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), by_name, &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_UNSUITABLE, "{}", r.text());
+
+    // Without the creator's result the levels are not at hand: by label, and it says so, in the
+    // answer and on the snapshot; no error.
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), view("r_unknown"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    let notice = &r.json()["notices"][0];
+    assert_eq!((notice["panelId"].as_str(), notice["notice"]["code"].as_str()), (Some("g1"), Some(BY_LABEL_GONE)));
+    let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+    let answer = stored(&t, &id).await;
+    let graph = &answer["results"]["A"]["result"]["graph"];
+    assert_eq!(graph["frozen"]["levels"], json!([]));
+    assert_eq!(graph["nodes"].as_array().unwrap().len(), 1, "the pulled-out node");
+    assert!(graph["notices"].as_array().unwrap().iter().any(|n| n["code"] == BY_LABEL_GONE));
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_creator_who_lost_query_rights_keeps_components_out_of_a_snapshot() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let dashboard = dashboard(&t, &source, json!({ "nodes": 6_000, "edges": 400 })).await;
+    let (emil_id, emil) = t.member("Emil", "editor").await;
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {} });
+    let r = t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &emil).await;
+    let result = result_id(&r.lines());
+    let levels = json!([{ "by": "component" }]);
+    let s = t.post(&format!("~/graph/results/{result}/summary"), json!({ "levels": levels }), &emil).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    // A viewer now, who may still share this one dashboard, but not query its source.
+    sqlx::query("UPDATE org_members SET role = 'viewer' WHERE user_id = $1")
+        .bind(&emil_id)
+        .execute(&t.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO resource_grants (id, org_id, subject_type, subject_id, resource_type, resource_id, level, \
+         created_at) VALUES ('g-emil', $1, 'user', $2, 'dashboard', $3, 'admin', 0)",
+    )
+    .bind(&t.org)
+    .bind(&emil_id)
+    .bind(&dashboard)
+    .execute(&t.state.db)
+    .await
+    .unwrap();
+    let body = json!({ "timeRange": range()["timeRange"],
+                       "graphViews": { "g1": { "levels": levels, "result": result,
+                                               "open": [{ "group": "g:k=1", "max": 100 }] } } });
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), body, &emil).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_FORBIDDEN, "{}", r.text());
+    let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+    let answer = stored(&t, &id).await;
+    let graph = &answer["results"]["A"]["result"]["graph"];
+    assert_eq!(graph["frozen"]["levels"], json!([]));
+    assert_eq!(graph["nodes"].as_array().unwrap().len(), 0);
+    t.finish().await;
+}
+
+/// A panel's stored filter on a lifetime (`since` to `until`) of the Kunde nodes, in `mode`.
+fn lifetime(mode: &str) -> Value {
+    json!({ "mode": mode, "filters": [
+        { "id": "life", "target": { "kind": "node", "label": "Kunde" }, "property": "since",
+          "condition": { "kind": "time", "from": 0, "to": 1_000, "until": "until" } },
+        { "id": "de", "target": { "kind": "node", "label": "Kunde" }, "property": "land",
+          "keepMissing": false, "condition": { "kind": "values", "values": ["DE"] } }
+    ] })
+}
+
+#[tokio::test]
+async fn a_panel_hiding_by_a_lifetime_refuses_visitors_and_keeps_nothing_in_a_snapshot() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let hiding = filtered_dashboard(&t, &source, lifetime("hide")).await;
+    let token = public_link(&t, &hiding, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let id = result_id(&r.lines());
+    // A large result does not take the lifetime; leaving it out would show what the panel hides.
+    for (path, body) in
+        [("summary", json!({})), ("open", json!({ "group": "g:Kunde" })), ("search", json!({ "text": "Kunde" }))]
+    {
+        let r = t.send(Method::POST, &format!("{base}/graph/results/{id}/{path}"), Some(body), None).await;
+        assert_eq!((r.status, r.reason().0.as_str()), (StatusCode::UNPROCESSABLE_ENTITY, "graph.filter_unsupported"));
+        assert_eq!(r.json()["error"]["params"]["filter"], "0", "{}", r.text());
+    }
+    // A snapshot keeps nothing of that graph and says why; the snapshot itself is made.
+    for public in [false, true] {
+        let body = json!({ "timeRange": range()["timeRange"], "public": public,
+                           "graphViews": { "g1": { "open": [{ "group": "g:Kunde", "max": 3_000 }] } } });
+        let r = t.post(&format!("~/dashboards/{hiding}/snapshots"), body, &t.owner).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+        assert_eq!(r.json()["notices"][0]["notice"]["code"], FILTERS_UNSUPPORTED, "{}", r.text());
+        let id = r.json()["snapshot"]["id"].as_str().unwrap().to_string();
+        let answer = stored(&t, &id).await;
+        let graph = &answer["results"]["A"]["result"]["graph"];
+        assert_eq!(graph["nodes"].as_array().unwrap().len(), 0);
+        assert_eq!(graph["frozen"]["summary"]["groups"], json!([]));
+        assert!(graph["notices"].as_array().unwrap().iter().any(|n| n["code"] == FILTERS_UNSUPPORTED));
+    }
+
+    // Dimming, the lifetime only fades, as on the canvas: it is left aside, the rest applies.
+    let dimming = filtered_dashboard(&t, &source, lifetime("dim")).await;
+    let token = public_link(&t, &dimming, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let id = result_id(&r.lines());
+    let r = t
+        .send(Method::POST, &format!("{base}/graph/results/{id}/open"), Some(json!({ "group": "g:Kunde" })), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let end = of_type(&r.lines(), "end")[0].clone();
+    assert_eq!(end["fadedNodes"].as_array().unwrap().len(), 2_000, "{end:.200}");
+    let body = json!({ "timeRange": range()["timeRange"],
+                       "graphViews": { "g1": { "open": [{ "group": "g:Kunde", "max": 3_000 }] } } });
+    let r = t.post(&format!("~/dashboards/{dimming}/snapshots"), body, &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert!(r.json().get("notices").is_none(), "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn visitors_get_the_edges_between_two_groups_within_the_panels_hide_filter() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let id = result_id(&r.lines());
+    let between = json!({ "levels": [{ "by": "label" }], "between": ["g:Kunde", "g:Produkt"], "maxEdges": 1_000,
+                          "filters": { "mode": "dim", "filters": [] } });
+    let r = t.send(Method::POST, &format!("{base}/graph/results/{id}/open"), Some(between), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    let edges: Vec<Value> =
+        of_type(&lines, "edges").iter().flat_map(|l| l["items"].as_array().unwrap().clone()).collect();
+    assert!(!edges.is_empty(), "{}", r.text());
+    // Every edge's Kunde end is one from DE: the others are hidden, with their edges.
+    let index = |id: &Value| id.as_str().unwrap()[1..].parse::<usize>().unwrap();
+    for edge in &edges {
+        let kunde = [index(&edge["from"]), index(&edge["to"])].into_iter().find(|i| i % 2 == 0).unwrap();
+        assert!(kunde.is_multiple_of(6), "{edge}");
+    }
+    assert!(of_type(&lines, "end")[0]["edgesOf"].as_u64().unwrap() < 50, "{}", r.text());
+    t.finish().await;
+}
+
+/// The groups of a stream's summary line by id, with their node counts.
+fn summary_groups(lines: &[Value]) -> BTreeMap<String, u64> {
+    of_type(lines, "summary")[0]["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| (g["id"].as_str().unwrap().to_string(), g["nodes"].as_u64().unwrap()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_public_stream_sends_the_overview_within_the_panels_stored_filters() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let dashboard = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    // Read, then served from the held result: both keep to the hide filter.
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        let groups = summary_groups(&lines);
+        assert_eq!((groups["g:Kunde"], groups["g:Produkt"]), (1_000, 3_000), "{groups:?}");
+        let end = of_type(&lines, "end")[0];
+        assert_eq!((end["nodes"].as_u64(), end["held"].as_bool()), (Some(4_000), Some(true)), "{end}");
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        assert_eq!(status.json()["nodes"], 4_000, "{}", status.text());
+    }
+
+    // A label hidden whole is not named, nor are the edge types only its nodes have.
+    let produkt = json!({ "mode": "hide", "filters": [{ "id": "p", "target": { "kind": "node" }, "property": "@label",
+                          "condition": { "kind": "values", "values": ["Produkt"] } }] });
+    let dashboard = filtered_dashboard(&t, &source, produkt).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+    let lines = r.lines();
+    assert_eq!(summary_groups(&lines).keys().collect::<Vec<_>>(), ["g:Produkt"]);
+    let end = of_type(&lines, "end")[0];
+    assert_eq!(end["schema"]["labels"], json!(["Produkt"]), "{end}");
+    assert_eq!(end["schema"]["edgeTypes"], json!([]), "{end}");
+    assert!(!r.text().contains("\"Kunde"), "{}", r.text().chars().take(600).collect::<String>());
+    let id = result_id(&lines);
+    let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+    assert_eq!(status.json()["schema"]["labels"], json!(["Produkt"]), "{}", status.text());
+
+    // A hiding lifetime: no overview, an error line, nothing counted; the status refuses too.
+    let dashboard = filtered_dashboard(&t, &source, lifetime("hide")).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        assert!(of_type(&lines, "summary").is_empty(), "{}", r.text());
+        let error = &of_type(&lines, "error")[0]["error"];
+        assert_eq!(
+            (error["reason"].as_str(), error["params"]["filter"].as_str()),
+            (Some("graph.filter_unsupported"), Some("0"))
+        );
+        let end = of_type(&lines, "end")[0];
+        assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+        assert_eq!(end["schema"]["labels"], json!([]), "{end}");
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        assert_eq!(status.reason().0, "graph.filter_unsupported", "{}", status.text());
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_snapshot_keeps_components_read_with_the_same_variable_values() {
+    let t = T::new().await;
+    let source = t.source().await;
+    let model = json!({
+        "schemaVersion": crate::dashboards::model::SCHEMA_VERSION, "title": "Handel",
+        "timeRange": { "from": "now-6h", "to": "now" },
+        "variables": [{ "name": "schritt", "type": "custom", "options": ["1m", "5m"] }],
+        "panels": [{ "id": "g1", "type": "network", "title": "Wer kauft was", "grid": { "x": 0, "y": 0, "w": 12, "h": 8 },
+                     "options": { "clickDetails": false, "caption": "name" },
+                     "targets": [{ "refId": "A", "datasourceId": source, "query": { "nodes": 6_000, "edges": 400 } }] }]
+    });
+    let created = t.post("~/dashboards", json!({ "model": model }), &t.owner).await;
+    assert!(created.status.is_success(), "{}", created.text());
+    let dashboard = created.json()["id"].as_str().unwrap().to_string();
+    // As the canvas reads the panel and the share dialog sends the snapshot: the same values.
+    let body = json!({ "timeRange": range()["timeRange"], "cursors": {}, "variables": { "schritt": "5m" } });
+    let r = t.post(&format!("~/dashboards/{dashboard}/panels/g1/query/stream"), body, &t.owner).await;
+    let result = result_id(&r.lines());
+    let levels = json!([{ "by": "component" }]);
+    let s = t.post(&format!("~/graph/results/{result}/summary"), json!({ "levels": levels }), &t.owner).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.text());
+    let snapshot = |value: &str| {
+        json!({ "timeRange": range()["timeRange"], "variables": { "schritt": value },
+                "graphViews": { "g1": { "levels": levels, "result": result } } })
+    };
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), snapshot("5m"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert!(r.json().get("notices").is_none(), "{}", r.text());
+    // Another value: read for something else, by label.
+    let r = t.post(&format!("~/dashboards/{dashboard}/snapshots"), snapshot("1m"), &t.owner).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text());
+    assert_eq!(r.json()["notices"][0]["notice"]["code"], BY_LABEL_GONE, "{}", r.text());
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_stream_sends_no_paths_or_suggested_edges_and_full_counts_only_when_nothing_is_hidden() {
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let query = json!({ "nodes": 6_000, "edges": 50, "extras": true });
+    // As members see it: the source's path and suggested edge.
+    let own = t.stream(&source, query.clone(), &t.owner).await;
+    let lines = own.lines();
+    assert_eq!((of_type(&lines, "paths").len(), of_type(&lines, "suggested").len()), (1, 1), "{}", own.text());
+    assert_eq!(of_type(&lines, "notice")[0]["code"], "graph.columns_omitted", "{}", own.text());
+
+    // Hidden by the panel: neither goes to visitors (they may run through what is hidden), and
+    // the status holds no memory and no notices that grow with or name the hidden part.
+    let dashboard = filtered_dashboard_of(&t, &source, kunde_de(0), query.clone()).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+        let lines = r.lines();
+        assert!(of_type(&lines, "paths").is_empty() && of_type(&lines, "suggested").is_empty(), "{}", r.text());
+        assert!(!r.text().contains("AEHNLICH"), "{}", r.text().chars().take(600).collect::<String>());
+        // Of the notices only `graph.incomplete` may go; the source's naming one does not.
+        assert!(of_type(&lines, "notice").is_empty(), "{}", r.text());
+        assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        let status = status.json();
+        assert_eq!(status["nodes"], 4_000, "{status}");
+        assert!(status.get("bytes").is_none(), "{status}");
+        assert!(status["notices"].as_array().is_none_or(|n| n.is_empty()), "{status}");
+        assert!(!status.to_string().contains("AEHNLICH"), "{status}");
+    }
+
+    // Dimmed by the panel: nothing leaves the drawing, so the full counts and the memory go as
+    // they are. Paths and suggested edges do not: a network panel draws neither, and visitors
+    // get only what the panel shows (D2), whether its filters hide or dim.
+    let mut dim = kunde_de(0);
+    dim["mode"] = json!("dim");
+    let dashboard = filtered_dashboard_of(&t, &source, dim, query).await;
+    let token = public_link(&t, &dashboard, &t.owner).await;
+    let base = format!("/api/public/dashboards/{token}");
+    for _ in 0..2 {
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        let lines = r.lines();
+        assert_eq!(summary_groups(&lines)["g:Kunde"], 3_000, "{}", r.text());
+        assert!(of_type(&lines, "paths").is_empty() && of_type(&lines, "suggested").is_empty(), "{}", r.text());
+        assert!(!r.text().contains("AEHNLICH"), "{}", r.text().chars().take(600).collect::<String>());
+        assert_eq!(of_type(&lines, "end")[0]["nodes"], 6_000);
+        let id = result_id(&lines);
+        let status = t.send(Method::GET, &format!("{base}/graph/results/{id}"), None, None).await;
+        let status = status.json();
+        assert_eq!(status["nodes"], 6_000, "{status}");
+        // Source notices never reach visitors (`public_response`), dimmed or not.
+        assert!(of_type(&lines, "notice").is_empty(), "{}", r.text());
+        assert!(status.get("notices").is_none(), "{status}");
+        assert!(status["bytes"].as_u64().is_some_and(|b| b > 0), "{status}");
+    }
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn a_public_stream_whose_hiding_work_fails_sends_nothing_of_the_result() {
+    use crate::routes::graph_results::{Lane, lane_tests::ONE_AT_A_TIME};
+    // The visitors' lane is the server's own: no other test fills it meanwhile.
+    let _one = ONE_AT_A_TIME.lock().await;
+    let t = T::new().await;
+    let source = t.source().await;
+    t.setting("server", "sharing.public_enabled", json!(true)).await;
+    let hiding = filtered_dashboard(&t, &source, kunde_de(0)).await;
+    let mut dim = kunde_de(0);
+    dim["mode"] = json!("dim");
+    let dimmed = filtered_dashboard(&t, &source, dim).await;
+    let mut bases = Vec::new();
+    for dashboard in [&hiding, &dimmed] {
+        let token = public_link(&t, dashboard, &t.owner).await;
+        let base = format!("/api/public/dashboards/{token}");
+        // Read once, so the next request is served from the held result.
+        let r = t.send(Method::POST, &format!("{base}/panels/g1/query/stream"), Some(range()), None).await;
+        assert!(of_type(&r.lines(), "end")[0]["nodes"].as_u64().is_some(), "{}", r.text());
+        bases.push(base);
+    }
+
+    // A full visitor lane: the work on the hiding set waits only the public wait and fails.
+    drop(t.state.sharing.take_all_public_runs(&t.org, std::time::Duration::from_millis(50)));
+    let lane = Lane::Visitors;
+    let taken = lane.turns().clone().acquire_many_owned(u32::try_from(lane.size()).unwrap()).await.unwrap();
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[0]), Some(range()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "summary").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "error")[0]["error"]["reason"], "sharing.busy", "{}", r.text());
+    let end = of_type(&lines, "end")[0];
+    assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+    assert_eq!((end["schema"]["labels"].clone(), end["schema"]["edgeTypes"].clone()), (json!([]), json!([])), "{end}");
+    // A dimming panel hides nothing: its counts may go without an overview.
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[1]), Some(range()), None).await;
+    let lines = r.lines();
+    assert!(of_type(&lines, "summary").is_empty() && of_type(&lines, "error").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "end")[0]["nodes"], 6_000, "{}", r.text());
+
+    // A first, reading request while the lane is full: the read goes on, the overview fails closed.
+    let token = public_link(&t, &hiding, &t.owner).await;
+    let fresh = format!("/api/public/dashboards/{token}/panels/g1/query/stream");
+    let other = json!({ "timeRange": { "from": NOW - 7_200_000, "to": NOW - 60_000 } });
+    let r = t.send(Method::POST, &fresh, Some(other), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text());
+    let lines = r.lines();
+    assert!(of_type(&lines, "start")[0].get("limits").is_some(), "a read, not a replay: {}", r.text());
+    assert!(of_type(&lines, "summary").is_empty() && of_type(&lines, "notice").is_empty(), "{}", r.text());
+    assert_eq!(of_type(&lines, "error")[0]["error"]["reason"], "sharing.busy", "{}", r.text());
+    let end = of_type(&lines, "end")[0];
+    assert_eq!((end["nodes"].as_u64(), end["edges"].as_u64()), (Some(0), Some(0)), "{end}");
+    assert_eq!(end["schema"]["labels"], json!([]), "{end}");
+    drop(taken);
+
+    // The lane free again: the overview within the hiding set.
+    let r = t.send(Method::POST, &format!("{}/panels/g1/query/stream", bases[0]), Some(range()), None).await;
+    let lines = r.lines();
+    assert_eq!(summary_groups(&lines)["g:Kunde"], 1_000, "{}", r.text());
+    assert_eq!(of_type(&lines, "end")[0]["nodes"], 4_000);
     t.finish().await;
 }

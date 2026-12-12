@@ -3,7 +3,7 @@ import { Api, fixturesDir, SQL, unique } from "./support/api";
 import { t } from "./support/i18n";
 import { selectOption } from "./support/select";
 import { expect, signInOwner, test } from "./support/test";
-import { fillQuery } from "./support/ui";
+import { fillQuery, preferExploreSource } from "./support/ui";
 
 /**
  * CodeMirror's styles would go into a `<style>` element, which the server's CSP
@@ -19,7 +19,7 @@ test("the query editor is styled under the server's Content-Security-Policy", as
 }) => {
   const owner = await Api.owner();
   const name = unique("CSP");
-  await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
+  const sourceId = await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
   await owner.dispose();
 
   await signInOwner(page);
@@ -31,7 +31,9 @@ test("the query editor is styled under the server's Content-Security-Policy", as
     expect(csp, path).not.toContain("unsafe-inline");
   }
   // Within the app: a full page load here would cancel the start page's requests still under
-  // way, which WebKit reports as console errors ("... due to access control checks").
+  // way, which WebKit reports as console errors ("... due to access control checks"). Explore
+  // opens on this source, so it asks for no other source's schema.
+  await preferExploreSource(page, sourceId);
   await page
     .getByRole("navigation", { name: t("nav.label") })
     .getByRole("link", { name: t("explore.nav"), exact: true })
@@ -226,11 +228,12 @@ test("the console guard catches a style attribute inside the editor", async ({
   test.skip(browserName === "firefox", "the attribute check sees no refused attribute in Firefox");
   const owner = await Api.owner();
   const name = unique("CSP probe");
-  await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
+  const sourceId = await owner.createSqliteSource(name, join(fixturesDir(), "sales.db"));
   await owner.dispose();
 
   await signInOwner(page);
   // Within the app, as above: a full page load would cancel the start page's requests.
+  await preferExploreSource(page, sourceId);
   await page
     .getByRole("navigation", { name: t("nav.label") })
     .getByRole("link", { name: t("explore.nav"), exact: true })

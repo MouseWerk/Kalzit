@@ -64,6 +64,8 @@ function source(frozen?: HeldSource["frozen"]): HeldSource {
       nodesOf: 2,
       edgesOf: 0,
       missing: 0,
+      fadedNodes: [],
+      fadedEdges: [],
     })),
     search: vi.fn(async () => ({ hits: [], total: 0 })),
     fixedLevels: true,
@@ -175,6 +177,8 @@ describe("a held result in a snapshot", () => {
       nodesOf: many.length,
       edgesOf: 0,
       missing: 0,
+      fadedNodes: [],
+      fadedEdges: [],
     }));
     show(heldGraph("frozen:2:g1:A", from));
     await waitFor(() => expect(ids()).toContain("k0"));

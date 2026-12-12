@@ -33,6 +33,7 @@ export function GraphPanel(props: GraphPanelProps) {
         heldAt={heldAt}
         nodeLimit={props.options.nodeLimit}
         caption={props.options.caption}
+        filters={props.options.filters}
       >
         {(drawn, held) => <GraphPanelBody {...props} graphs={drawn} explorer={null} held={held} />}
       </HeldGraphPanel>

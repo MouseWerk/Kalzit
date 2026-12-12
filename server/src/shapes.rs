@@ -1687,6 +1687,7 @@ mod tests {
             crate::routes::sharing::SnapshotSummary::decl(&cfg),
             crate::routes::sharing::CreateSnapshot::decl(&cfg),
             crate::routes::sharing::CreatedSnapshot::decl(&cfg),
+            crate::routes::sharing::PanelNotice::decl(&cfg),
             crate::routes::sharing::SnapshotView::decl(&cfg),
             crate::routes::sharing::PublicSnapshotView::decl(&cfg),
             crate::provisioning::ResourceKind::decl(&cfg),

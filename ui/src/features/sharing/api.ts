@@ -5,6 +5,7 @@ import type {
   CreatedSnapshot,
   CreatePublicLink,
   CreateSnapshot,
+  PanelNotice,
   PublicDashboard,
   PublicLink,
   PublicSnapshotView,
@@ -387,7 +388,19 @@ export async function createSnapshot(
   return {
     snapshot: expectShape(answer.snapshot, isSnapshot, "snapshot"),
     ...(typeof answer.token === "string" ? { token: answer.token } : {}),
+    ...(Array.isArray(answer.notices) ? { notices: answer.notices.filter(isPanelNotice) } : {}),
   };
+}
+
+/** A panel whose snapshot keeps its view differently from the canvas, and why. */
+function isPanelNotice(value: unknown): value is PanelNotice {
+  return (
+    isRecord(value) &&
+    typeof value.panelId === "string" &&
+    isRecord(value.notice) &&
+    typeof value.notice.code === "string" &&
+    typeof value.notice.text === "string"
+  );
 }
 
 function sharePath(share: Share): string {
