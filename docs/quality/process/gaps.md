@@ -13,21 +13,22 @@ two security reviews after each milestone release and findings files like this o
 
 | Id | Gap | Severity | Status |
 |---|---|---|---|
-| PG-1 | Large pull requests | major | open |
-| PG-2 | No feature flags; work waits for release tags | major | open |
-| PG-3 | Every gate builds from scratch; no test selection | major | open |
-| PG-4 | End-to-end tests share state across workers | major | open |
-| PG-5 | Privacy and security rules checked in review, not designed in | major | open |
-| PG-6 | No release candidate, no fixed release cadence | minor | open |
-| PG-7 | CI runs on the owner's workstation | minor | open |
-| PG-8 | No performance budgets per data source in CI | minor | open |
-| PG-9 | No CODEOWNERS | polish | open |
-| PG-10 | No written postmortems | polish | open |
-| PG-11 | Releases unsigned, no SBOM | minor | open |
-| PG-12 | Decisions live in one long CLAUDE.md and private notes | polish | open |
+| PG-1 | Large pull requests | major | planned (0.8.8, working rule) |
+| PG-2 | No feature flags; work waits for release tags | major | planned (0.8.8) |
+| PG-3 | Every gate builds from scratch; no test selection | major | planned (after the 0.8.7 tag) |
+| PG-4 | End-to-end tests share state across workers | major | planned (after the 0.8.7 tag) |
+| PG-5 | Privacy and security rules checked in review, not designed in | major | planned (boards from now on) |
+| PG-6 | No release candidate, no fixed release cadence | minor | not planned (owner 12 Dec) |
+| PG-7 | CI runs on the owner's workstation | minor | planned (active hours and restart check now; own runner later) |
+| PG-8 | No performance budgets per data source in CI | minor | planned (0.8.9) |
+| PG-9 | No CODEOWNERS | polish | not planned (owner 12 Dec) |
+| PG-10 | No written postmortems | polish | not planned (owner 12 Dec) |
+| PG-11 | Releases unsigned, no SBOM | minor | not planned (owner 12 Dec) |
+| PG-12 | Decisions live in one long CLAUDE.md and private notes | polish | not planned (owner 12 Dec) |
 
-Recommended order: PG-3 and PG-4 right after 0.8.7, PG-1 and PG-2 as working rules from 0.8.8,
-PG-6 from 0.8.8, the rest when there is room.
+Owner decision 2026-12-12: PG-3 and PG-4 right after the 0.8.7 tag; PG-1 and PG-2 from 0.8.8;
+PG-5 for every board from now on; PG-7 now; PG-8 in 0.8.9. PG-6 and PG-9 to PG-12 are not
+planned for now.
 
 ## Findings
 
