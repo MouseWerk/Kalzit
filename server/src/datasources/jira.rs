@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
+use futures_util::{StreamExt as _, TryStreamExt as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
@@ -74,8 +75,19 @@ pub const MAX_SPRINTS: usize = 100;
 const MAX_BOARDS: usize = 500;
 /// Projects in the version picker.
 const MAX_PROJECTS: usize = 500;
-/// Issues per search page (D11).
+/// Issues per search page of a wide table (D11).
 const PAGE: usize = 100;
+/// Issues per search page when the query asks for few, small fields: Data Center's default
+/// largest page (`jira.search.views.default.max`); Cloud answers fewer when it wants to and the
+/// cursor follows (owner decision 2026-12-11 on D11, PERF-J1).
+const PAGE_NARROW: usize = 1_000;
+/// A table with more fields than this, or with one of `WIDE_FIELDS`, reads pages of `PAGE`.
+const NARROW_FIELDS: usize = 10;
+/// Fields whose values can be long texts or lists.
+const WIDE_FIELDS: &[&str] = &["description", "comment", "attachment", "environment", "changelog"];
+/// Pages or issues one query reads at the same time; the source's gate bounds all its queries
+/// together (`api::GATE_SLOTS`).
+const PARALLEL: usize = api::GATE_SLOTS;
 /// Fields and boards are kept this long per source (board frame 5).
 const SCHEMA_TTL: Duration = Duration::from_secs(600);
 /// Data Center releases Kalzit is tested with start here (LTS 10.3; older ones are not refused).
@@ -293,19 +305,21 @@ impl Shared {
         Err(SourceError::failed("jira.credentials_missing", format!("the source needs {what}")).with("field", field))
     }
 
-    /// The account's time zone, which JQL dates are read in; UTC when Jira names none.
-    async fn tz(&self, run: &mut Run<'_>) -> Result<Tz, SourceError> {
-        if let Some(tz) = self.tz.get() {
-            return Ok(*tz);
-        }
-        let me = self.api.get(&Endpoint::Myself, None, MAX_SMALL_RESPONSE, run).await?;
-        let tz = me["timeZone"].as_str().and_then(|z| z.parse::<Tz>().ok()).unwrap_or(Tz::UTC);
-        let _ = self.tz.set(tz);
-        Ok(tz)
+    /// The account's time zone, which JQL dates are read in; UTC when Jira names none. Queries
+    /// that ask at the same time share one request.
+    async fn tz(&self, run: &Run<'_>) -> Result<Tz, SourceError> {
+        let tz = self
+            .tz
+            .get_or_try_init(|| async {
+                let me = self.api.get(&Endpoint::Myself, None, MAX_SMALL_RESPONSE, run).await?;
+                Ok::<_, SourceError>(me["timeZone"].as_str().and_then(|z| z.parse::<Tz>().ok()).unwrap_or(Tz::UTC))
+            })
+            .await?;
+        Ok(*tz)
     }
 
     /// The fields, read again after ten minutes.
-    pub async fn fields(&self, run: &mut Run<'_>) -> Result<Arc<Vec<JiraField>>, SourceError> {
+    pub async fn fields(&self, run: &Run<'_>) -> Result<Arc<Vec<JiraField>>, SourceError> {
         let mut cached = self.fields.lock().await;
         if let Some((at, fields)) = cached.as_ref()
             && at.elapsed() < SCHEMA_TTL
@@ -390,14 +404,14 @@ impl DataSourcePlugin for Jira {
         let s = shared(conn).await?;
         s.require_auth()?;
         let budget = super::frame::ResponseBudget::new(MAX_SMALL_RESPONSE * 4);
-        let mut run = Run::new(&budget, Duration::from_secs(30));
-        let fields = s.fields(&mut run).await?;
-        let boards = match boards(&s, &mut run).await {
+        let run = Run::new(&budget, Duration::from_secs(30));
+        let fields = s.fields(&run).await?;
+        let boards = match boards(&s, &run).await {
             Ok(b) => b,
             Err(SourceError::Failed(d)) if d.reason == "jira.no_software" => Vec::new(),
             Err(e) => return Err(e),
         };
-        let projects = projects(&s, &mut run).await.unwrap_or_default();
+        let projects = projects(&s, &run).await.unwrap_or_default();
         Ok(SourceSchema::Jira { fields: fields.as_ref().clone(), boards, projects })
     }
 
@@ -416,8 +430,8 @@ impl DataSourcePlugin for Jira {
 async fn check(conn: &Connection) -> Result<Health, SourceError> {
     let s = shared(conn).await?;
     let budget = super::frame::ResponseBudget::new(MAX_SMALL_RESPONSE * 4);
-    let mut run = Run::new(&budget, Duration::from_secs(30));
-    let info = s.api.get(&Endpoint::ServerInfo, None, MAX_SMALL_RESPONSE, &mut run).await?;
+    let run = Run::new(&budget, Duration::from_secs(30));
+    let info = s.api.get(&Endpoint::ServerInfo, None, MAX_SMALL_RESPONSE, &run).await?;
     let detected = match info["deploymentType"].as_str() {
         Some("Cloud") => Deployment::Cloud,
         Some("Server" | "DataCenter") => Deployment::DataCenter,
@@ -438,17 +452,17 @@ async fn check(conn: &Connection) -> Result<Health, SourceError> {
         .with("version", &version));
     }
     s.require_auth()?;
-    let me = s.api.get(&Endpoint::Myself, None, MAX_SMALL_RESPONSE, &mut run).await?;
+    let me = s.api.get(&Endpoint::Myself, None, MAX_SMALL_RESPONSE, &run).await?;
     let user = me["displayName"].as_str().unwrap_or_default().to_string();
     if let Some(tz) = me["timeZone"].as_str().and_then(|z| z.parse::<Tz>().ok()) {
         let _ = s.tz.set(tz);
     }
-    let projects = s.api.get(&Endpoint::Projects, None, MAX_SMALL_RESPONSE, &mut run).await?;
+    let projects = s.api.get(&Endpoint::Projects, None, MAX_SMALL_RESPONSE, &run).await?;
     let visible = match s.api.deployment() {
         Deployment::Cloud => projects["total"].as_u64().unwrap_or(0),
         Deployment::DataCenter => projects.as_array().map_or(0, |p| p.len() as u64),
     };
-    let software = match s.api.get(&Endpoint::Boards { start_at: 0 }, None, MAX_SMALL_RESPONSE, &mut run).await {
+    let software = match s.api.get(&Endpoint::Boards { start_at: 0 }, None, MAX_SMALL_RESPONSE, &run).await {
         Ok(_) => true,
         Err(SourceError::Failed(d)) if d.reason == "jira.no_software" || d.reason == "jira.not_visible" => false,
         Err(e) => return Err(e),
@@ -461,7 +475,7 @@ async fn check(conn: &Connection) -> Result<Health, SourceError> {
             "this Jira has no boards: sprints need Jira Software, or the source's account sees no board",
         ));
     }
-    if let Ok(perms) = s.api.get(&Endpoint::CanCreate, None, MAX_SMALL_RESPONSE, &mut run).await
+    if let Ok(perms) = s.api.get(&Endpoint::CanCreate, None, MAX_SMALL_RESPONSE, &run).await
         && perms["permissions"]["CREATE_ISSUES"]["havePermission"].as_bool() == Some(true)
     {
         health = health.with_warning(Detail::new(
@@ -493,7 +507,7 @@ fn version_below(info: &Value, (major, minor): (u64, u64)) -> bool {
     }
 }
 
-async fn boards(s: &Shared, run: &mut Run<'_>) -> Result<Vec<JiraBoard>, SourceError> {
+async fn boards(s: &Shared, run: &Run<'_>) -> Result<Vec<JiraBoard>, SourceError> {
     let mut out = Vec::new();
     let mut start_at = 0;
     loop {
@@ -525,20 +539,35 @@ pub fn limit(q: &JiraQuery, s_max: usize) -> Result<usize, SourceError> {
     }
 }
 
+/// What a query kind builds: a frame, or the graph of the links.
+enum Built {
+    Frame(FrameBuilder),
+    Graph(crate::shapes::GraphSet),
+}
+
 async fn run_query(s: &Shared, q: &JiraQuery, req: &SourceQuery) -> Result<QueryResult, SourceError> {
-    let mut run = Run::new(&req.limits.budget, req.limits.timeout);
-    let tz = s.tz(&mut run).await?;
+    let run = Run::new(&req.limits.budget, req.limits.timeout);
+    // The account's time zone is needed first only where the JQL holds the time range;
+    // otherwise its request goes out with the first search page (PERF-J1).
+    let ranged = q.result == ResultKind::Timeseries || q.jql.contains("$__");
+    let tz = if ranged { s.tz(&run).await? } else { Tz::UTC };
     let range = jql::Range::new(req.range.from, req.range.to, tz);
     let text = jql::expand(&q.jql, req, &range)?;
-    let mut frame = match q.result {
-        ResultKind::Issues => issues(s, q, req, &text, &mut run).await?,
-        ResultKind::Timeseries => timeseries(s, q, req, &text, &range, tz, &mut run).await?,
-        ResultKind::Sprints => sprints(s, q, &text, &mut run).await?,
-        ResultKind::Worklogs => worklogs(s, q, req, &text, tz, &mut run).await?,
-        ResultKind::Versions => marks::versions(s, q, req, &mut run).await?,
-        ResultKind::Events => marks::events(s, q, req, &text, &mut run).await?,
-        ResultKind::Links => {
-            let graph = links::links(s, q, req, &text, &mut run).await?;
+    let work = async {
+        Ok(match q.result {
+            ResultKind::Issues => Built::Frame(issues(s, q, req, &text, &run).await?),
+            ResultKind::Timeseries => Built::Frame(timeseries(s, q, req, &text, &range, tz, &run).await?),
+            ResultKind::Sprints => Built::Frame(sprints(s, q, &text, &run).await?),
+            ResultKind::Worklogs => Built::Frame(worklogs(s, q, req, &text, &run).await?),
+            ResultKind::Versions => Built::Frame(marks::versions(s, q, req, &run).await?),
+            ResultKind::Events => Built::Frame(marks::events(s, q, req, &text, &run).await?),
+            ResultKind::Links => Built::Graph(links::links(s, q, req, &text, &run).await?),
+        })
+    };
+    let (_, built) = tokio::try_join!(s.tz(&run), work)?;
+    let mut frame = match built {
+        Built::Frame(frame) => frame,
+        Built::Graph(graph) => {
             let mut result = QueryResult::Graph { graph };
             for d in run_notices(&run) {
                 result.add_notice(crate::shapes::Notice {
@@ -551,7 +580,7 @@ async fn run_query(s: &Shared, q: &JiraQuery, req: &SourceQuery) -> Result<Query
             return Ok(result);
         }
     };
-    frame.executed_query(run.executed.join("\n\n"));
+    frame.executed_query(run.executed().join("\n\n"));
     for d in run_notices(&run) {
         frame.notice(NoticeSeverity::Info, d);
     }
@@ -561,21 +590,22 @@ async fn run_query(s: &Shared, q: &JiraQuery, req: &SourceQuery) -> Result<Query
 /// What every answer says about its run: how long Jira made it wait, and how many requests.
 fn run_notices(run: &Run<'_>) -> Vec<Detail> {
     let mut out = Vec::new();
-    if !run.waited.is_zero() {
+    let waited = run.waited();
+    if !waited.is_zero() {
+        // At least a second once Jira made the query wait at all.
+        let secs = waited.as_secs().max(1);
         out.push(
-            Detail::new(
-                "jira.waited",
-                format!("Jira slowed Kalzit down; it waited {} s as Jira asked", run.waited.as_secs()),
-            )
-            .with("seconds", run.waited.as_secs()),
+            Detail::new("jira.waited", format!("Jira slowed Kalzit down; it waited {secs} s as Jira asked"))
+                .with("seconds", secs),
         );
     }
-    out.push(Detail::new("jira.requests", format!("{} requests to Jira", run.requests)).with("requests", run.requests));
+    let requests = run.requests();
+    out.push(Detail::new("jira.requests", format!("{requests} requests to Jira")).with("requests", requests));
     out
 }
 
 /// The projects the account sees, by key and name, for the version picker (at most 500).
-async fn projects(s: &Shared, run: &mut Run<'_>) -> Result<Vec<JiraProject>, SourceError> {
+async fn projects(s: &Shared, run: &Run<'_>) -> Result<Vec<JiraProject>, SourceError> {
     let mut out = Vec::new();
     let mut start_at = 0;
     loop {
@@ -601,21 +631,100 @@ async fn projects(s: &Shared, run: &mut Run<'_>) -> Result<Vec<JiraProject>, Sou
     }
 }
 
-/// The issues of a search, page by page, until `max` or the end. Answers them, whether more
-/// were left, and Jira's total when it named one.
+/// Issues per page for these fields: large pages for narrow ones, `PAGE` for wide tables.
+fn page_size(fields: &[String]) -> usize {
+    if fields.len() <= NARROW_FIELDS && !fields.iter().any(|f| WIDE_FIELDS.contains(&f.as_str())) {
+        PAGE_NARROW
+    } else {
+        PAGE
+    }
+}
+
+/// The issues of a search until `max` or the end. Answers them, whether more were left, and
+/// Jira's total when it named one. Cloud's token pages go one after another; Data Center names
+/// its total on the first page, and the other pages then go out together (`PARALLEL`).
 async fn search(
     s: &Shared,
     jql: &str,
     fields: &[String],
     max: usize,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<(Vec<Value>, bool, Option<u64>), SourceError> {
-    let d = s.api.deployment();
+    match s.api.deployment() {
+        Deployment::Cloud => search_by_token(s, jql, fields, max, run).await,
+        Deployment::DataCenter => search_by_offset(s, jql, fields, max, run).await,
+    }
+}
+
+/// One Data Center page from `start` with at most `size` issues, and the total it names.
+async fn page_at(
+    s: &Shared,
+    jql: &str,
+    fields: &[String],
+    start: usize,
+    size: usize,
+    run: &Run<'_>,
+) -> Result<(Vec<Value>, u64), SourceError> {
+    let body = api::search_body(Deployment::DataCenter, jql, fields, size, &Cursor::StartAt(start));
+    let page = s.api.get(&Endpoint::Search, Some(&body), run.budget.remaining(), run).await?;
+    let issues = page["issues"].as_array().cloned().ok_or_else(api::not_jira)?;
+    Ok((issues, page["total"].as_u64().unwrap_or(0)))
+}
+
+async fn search_by_offset(
+    s: &Shared,
+    jql: &str,
+    fields: &[String],
+    max: usize,
+    run: &Run<'_>,
+) -> Result<(Vec<Value>, bool, Option<u64>), SourceError> {
+    let asked = page_size(fields).min(max).max(1);
+    let (mut out, total) = page_at(s, jql, fields, 0, asked, run).await?;
+    // The site may answer fewer than asked (its own largest page): that is the step.
+    let step = out.len();
+    let end = usize::try_from(total).unwrap_or(usize::MAX).min(max);
+    if step > 0 && step < end {
+        let starts: Vec<usize> = (step..end).step_by(step).collect();
+        let mut pages = futures_util::stream::iter(starts.into_iter().map(|at| {
+            let size = step.min(end - at);
+            async move { page_at(s, jql, fields, at, size, run).await.map(|(issues, _)| (at, size, issues)) }
+        }))
+        .buffered(PARALLEL);
+        while let Some((at, size, issues)) = pages.try_next().await? {
+            let got = issues.len();
+            out.extend(issues);
+            // A short page in the middle (issues moved meanwhile): read the gap in order.
+            let mut from = at + got;
+            let to = at + size;
+            while got < size && from < to {
+                let (more, _) = page_at(s, jql, fields, from, to - from, run).await?;
+                if more.is_empty() {
+                    break;
+                }
+                from += more.len();
+                out.extend(more);
+            }
+        }
+    }
+    let more = out.len() >= max && total as usize > max;
+    out.truncate(max);
+    Ok((out, more, Some(total)))
+}
+
+async fn search_by_token(
+    s: &Shared,
+    jql: &str,
+    fields: &[String],
+    max: usize,
+    run: &Run<'_>,
+) -> Result<(Vec<Value>, bool, Option<u64>), SourceError> {
+    let d = Deployment::Cloud;
+    let size = page_size(fields);
     let mut cursor = Cursor::first(d);
     let mut out: Vec<Value> = Vec::new();
     let mut total = None;
     loop {
-        let page_size = PAGE.min(max - out.len()).max(1);
+        let page_size = size.min(max - out.len()).max(1);
         let body = api::search_body(d, jql, fields, page_size, &cursor);
         let remaining = run.budget.remaining();
         let page = s.api.get(&Endpoint::Search, Some(&body), remaining, run).await?;
@@ -639,7 +748,7 @@ async fn search(
 }
 
 /// How many issues a JQL matches: Cloud's approximate count, Data Center's total.
-async fn count(s: &Shared, jql: &str, run: &mut Run<'_>) -> Result<u64, SourceError> {
+async fn count(s: &Shared, jql: &str, run: &Run<'_>) -> Result<u64, SourceError> {
     let jql = jql::without_order(jql);
     match s.api.deployment() {
         Deployment::Cloud => {
@@ -675,7 +784,7 @@ async fn issues(
     q: &JiraQuery,
     req: &SourceQuery,
     text: &str,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<FrameBuilder, SourceError> {
     let max = limit(q, s.max_issues)?;
     let wanted: Vec<String> = if q.fields.is_empty() {
@@ -688,9 +797,9 @@ async fn issues(
     {
         return Err(SourceError::rejected("jira.field_invalid", format!("{bad} is no field id")).with("field", bad));
     }
-    let known = s.fields(run).await?;
+    // The fields and the first page at the same time.
+    let (known, (found, more, total)) = tokio::try_join!(s.fields(run), search(s, text, &wanted, max, run))?;
     let by_id: BTreeMap<&str, &JiraField> = known.iter().map(|f| (f.id.as_str(), f)).collect();
-    let (found, more, total) = search(s, text, &wanted, max, run).await?;
     let mut columns = vec![key_column(s)];
     for id in &wanted {
         let f = by_id.get(id.as_str()).copied();
@@ -874,7 +983,7 @@ async fn timeseries(
     text: &str,
     range: &jql::Range,
     tz: Tz,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<FrameBuilder, SourceError> {
     let mut series: Vec<Series> =
         if q.series.is_empty() { vec![Series::Created, Series::Resolved] } else { q.series.clone() };
@@ -982,7 +1091,7 @@ fn interval_name(i: Interval) -> &'static str {
     }
 }
 
-async fn sprints(s: &Shared, q: &JiraQuery, text: &str, run: &mut Run<'_>) -> Result<FrameBuilder, SourceError> {
+async fn sprints(s: &Shared, q: &JiraQuery, text: &str, run: &Run<'_>) -> Result<FrameBuilder, SourceError> {
     let board = q.board.ok_or_else(|| SourceError::rejected("jira.board_missing", "choose a board for the sprints"))?;
     let mut list: Vec<Value> = Vec::new();
     let mut start_at = 0;
@@ -1061,38 +1170,44 @@ async fn worklogs(
     q: &JiraQuery,
     req: &SourceQuery,
     text: &str,
-    tz: Tz,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<FrameBuilder, SourceError> {
     let max = limit(q, s.max_issues)?;
     let fields = vec!["worklog".to_string()];
     let (found, more, _) = search(s, text, &fields, max, run).await?;
+    let tz = s.tz(run).await?;
     let (from, to) = (req.range.from, req.range.to);
     let mut entries: Vec<(String, Value)> = Vec::new();
     let mut cut = false;
-    'issues: for issue in &found {
+    // An issue whose embedded list is cut reads its own pages; several issues at the same time,
+    // in order, and none past the entries the query keeps (PERF-J2).
+    let found_ref = &found;
+    let mut lists = futures_util::stream::iter((0..found.len()).map(|i| async move {
+        let issue = &found_ref[i];
         let key = issue["key"].as_str().unwrap_or_default().to_string();
         let embedded = &issue["fields"]["worklog"];
         let shown = embedded["worklogs"].as_array().cloned().unwrap_or_default();
         let total = embedded["total"].as_u64().unwrap_or(shown.len() as u64) as usize;
-        let list = if total > shown.len() {
-            let mut all = Vec::new();
-            let mut start_at = 0;
-            loop {
-                let e = Endpoint::Worklogs { issue: key.clone(), start_at, after_ms: from, before_ms: to };
-                let page = s.api.get(&e, None, run.budget.remaining(), run).await?;
-                let values = page["worklogs"].as_array().cloned().unwrap_or_default();
-                start_at += values.len();
-                all.extend(values);
-                let total = page["total"].as_u64().unwrap_or(0) as usize;
-                if start_at >= total || start_at == 0 || all.len() >= MAX_WORKLOGS {
-                    break;
-                }
+        if total <= shown.len() {
+            return Ok::<_, SourceError>((key, shown));
+        }
+        let mut all = Vec::new();
+        let mut start_at = 0;
+        loop {
+            let e = Endpoint::Worklogs { issue: key.clone(), start_at, after_ms: from, before_ms: to };
+            let page = s.api.get(&e, None, run.budget.remaining(), run).await?;
+            let values = page["worklogs"].as_array().cloned().unwrap_or_default();
+            start_at += values.len();
+            all.extend(values);
+            let total = page["total"].as_u64().unwrap_or(0) as usize;
+            if start_at >= total || start_at == 0 || all.len() >= MAX_WORKLOGS {
+                break;
             }
-            all
-        } else {
-            shown
-        };
+        }
+        Ok((key, all))
+    }))
+    .buffered(PARALLEL);
+    'issues: while let Some((key, list)) = lists.try_next().await? {
         for w in list {
             let started = w["started"].as_str().and_then(parse_time);
             if started.is_none_or(|t| t < from || t > to) {
@@ -1173,3 +1288,6 @@ async fn worklogs(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod perf_tests;

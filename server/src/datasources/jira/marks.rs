@@ -183,7 +183,7 @@ pub async fn versions(
     s: &Shared,
     q: &JiraQuery,
     req: &SourceQuery,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<FrameBuilder, SourceError> {
     let project = q.project.as_deref().map(str::trim).unwrap_or_default();
     if project.is_empty() {
@@ -270,7 +270,7 @@ pub async fn events(
     q: &JiraQuery,
     req: &SourceQuery,
     text: &str,
-    run: &mut Run<'_>,
+    run: &Run<'_>,
 ) -> Result<FrameBuilder, SourceError> {
     let max = mark_limit(q)?;
     let m = merged(q.mapping.as_ref(), event_defaults());
