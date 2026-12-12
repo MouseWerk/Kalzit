@@ -46,8 +46,12 @@ test("an HTTP JSON source answers the API's documents in Explore, with a paramet
   try {
     const name = unique("Shop-API");
     const owner = await Api.owner();
+    let sourceId = "";
     try {
-      await owner.createSource(name, "http_json", { url: base, documentsPath: "data.items" });
+      sourceId = await owner.createSource(name, "http_json", {
+        url: base,
+        documentsPath: "data.items",
+      });
     } finally {
       await owner.dispose();
     }
@@ -55,7 +59,8 @@ test("an HTTP JSON source answers the API's documents in Explore, with a paramet
 
     await test.step("the path answers every order as a document", async () => {
       await signInOwner(page);
-      await page.goto("/explore", { timeout: STEP_MS });
+      // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+      await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
       await selectOption(
         page.getByLabel(t("explore.datasource")),
         { label: name },

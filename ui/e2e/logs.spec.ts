@@ -100,7 +100,8 @@ test("reads Loki lines in the logs view and filters for a label in the LogQL", a
   );
 
   await signInOwner(page, "en");
-  await page.goto("/explore");
+  // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+  await page.goto(`/explore?source=${sourceId}`);
   await selectOption(page.getByLabel(t("explore.datasource")), { label: name });
   await fillQuery(page, '{app="api"}');
   await page.getByRole("button", { name: t("explore.run") }).click();

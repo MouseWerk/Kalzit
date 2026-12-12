@@ -230,10 +230,16 @@ export const MAIN_PAGES: readonly MainPage[] = [
     prepare: aiInUse,
     ready: heading("ai.chat.history"),
   },
-  { name: "explore", path: () => "/explore", ready: heading("explore.title") },
+  // On the world's own source: plain `/explore` opens the newest one, which may be a source
+  // another worker just made (one on a port nothing listens on answers 502).
+  {
+    name: "explore",
+    path: (w) => `/explore?source=${w.sourceId}`,
+    ready: heading("explore.title"),
+  },
   {
     name: "explore result",
-    path: () => "/explore",
+    path: (w) => `/explore?source=${w.sourceId}`,
     ready: async (page, world, language) => {
       await selectOption(page.getByLabel(t("explore.datasource", {}, language)), {
         label: world.sourceName,

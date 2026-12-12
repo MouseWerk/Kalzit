@@ -97,6 +97,7 @@
   "sharing.snapshot.noResultOne": "Das Panel {names} hat gerade kein Ergebnis. Beim Erstellen fragt der Snapshot alle Panels neu ab; hat es dann immer noch keins, bleibt es im Snapshot ohne.",
   "sharing.snapshot.noResultMany": "{count} Panels haben gerade kein Ergebnis: {names}. Beim Erstellen fragt der Snapshot alle Panels neu ab; was dann immer noch keins hat, bleibt im Snapshot ohne.",
   "sharing.snapshot.untitledPanel": "ohne Titel",
+  "sharing.snapshot.keptAs": "{panel}: {reason}",
   "sharing.snapshot.create": "Snapshot erstellen",
   "sharing.snapshot.creating": "Panels werden abgefragt…",
   "sharing.snapshot.created": "Snapshot erstellt, {size}",

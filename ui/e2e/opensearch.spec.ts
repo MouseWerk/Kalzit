@@ -71,8 +71,9 @@ test("OpenSearch in Explore: a search answers hits as documents, an aggregation 
 
   const name = unique("Verkaufslog");
   const owner = await Api.owner();
+  let sourceId = "";
   try {
-    await owner.createSource(name, "elasticsearch", { url: base, index });
+    sourceId = await owner.createSource(name, "elasticsearch", { url: base, index });
   } finally {
     await owner.dispose();
   }
@@ -82,7 +83,8 @@ test("OpenSearch in Explore: a search answers hits as documents, an aggregation 
   try {
     await test.step("a Lucene search answers its hits as documents", async () => {
       await signInOwner(page);
-      await page.goto("/explore", { timeout: STEP_MS });
+      // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+      await page.goto(`/explore?source=${sourceId}`, { timeout: STEP_MS });
       await selectOption(
         page.getByLabel(t("explore.datasource")),
         { label: name },

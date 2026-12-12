@@ -13,6 +13,7 @@ test("an admin installs a plugin from a file, approves and starts it, and querie
   const file = test.info().outputPath(`${ID}-1.0.0.zip`);
   writePackage(file);
   const source = unique("Zahlen");
+  let sourceId = "";
 
   // A Linux runner without Landlock refuses plugins unless allowed; the server's own tests do
   // the same. Through the API: the switch is not what this test is about.
@@ -72,10 +73,13 @@ test("an admin installs a plugin from a file, approves and starts it, and querie
       await expect(
         page.getByRole("heading", { level: 1, name: source, exact: true }),
       ).toBeVisible();
+      sourceId = new URL(page.url()).pathname.split("/").pop() ?? "";
+      expect(sourceId).not.toBe("new");
     });
 
     await test.step("run a query through the plugin in Explore", async () => {
-      await page.goto("/explore");
+      // On its own source: plain `/explore` opens the newest one, maybe another worker's.
+      await page.goto(`/explore?source=${sourceId}`);
       await selectOption(page.getByLabel(t("explore.datasource")), { label: source });
       await fillQuery(page, '{"do": "rows", "n": 4}');
       await page.getByRole("button", { name: t("explore.run") }).click();

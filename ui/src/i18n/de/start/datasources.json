@@ -201,6 +201,7 @@
   "datasources.reason.expression.text_too_long": "Der Text wäre länger als {max} Zeichen.",
   "datasources.reason.export.too_large": "Die Datei wäre größer als {max} Bytes. Filtere oder gruppiere in der Abfrage, um weniger Zeilen zu exportieren.",
   "datasources.reason.export.scope_too_large": "Zu viele Knoten für eine Datei: höchstens {max}. Exportiere stattdessen alles Geladene.",
+  "datasources.reason.export.too_many_nodes": "Zu viele gezeichnete Knoten für eine Datei: höchstens {max}. Exportiere stattdessen das ganze Ergebnis.",
   "datasources.reason.export.busy": "Gerade laufen andere Exporte. Versuche es gleich noch einmal.",
   "datasources.reason.export.stalled": "Der Download wurde aufgegeben, weil eine Minute lang nichts abgeholt wurde.",
   "datasources.reason.export.download_too_long": "Der Download wurde aufgegeben, weil er länger als 15 Minuten dauerte.",
@@ -1107,6 +1108,10 @@
   "datasources.reason.zabbix.items_capped": "Nur die ersten {items} Items werden gelesen.",
   "datasources.reason.zabbix.binary_skipped": "Items vom Typ Binär werden nicht gelesen ({items}).",
   "datasources.reason.graph.incomplete": "Das Lesen endete vorzeitig. Der Graph enthält das bis dahin Gelesene.",
+  "datasources.reason.graph.snapshot_levels_gone": "Der Snapshot zeigt die Gruppen nach Label: Die Communities oder Komponenten lagen nicht mehr vor. Bilde die Gruppen im Dashboard neu und erstell den Snapshot noch einmal.",
+  "datasources.reason.graph.snapshot_levels_forbidden": "Der Snapshot zeigt die Gruppen nach Label: Communities und Komponenten brauchen Abfragerechte auf der Datenquelle.",
+  "datasources.reason.graph.snapshot_levels_unsuitable": "Der Snapshot zeigt die Gruppen nach Label: Das Ergebnis lässt sich nicht nach den Ebenen der Ansicht teilen.",
+  "datasources.reason.graph.snapshot_filters_unsupported": "Der Snapshot enthält von diesem Graphen nichts: Das Panel blendet Knoten nach einer Lebensdauer oder einer als Zeit gelesenen Eigenschaft aus, und das geht bei großen Ergebnissen noch nicht.",
   "datasources.reason.graph.result_gone": "Dieses Ergebnis liegt nicht mehr auf dem Server. Führe die Abfrage erneut aus.",
   "datasources.reason.graph.hold_busy": "Der Speicher für große Graph-Ergebnisse ist voll. Versuch es später.",
   "datasources.reason.graph.draw_budget": "{nodes} Knoten passen nicht auf die Fläche, frei sind {max}. Teile die Gruppe weiter auf.",
@@ -1114,7 +1119,7 @@
   "datasources.reason.graph.level_invalid": "Diese Gruppierung geht nicht. Prüfe die Ebenen.",
   "datasources.reason.graph.property_unsuitable": "„{key}“ hat fast nur verschiedene Werte und ergibt keine brauchbaren Gruppen.",
   "datasources.reason.graph.filter_invalid": "Die Filter sind ungültig.",
-  "datasources.reason.graph.filter_unsupported": "Kantenfilter und formatierte Zeitfilter gehen hier noch nicht.",
+  "datasources.reason.graph.filter_unsupported": "Lebensdauern und aus anderen Werten gelesene Zeiten gehen hier noch nicht.",
   "datasources.reason.graph.search_invalid": "Gib einen Suchtext ein, nicht zu lang.",
   "datasources.reason.settings.tls_pin_unsupported": "Diese Art prüft Zertifikate mit ihrem eigenen Treiber und kann nicht einem einzelnen Zertifikat vertrauen.",
   "datasources.reason.settings.tls_pin_invalid": "Ein Fingerabdruck hat 64 Hex-Ziffern.",
@@ -1155,5 +1160,6 @@
   "datasources.reason.proxy.not_http": "Die Adresse antwortet nicht als HTTP-Proxy. Prüfe den Anfang der Adresse.",
   "datasources.reason.proxy.not_socks": "Der Proxy antwortet nicht als SOCKS5. Prüfe den Anfang der Adresse: vielleicht http://.",
   "datasources.reason.proxy.bad_answer": "Die Antwort des Proxys ließ sich nicht lesen.",
-  "datasources.reason.proxy.connection_lost": "Die Verbindung zum Proxy ist abgebrochen."
+  "datasources.reason.proxy.connection_lost": "Die Verbindung zum Proxy ist abgebrochen.",
+  "datasources.reason.graph.level_forbidden": "Community- und Komponenten-Ebenen brauchen das Recht, Abfragen auf dieser Datenquelle auszuführen."
 }

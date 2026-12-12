@@ -16,7 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { TimeRange } from "../../api/generated/shapes";
+import type { PanelNotice, TimeRange } from "../../api/generated/shapes";
 import { Button, buttonClass } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/Notice";
@@ -49,6 +49,7 @@ import { errorsOf, type TargetOutcome } from "../dashboards/results";
 import { isRelative, type TextRange, toStoredAbsolute } from "../dashboards/timeRange";
 import { Dialog } from "../dashboards/ui/Dialog";
 import { PANEL_DATA_KEY } from "../dashboards/usePanelResults";
+import { noticeText } from "../datasources/reasons";
 import {
   createPublicLink,
   createSnapshot,
@@ -1021,15 +1022,20 @@ function SnapshotTab({
   const publicBlocked = limits.block !== undefined;
   // Without the right to share inside the organization only a public snapshot is left.
   const [isPublic, setIsPublic] = useState(!canInternal && !publicBlocked);
-  const [made, setCreated] = useState<{ share: Share; url: string | null } | null>(null);
+  const [made, setCreated] = useState<{
+    share: Share;
+    url: string | null;
+    notices: PanelNotice[];
+  } | null>(null);
   // Revoked since: the form is back, as if nothing had been made.
   const created = made !== null && revoked.includes(shareOf(made.share).id) ? null : made;
   const createRef = useFocusAfterRevoke(made !== null && created === null);
   const blocked = isPublic ? publicBlocked : !canInternal;
   const withoutResult = usePanelsWithoutResult(orgId, dashboard.id, panels);
+  const titleOf = (title: string) => (title === "" ? t("sharing.snapshot.untitledPanel") : title);
   const empty = panels
     .filter((panel) => withoutResult.has(panel.id))
-    .map((panel) => (panel.title === "" ? t("sharing.snapshot.untitledPanel") : panel.title));
+    .map((panel) => titleOf(panel.title));
 
   // Open groups left closed so the snapshot fits (board Graph087, frame 16), by panel id.
   const [closed, setClosed] = useState<Record<string, string[]>>({});
@@ -1048,9 +1054,9 @@ function SnapshotTab({
         // Large graphs keep what their canvas draws now (D19).
         graphViews: graphViewsOf(queryClient, orgId, dashboard.id, shut, isPublic),
       }),
-    onSuccess: async ({ snapshot, token }) => {
+    onSuccess: async ({ snapshot, token, notices }) => {
       const url = token === undefined ? null : publicUrl("snapshot", token);
-      setCreated({ share: { kind: "snapshot", orgId, snapshot }, url });
+      setCreated({ share: { kind: "snapshot", orgId, snapshot }, url, notices: notices ?? [] });
       await queryClient.invalidateQueries({ queryKey: [SHARING_KEY] });
       showToast({
         message: t("sharing.snapshot.created", { size: bytesText(snapshot.sizeBytes, language) }),
@@ -1085,6 +1091,15 @@ function SnapshotTab({
           }
         />
         {snapshot.public ? <p className="share-once">{t("sharing.public.once")}</p> : null}
+        {created.notices.map(({ panelId, notice }) => (
+          // A view kept by label instead of its own levels says why (board Graph087, frame 28).
+          <Notice key={panelId}>
+            {t("sharing.snapshot.keptAs", {
+              panel: titleOf(panels.find((p) => p.id === panelId)?.title ?? ""),
+              reason: noticeText(t, notice),
+            })}
+          </Notice>
+        ))}
         <ul className="share-facts">
           <li>{fixedRangeText(snapshot.timeRange, dateLocale, timeZone)}</li>
           <li>
