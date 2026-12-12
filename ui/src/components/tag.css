@@ -27,6 +27,40 @@
    * The remove button: the icon alone, in the tag's text color. Its focus ring is the page's
    * neutral one (base.css), only from the keyboard.
    */
+  /*
+   * A tag that can be chosen (a toggle button): the same pill, with a hover tint; chosen, a quiet
+   * neutral fill and a stronger weight and text color, never an accent frame or a glow.
+   */
+  .tag--selectable {
+    font: inherit;
+    font-size: var(--font-size-2xs);
+    cursor: pointer;
+  }
+
+  .tag--selectable:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+
+  .tag--selectable[aria-pressed="true"] {
+    background: var(--bg-active);
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* Disabled: no hover and no pointer; muted text, never opacity (it would fail AA). */
+  .tag--selectable:disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  @media (forced-colors: active) {
+    .tag--selectable[aria-pressed="true"] {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+
   .tag__remove {
     display: inline-grid;
     place-items: center;

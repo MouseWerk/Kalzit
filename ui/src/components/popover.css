@@ -21,6 +21,10 @@
     box-shadow: var(--shadow-menu);
   }
 
+  .popover--wide {
+    width: min(var(--size-popover-wide), calc(100vw - var(--space-4)));
+  }
+
   .popover__title {
     font-size: var(--font-size-md);
   }

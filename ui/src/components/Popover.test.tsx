@@ -45,6 +45,29 @@ function Level() {
   );
 }
 
+/** A wide popover with a hidden heading, lined up with its button's start or end. */
+function Placed({ align }: { align: "start" | "end" }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={ref} type="button">
+        Filter
+      </button>
+      <Popover
+        open
+        onClose={() => {}}
+        anchorRef={ref}
+        title="Filter: Status"
+        align={align}
+        size="wide"
+        hideTitle
+      >
+        <p>Text</p>
+      </Popover>
+    </>
+  );
+}
+
 describe("Popover", () => {
   it("opens as a dialog named by its heading, which takes focus", async () => {
     const user = userEvent.setup();
@@ -98,5 +121,26 @@ describe("Popover", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mehr" }));
     await user.tab();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("lines up with its button's start or end, is wide on request, and may hide its heading", () => {
+    const anchorAt = new DOMRect(100, 40, 80, 24);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(() => anchorAt);
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
+    const { unmount } = render(<Placed align="start" />);
+    const popover = screen.getByRole("dialog", { name: "Filter: Status" });
+    expect(popover.className).toBe("popover popover--wide");
+    expect(popover.style.left).toBe("100px");
+    const heading = screen.getByRole("heading", { name: "Filter: Status" });
+    expect(heading.className).toBe("popover__title visually-hidden");
+    expect(document.activeElement).toBe(heading);
+    unmount();
+    render(<Placed align="end" />);
+    // The end on the button's end: 180 - 200, kept inside the window's edge.
+    expect(screen.getByRole("dialog").style.left).toBe("8px");
+    rect.mockRestore();
+    width.mockRestore();
   });
 });

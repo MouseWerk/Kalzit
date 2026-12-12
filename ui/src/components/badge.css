@@ -33,6 +33,24 @@
     font-weight: var(--font-weight-regular);
   }
 
+  /* A state that is a problem: a tinted fill with its word, never a colored frame. */
+  .badge.badge--danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+  }
+
+  .badge.badge--warning {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+  }
+
+  /* Forced colors drop the fills: a frame keeps the pill's edge, the word keeps its meaning. */
+  @media (forced-colors: active) {
+    .badge {
+      border: var(--border-width) solid CanvasText;
+    }
+  }
+
   /* A state on a card's title line (the second factor's "Aktiv"): framed, on the surface. */
   .badge.badge--outlined {
     padding: var(--space-half) var(--space-2);

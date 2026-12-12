@@ -28,6 +28,21 @@
     gap: var(--space-1);
   }
 
+  /* A field of several controls (FieldGroup): a fieldset without its own frame. */
+  .field--group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* The legend sits in the grid like a label, not on the (absent) frame. */
+  .field--group > legend {
+    float: inline-start;
+    width: 100%;
+    padding: 0;
+  }
+
   .field__label {
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);

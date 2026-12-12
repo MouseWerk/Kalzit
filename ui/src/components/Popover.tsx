@@ -29,6 +29,18 @@ export interface PopoverProps {
   headingLevel?: 2 | 3 | 4 | 5 | 6;
   /** Its id, for the button's `aria-controls`; generated when left out. */
   id?: string | undefined;
+  /**
+   * Which edge of the button it lines up with: the end (default, for buttons at a row's end) or
+   * the start (for filter chips and fields at a row's start).
+   */
+  align?: "start" | "end";
+  /** `wide` for a popover with a form row or a short list of choices side by side. */
+  size?: "medium" | "wide";
+  /**
+   * The heading only for screen readers, where the button's own words already stand above the
+   * box (a filter's chip). It still names the box and takes focus.
+   */
+  hideTitle?: boolean;
   children: ReactNode;
 }
 
@@ -46,6 +58,9 @@ export function Popover({
   title,
   headingLevel = 3,
   id,
+  align = "end",
+  size = "medium",
+  hideTitle = false,
   children,
 }: PopoverProps) {
   const generated = useId();
@@ -75,7 +90,8 @@ export function Popover({
     const at = anchor.getBoundingClientRect();
     const width = box.offsetWidth;
     const height = box.offsetHeight;
-    const left = Math.max(EDGE, Math.min(at.right - width, window.innerWidth - width - EDGE));
+    const wanted = align === "start" ? at.left : at.right - width;
+    const left = Math.max(EDGE, Math.min(wanted, window.innerWidth - width - EDGE));
     const below = at.bottom + EDGE / 2;
     const top =
       below + height > window.innerHeight - EDGE
@@ -127,7 +143,7 @@ export function Popover({
       id={id ?? generated}
       role="dialog"
       aria-labelledby={titleId}
-      className="popover"
+      className={size === "wide" ? "popover popover--wide" : "popover"}
       // Focusable, so a click on its text keeps focus inside instead of closing it.
       tabIndex={-1}
       onBlur={(event) => {
@@ -138,7 +154,12 @@ export function Popover({
         }
       }}
     >
-      <Heading className="popover__title" id={titleId} ref={titleRef} tabIndex={-1}>
+      <Heading
+        className={hideTitle ? "popover__title visually-hidden" : "popover__title"}
+        id={titleId}
+        ref={titleRef}
+        tabIndex={-1}
+      >
         {title}
       </Heading>
       {children}

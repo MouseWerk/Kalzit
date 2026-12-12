@@ -25,10 +25,38 @@
     background: var(--bg-hover);
   }
 
-  /* Selected tab: neutral tint and weight, no underline in the accent color. */
-  .tabs__tab[aria-selected="true"] {
+  /* A tab that is a link (TabLinks): no underline. */
+  a.tabs__tab {
+    text-decoration: none;
+  }
+
+  /*
+   * Selected tab, or the current page of tabs that are links: neutral tint and weight, no
+   * underline in the accent color.
+   */
+  .tabs__tab:is([aria-selected="true"], [aria-current="page"]) {
     background: var(--bg-active);
     font-weight: var(--font-weight-semibold);
+  }
+
+  /* A tab that cannot be chosen now: muted, no hover, no pointer. */
+  .tabs__tab:disabled {
+    background: transparent;
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  /* The small size for a pane's or a drawer's tabs in a dense area. */
+  .tabs--small .tabs__tab {
+    padding: var(--space-half) var(--space-2);
+    font-size: var(--font-size-sm);
+  }
+
+  @media (forced-colors: active) {
+    .tabs__tab:is([aria-selected="true"], [aria-current="page"]) {
+      background: Highlight;
+      color: HighlightText;
+    }
   }
 
   /*

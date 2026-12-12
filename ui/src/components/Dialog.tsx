@@ -216,6 +216,88 @@ export function DialogText({
   );
 }
 
+export interface FormDialogProps {
+  title: string;
+  /** The fields; the first one takes focus unless one carries `data-autofocus`. */
+  children: ReactNode;
+  /** The submit button's word: the action itself ("Erstellen", "Speichern"), never "OK". */
+  submitLabel: string;
+  /** Called on the submit button and on Enter in a field; the dialog prevents the page load. */
+  onSubmit: () => void;
+  onClose: () => void;
+  open?: boolean | undefined;
+  size?: DialogSize | undefined;
+  /** While the request runs: the submit button shows it is busy and answers no clicks. */
+  busy?: boolean | undefined;
+  /** An error from the last attempt that belongs to no single field, shown above the buttons. */
+  error?: ReactNode;
+  /** The safe way out; "Cancel" when left out. */
+  cancelLabel?: string | undefined;
+  /** A delete or discard as the submit: the danger button instead of the primary one. */
+  danger?: boolean | undefined;
+  /** The id of a text that describes the dialog (read after the title). */
+  describedBy?: string | undefined;
+  initialFocus?: RefObject<HTMLElement | null> | undefined;
+  /** Extra class on the dialog box, for the content's own layout. */
+  className?: string | undefined;
+}
+
+/**
+ * A dialog that is one form: fields in the body, Cancel and the submit button in the bar (one
+ * primary action, its word the action). Enter in a field submits; each field says its own error
+ * (Field's `error`), and `error` holds only what belongs to no field. Escape and Back keep typed
+ * input; Cancel and the close button discard it.
+ */
+export function FormDialog({
+  title,
+  children,
+  submitLabel,
+  onSubmit,
+  onClose,
+  open = true,
+  size = "small",
+  busy = false,
+  error,
+  cancelLabel,
+  danger = false,
+  describedBy,
+  initialFocus,
+  className,
+}: FormDialogProps) {
+  const { t } = useI18n();
+  const empty = error === undefined || error === null || error === false || error === "";
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onClose}
+      size={size}
+      describedBy={describedBy}
+      initialFocus={initialFocus}
+      className={className}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) {
+          onSubmit();
+        }
+      }}
+      footer={
+        <>
+          <Button type="button" onClick={onClose}>
+            {cancelLabel ?? t("common.dialog.cancel")}
+          </Button>
+          <Button type="submit" variant={danger ? "danger" : "primary"} loading={busy}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    >
+      {children}
+      <FormAlert>{empty ? null : error}</FormAlert>
+    </Dialog>
+  );
+}
+
 export interface ConfirmDialogProps {
   title: string;
   children: ReactNode;
