@@ -609,5 +609,5 @@
   "panels.interplay.what.slices.other": "{count} Segmente",
   "panels.interplay.chooseRow": "Zeile {row} wählen",
   "panels.interplay.chooseColumn": "Wählen",
-  "panels.interplay.editor.title": "Zusammenspiel"
+  "panels.interplay.editor.title": "Verknüpfte Panels"
 }

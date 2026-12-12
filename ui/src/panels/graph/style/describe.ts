@@ -56,7 +56,7 @@ export function scopeText(t: Translate, scope: string, kind: RuleKind): string {
   return t(kind === "nodes" ? "graphStyle.scope.allNodes" : "graphStyle.scope.allEdges");
 }
 
-/** One target with its value: "Icon user", "Abzeichen „Top“", "Breite 3". */
+/** One target with its value: "Icon user", "Badge „Top“", "Breite 3". */
 export function targetText(
   t: Translate,
   key: keyof NodeTargets | keyof EdgeTargets,
@@ -107,7 +107,7 @@ export function thenText(t: Translate, rule: StyleRule<NodeTargets | EdgeTargets
   return parts.length === 0 ? t("graphStyle.nothingSet") : parts.join(", ");
 }
 
-/** The whole sentence: "Wenn umsatz größer oder gleich 10000 (Kunde), dann Abzeichen „Top“". */
+/** The whole sentence: "Wenn umsatz größer oder gleich 10000 (Kunde), dann Badge „Top“". */
 export function ruleSentence(
   t: Translate,
   rule: StyleRule<NodeTargets | EdgeTargets>,

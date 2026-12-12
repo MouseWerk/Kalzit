@@ -93,6 +93,8 @@ describe("catalogs", () => {
       "Name",
       "Dashboard",
       "Panel",
+      // A small sign on a node or edge in a graph style (owner decision T11, docs/glossary.md).
+      "Badge",
       // A context menu's kind line: the panel type follows, or the dashboard's folder.
       "Panel · {type}",
       "Dashboard · {folder}",
