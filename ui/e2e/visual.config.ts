@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { baselineDir } from "./visual/baselines";
+import { KIT_WIDTHS, kitProject } from "./visual/kitGallery";
 import { VISUAL_NOW } from "./visual/stage";
 import { COMPARISON, screensAt, WIDTHS } from "./visual/variants";
 
@@ -77,6 +78,25 @@ export default defineConfig({
       dependencies: ["setup"],
       testMatch: /screens\.visual\.ts$/,
       grep: screensAt(width),
+      use: {
+        viewport: { width: width.width, height: width.height },
+        deviceScaleFactor: width.scale,
+        isMobile: false,
+      },
+      expect: {
+        timeout: 15_000,
+        toMatchSnapshot: COMPARISON,
+        toHaveScreenshot: {
+          ...SCREENSHOT,
+          scale: width.scale === 2 ? ("device" as const) : ("css" as const),
+        },
+      },
+    })),
+    // The kit gallery (visual/kitGallery.ts): three widths, the project name says which.
+    ...KIT_WIDTHS.map((width) => ({
+      name: kitProject(width),
+      dependencies: ["setup"],
+      testMatch: /kitGallery\.visual\.ts$/,
       use: {
         viewport: { width: width.width, height: width.height },
         deviceScaleFactor: width.scale,

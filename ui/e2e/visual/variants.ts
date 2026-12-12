@@ -102,8 +102,11 @@ export const slug = (name: string) =>
     .replace(/^-|-$/g, "")
     .toLowerCase();
 
-/** The baseline of a screen in a theme at a width: `<width>/<screen>--<theme>.png`. */
-export const shotName = (width: Width, screen: string, theme: Theme): string[] => [
+/**
+ * The baseline of a screen in a theme at a width: `<width>/<screen>--<theme>.png`. The theme is
+ * light or dark, or one of the further themes of the kit gallery (kitGallery.ts).
+ */
+export const shotName = (width: Width, screen: string, theme: string): string[] => [
   width.name,
   `${slug(screen)}--${theme}.png`,
 ];

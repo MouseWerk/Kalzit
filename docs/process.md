@@ -167,6 +167,15 @@ baseline (`ui/e2e/visual.config.ts`). The screens are the pages of the UI sweep
 (`ui/e2e/sweep/pages.ts`, held against the router, so a new route is photographed too), the
 four setup steps and Explore with each result shape.
 
+- **The kit gallery.** A page with every component of the UI kit in every state
+  (`ui/src/kitGallery`, board KitCss087 frame 13) is photographed per group of components in light
+  and dark at 360, 1280 and 1280@2x, and at 1280 once in each further theme
+  (`ui/e2e/visual/kitGallery.visual.ts`; hover, focus, open parts and sorting by steps). It also has
+  an axe check (`ui/e2e/kit-gallery.spec.ts`). It is a small build of its own below `dist/__kit`
+  (served as `/__kit/index.html`), made only when `KALZIT_KIT_GALLERY=1` is set; the e2e and
+  visual builds set it, release builds never, and `ui/scripts/kit-gallery.mjs` fails a build that
+  disagrees with its switch. The app's bundle is the same bytes either way. In development the
+  page is `/src/kitGallery/index.html`.
 - **Where the baselines live.** In their own public repository, `MouseWerk/kalzit-visual`
   (`baselines/<width>/<screen>--<theme>.png`), so Kalzit's history does not carry every version
   of about a thousand pictures. Kalzit pins the commit it compares against in

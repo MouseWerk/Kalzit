@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "../support/test";
 import { baselineDir } from "./baselines";
+import { KIT_WIDTHS, kitPictures } from "./kitGallery";
 import { SCREENS, type Screen } from "./screens";
 import { readSeed, type Seed } from "./seed";
 import {
@@ -174,9 +175,16 @@ test("every baseline of this width belongs to a screen", () => {
     ...SETUP_STEPS,
     ...(width.scale === 1 ? [SETUP_DONE] : []),
   ];
-  const expected = new Set(
-    screens.flatMap((screen) => THEMES.map((theme) => shotName(width, screen, theme)[1])),
-  );
+  // The kit gallery's pictures (kitGallery.visual.ts) share the folders of its widths.
+  const gallery = KIT_WIDTHS.some((candidate) => candidate.name === width.name)
+    ? kitPictures(width).flatMap(({ name, themes }) =>
+        themes.map((theme) => shotName(width, name, theme)[1]),
+      )
+    : [];
+  const expected = new Set([
+    ...screens.flatMap((screen) => THEMES.map((theme) => shotName(width, screen, theme)[1])),
+    ...gallery,
+  ]);
   const present = existsSync(dir) ? readdirSync(dir) : [];
   expect(present.filter((file) => !expected.has(file))).toEqual([]);
 });

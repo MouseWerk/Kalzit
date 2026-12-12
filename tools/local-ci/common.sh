@@ -272,7 +272,9 @@ ui() {
   npm run typecheck
   npm test -- "$TEST_WORKERS"
   if [ "$LEG" = linux ]; then TZ=America/New_York npm test -- "$TEST_WORKERS"; fi
-  npm run build
+  # With the kit gallery (ui/scripts/kit-gallery.mjs), which the e2e and visual runs need; the
+  # app's own bundle, and so the budget below, is the same bytes with it.
+  KALZIT_KIT_GALLERY=1 npm run build
   mark_once ui-build
   npm run budget
 }
@@ -282,19 +284,23 @@ ui() {
 e2e_build() {
   done_once e2e-build && return 0
   ui_install
-  done_once ui-build || (cd "$SRC/ui" && npm run build)
+  done_once ui-build || (cd "$SRC/ui" && KALZIT_KIT_GALLERY=1 npm run build)
   mark_once ui-build
   (cd "$SRC" && cargo build --profile e2e --locked -p kalzit -p kalzit-test-plugin)
   mark_once e2e-build
 }
 
 # The server alone (`-p kalzit --bin kalzit`, the package's own features), as ci.yml and
-# release.yml build it for the packages and the MSI; with the UI build of this leg run. It
-# replaces the e2e build's binary, so a later e2e_build builds again.
+# release.yml build it for the packages and the MSI. Its UI is the release build, without the kit
+# gallery: the leg run's build is used only when it has none (dist/__kit), else the UI is built
+# again without the switch and a later e2e_build makes its own with the gallery. It replaces the
+# e2e build's binary, so a later e2e_build builds again.
 package_build() {
   ui_install
-  done_once ui-build || (cd "$SRC/ui" && npm run build)
-  mark_once ui-build
+  if ! done_once ui-build || [ -e "$SRC/ui/dist/__kit" ]; then
+    (cd "$SRC/ui" && npm run build)
+    rm -f "$STATE_DIR/once-ui-build"
+  fi
   (cd "$SRC" && cargo build --profile e2e --locked -p kalzit --bin kalzit)
   rm -f "$STATE_DIR/once-e2e-build"
 }
