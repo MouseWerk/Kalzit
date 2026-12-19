@@ -142,7 +142,7 @@
   "features/reports/RecipientsField.tsx": 2,
   "features/reports/ReportEditorPage.tsx": 11,
   "features/reports/ReportRunsPage.tsx": 1,
-  "features/reports/ReportsPage.tsx": 3,
+  "features/reports/ReportsPage.tsx": 2,
   "features/security/RecentSignIns.tsx": 1,
   "features/security/SecuritySection.tsx": 3,
   "features/settings/AcmeSection.tsx": 11,

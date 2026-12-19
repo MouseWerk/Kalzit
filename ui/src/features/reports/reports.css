@@ -65,13 +65,10 @@
     line-height: var(--line-height);
   }
 
-  .alert-search.report-search {
-    flex-basis: var(--size-plugins-search);
-    max-width: var(--size-plugins-search);
-  }
-
-  .report-search .input {
-    flex: 1;
+  /* The search's place in the toolbar row; the field and its look are the kit's ListSearch. */
+  .report-search {
+    display: flex;
+    flex: 0 1 var(--size-plugins-search);
     min-width: 0;
   }
 

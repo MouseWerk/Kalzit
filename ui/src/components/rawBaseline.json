@@ -448,8 +448,7 @@
     "input": 6
   },
   "features/reports/ReportsPage.tsx": {
-    "button": 1,
-    "input": 1
+    "button": 1
   },
   "features/reports/shared.tsx": {
     "button": 1

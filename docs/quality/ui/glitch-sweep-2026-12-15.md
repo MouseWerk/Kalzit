@@ -105,7 +105,7 @@ reached); medium = visibly wrong; low = untidy.
 
 | Id | Route and state | Width and theme | Rule | Element | Severity | Proposed fix | Screenshot | Status |
 |---|---|---|---|---|---|---|---|---|
-| GS-23 | reports | 360, 900, 1280, 1500, 2560; light | ring-partial | `label.alert-search.report-search > input.input`: the focus ring leaves out svg.icon beside it: left (20 px) | medium | Draw the ring on the field's box (`:has(:focus-visible)` on the wrapper) and none on the inner input, so it goes round icon and input | `<kz-ci>/glitch-sweep/shots/reports--360-light.png` | not fixed; FB-6 |
+| GS-23 | reports | 360, 900, 1280, 1500, 2560; light | ring-partial | `label.alert-search.report-search > input.input`: the focus ring leaves out svg.icon beside it: left (20 px) | medium | Draw the ring on the field's box (`:has(:focus-visible)` on the wrapper) and none on the inner input, so it goes round icon and input | `<kz-ci>/glitch-sweep/shots/reports--360-light.png` | fixed (#724): the list toolbar of the reports page (reports switch off) uses the kit's `ListSearch`, the magnifier inside the field and the ring round both; its 5 entries are gone from `ui/e2e/glitch-rules.known.json` |
 
 ## FB-7: Shared: shell and kit components
 
