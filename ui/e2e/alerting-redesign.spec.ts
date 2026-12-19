@@ -19,7 +19,8 @@ import { expect, signInOwner, test } from "./support/test";
  * The rebuilt alerting (board Redesign089), behind the alerting switch until the area is done:
  * the tabs in two groups, the rule list with four columns and the rule as a sentence (frame 10,
  * D8), and its states (frame 17); a rule's overview with its history tab and the editor under
- * `/edit` (frame 11, D9, route table 19).
+ * `/edit` (frame 11, D9, route table 19); the editor with three questions, the chart of the
+ * condition and the bar to save (frames 12 and 13, D3, D10 to D12).
  */
 
 let owner: Api;
@@ -260,7 +261,7 @@ test("a rule opens to its overview, with its history as a tab and the editor und
   await page.goto(`/alerting/rules/${ruleId}`);
   await page.getByRole("link", { name: t("alerting.overview.edit") }).click();
   await expect(page).toHaveURL(new RegExp(`/alerting/rules/${ruleId}/edit$`));
-  await expect(page.getByRole("button", { name: t("alerting.editor.save") })).toBeVisible();
+  await expect(page.getByRole("heading", { name: t("alerting.editor.q.when") })).toBeVisible();
 });
 
 test("a viewer reads the overview without edit and is led there from the editor's address", async ({
@@ -334,6 +335,96 @@ for (const width of [360, 390]) {
       await page.goto(`/alerting/rules/${ruleId}/history`);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.waitForLoadState("networkidle").catch(() => undefined);
+      await expectPhoneClean(page, width);
+    });
+  });
+}
+
+test("the editor asks three questions and saves through the bar at the lower edge", async ({
+  page,
+}) => {
+  const sourceId = await optedInSource(unique("Alerting Editor"));
+  const name = unique("Umsatz West, Mittel über Ziel");
+  const ruleId = await createRule(name, sourceId, 300);
+  await enableSwitches(page, "alerting");
+  await signInOwner(page);
+  await page.goto(`/alerting/rules/${ruleId}/edit`);
+
+  for (const question of ["q.when", "q.often", "q.where"] as const) {
+    await expect(
+      page.getByRole("heading", { name: t(`alerting.editor.${question}`) }),
+    ).toBeVisible();
+  }
+  const when = page.getByRole("region", { name: t("alerting.editor.q.when") });
+  await expect(when.getByRole("listitem")).toHaveCount(3);
+  await expect(when).toContainText(
+    t("alerting.editor.yields", { what: t("alerting.editor.shapeWord.frame") }),
+  );
+  await expect(page.getByLabel(t("alerting.editor.notifyAfter"))).toBeVisible();
+  const bar = page.getByRole("region", { name: t("common.saveBar.label") });
+  await expect(bar).toHaveCount(0);
+
+  // The chart of the condition comes with "Jetzt auswerten" (D12).
+  await expect(page.getByText(t("alerting.editor.chart.before"))).toBeVisible();
+  await page.getByRole("button", { name: t("alerting.preview.run") }).click();
+  await expect(page.locator(".rule-chart figcaption")).toContainText(
+    t("alerting.editor.chart.caption"),
+  );
+
+  const limit = page.getByLabel(t("alerting.editor.threshold"));
+  await limit.fill("450");
+  await expect(bar).toContainText(
+    t("common.saveBar.one", { fields: t("alerting.editor.step.condition") }),
+  );
+  await expect(page.locator(".rule-editor__sentence")).toContainText(
+    t("alerting.sentence.op.gt", { value: "450" }),
+  );
+
+  // Leaving asks first; staying keeps the change.
+  await page
+    .getByRole("navigation", { name: t("shell.breadcrumbs") })
+    .getByRole("link", { name })
+    .click();
+  const leave = page.getByRole("dialog");
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: t("common.dialog.cancel") }).click();
+  await expect(page).toHaveURL(new RegExp(`/alerting/rules/${ruleId}/edit$`));
+
+  await bar.getByRole("button", { name: t("common.saveBar.save") }).click();
+  await expect(bar).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel(t("alerting.editor.threshold"))).toHaveValue("450");
+});
+
+test("a new rule has the bar from the start with “Regel anlegen”", async ({ page }) => {
+  await optedInSource(unique("Alerting Neue Regel"));
+  await enableSwitches(page, "alerting");
+  await signInOwner(page);
+  await page.goto("/alerting/rules/new");
+  const bar = page.getByRole("region", { name: t("common.saveBar.label") });
+  await expect(bar.getByRole("button", { name: t("alerting.editor.create") })).toBeVisible();
+  await expect(page.getByRole("switch", { name: t("alerting.editor.active") })).toHaveCount(0);
+});
+
+for (const width of [360, 390]) {
+  test.describe(`the rule editor at ${width} px`, () => {
+    test.use({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+
+    test("fits the phone, with and without the bar to save", async ({ page }) => {
+      const sourceId = await optedInSource(unique("Alerting Editor Telefon"));
+      const ruleId = await createRule(
+        unique("Umsatz West, Mittel über Ziel, Telefon"),
+        sourceId,
+        300,
+      );
+      await enableSwitches(page, "alerting");
+      await signInOwner(page);
+      await page.goto(`/alerting/rules/${ruleId}/edit`);
+      await expect(page.getByRole("heading", { name: t("alerting.editor.q.when") })).toBeVisible();
+      await page.waitForLoadState("networkidle").catch(() => undefined);
+      await expectPhoneClean(page, width);
+      await page.getByLabel(t("alerting.editor.threshold")).fill("450");
+      await expect(page.getByRole("region", { name: t("common.saveBar.label") })).toBeVisible();
       await expectPhoneClean(page, width);
     });
   });

@@ -38,6 +38,7 @@
     "Raised with Redesign089 step 4 (2026-12-14): the catalogs i18n-de-reports to 5,600 and i18n-en-reports to 5,100 bytes, by the rule above (measured 5,254 and 4,758). The preview tab and the runs with their open rows (frames 6 and 7: the preview's states, the files, what the report contains, what happened in a run and what to do per reason) add their texts to the area reports.",
     "Raised with #703 (2026-12-17): the catalogs i18n-de-reports to 6,300 and i18n-en-reports to 5,700 bytes, by the rule above (measured 5,902 and 5,342). Taking over a suspended report (board Redesign089, frame 8: the action, the confirmation that names what changes, its six refusal reasons and the copy note of the suspended report) adds its texts to the area reports.",
     "Raised with Redesign089 step 5 (2026-12-18): the catalogs i18n-de-alerting to 17,500 and i18n-en-alerting to 16,200 bytes, by the rule above (measured 16,611 and 15,338). The rebuilt rule list (board Redesign089, frames 10 and 17, behind the alerting switch) adds its column names, the rule as a short sentence with its functions in words, the route line, the first steps and the list states; they load with the area alerting only.",
+    "Raised with Redesign089 step 7 (2026-12-19): the catalog i18n-de-alerting to 18,500 bytes, by the rule above (measured 17,546; English fits its limit at 16,188). The rebuilt rule editor (board Redesign089, frames 12 and 13, behind the alerting switch) adds its three questions, the functions in words, the shape the query returns, the chart of the condition and the bar to save; they load with the area alerting only.",
     "Raise a limit only in the pull request that needs it, and say why there."
   ],
   "start": 295000,
@@ -47,7 +48,7 @@
     "i18n-de-access": 5700,
     "i18n-de-admin": 18400,
     "i18n-de-ai": 9100,
-    "i18n-de-alerting": 17500,
+    "i18n-de-alerting": 18500,
     "i18n-de-analyses": 4500,
     "i18n-de-analysis": 7600,
     "i18n-de-annotations": 1200,

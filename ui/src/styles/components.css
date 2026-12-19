@@ -804,8 +804,14 @@
         calc(var(--space-2) + env(safe-area-inset-left, 0px));
     }
 
+    /*
+     * The phone's gutter is narrower, and it is the gutter: what reaches to the window's edges
+     * with it (the top bar, the save bar) reaches exactly there, not 8 px past.
+     */
     .shell__main {
-      padding: var(--space-page-top) var(--space-4) var(--space-page-bottom);
+      --space-gutter: var(--space-4);
+
+      padding: var(--space-page-top) var(--space-gutter) var(--space-page-bottom);
     }
   }
 

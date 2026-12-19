@@ -265,12 +265,13 @@ describe("a rule's overview with the alerting switch on (board Redesign089, fram
     expect(await screen.findByRole("heading", { level: 1, name: RULE.name })).toBeTruthy();
   });
 
-  it("opens the editor under …/edit for an editor", async () => {
+  it("opens the editor under …/edit for an editor, with the way back to the overview", async () => {
     open("/alerting/rules/r1/edit", "editor");
-    expect(await screen.findByRole("button", { name: t("alerting.editor.save") })).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: t("alerting.editor.cancel") }).getAttribute("href"),
-    ).toBe("/alerting/rules/r1");
+    expect(await screen.findByRole("heading", { name: t("alerting.editor.q.when") })).toBeTruthy();
+    const crumbs = screen.getByRole("navigation", { name: t("shell.breadcrumbs") });
+    expect(within(crumbs).getByRole("link", { name: RULE.name }).getAttribute("href")).toBe(
+      "/alerting/rules/r1",
+    );
   });
 
   it("shows the rule's history as its own tab, and sends the organization's history there", async () => {
