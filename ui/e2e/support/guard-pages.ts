@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import type { SweepPage } from "../sweep/pages";
 import { baseUrl } from "./api";
+import { fixGuardClock } from "./guard-clock";
 import type { Known } from "./layout-rules";
 import { readRouteSeed } from "./routeSeed";
 import { signInOwner } from "./test";
@@ -19,8 +20,9 @@ export function readKnown(file: string): Known[] {
 }
 
 /**
- * Opens a sweep page at the given width, signed in as the owner (English), or in a context of
- * its own for the pages before sign-in. Returns the page and a function that closes what it
+ * Opens a sweep page at the given width (and height, 900 px unless given), signed in as the owner
+ * (English), or in a context of its own for the pages before sign-in, made with `context` (the
+ * phone context of the test's own page). Returns the page and a function that closes what it
  * opened.
  */
 export async function openSweepPage(
@@ -28,21 +30,25 @@ export async function openSweepPage(
   browser: Browser,
   one: SweepPage,
   width: number,
+  options: { height?: number; context?: BrowserContextOptions } = {},
 ): Promise<{ opened: Page; close: () => Promise<void> }> {
   const { world, extras } = readRouteSeed();
+  const height = options.height ?? 900;
   let opened = page;
   let close = async () => {};
   if (one.signedOut === true) {
     const context = await browser.newContext({
+      ...options.context,
       baseURL: baseUrl(),
       locale: "en-US",
       reducedMotion: "reduce",
-      viewport: { width, height: 900 },
+      viewport: { width, height },
     });
+    await fixGuardClock(context);
     opened = await context.newPage();
     close = () => context.close();
   } else {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     await signInOwner(page, "en");
   }
   await one.prepare?.(opened, world);

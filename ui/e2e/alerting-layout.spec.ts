@@ -387,3 +387,82 @@ test.describe("the rule editor at 1440 px", () => {
     expect(Math.abs((form?.y ?? 0) - (side?.y ?? 100))).toBeLessThan(1);
   });
 });
+
+/**
+ * The history's time axis (M-29 of the phone audit, 18 Dec 2026): its labels are as wide as the
+ * time of day makes them, and at 360 px the last one once stood past the window, so the page
+ * scrolled sideways in the afternoon only. Here the clock stands at the widest labels ("11:58 AM"
+ * ... "now", "11:58" ... "jetzt") and the history holds one instance, so the axis shows: its first
+ * label starts at its left edge, its last ends at its right one, none reaches past it, and the
+ * page does not scroll sideways.
+ */
+const WIDE_LABELS = Date.UTC(2026, 5, 18, 11, 58, 0);
+
+for (const variant of [
+  { locale: "en-US", language: "en" },
+  { locale: "de-DE", language: "de" },
+] as const) {
+  for (const width of [360, 390]) {
+    test.describe(`the history's time axis at ${width} px, ${variant.language}`, () => {
+      test.use({
+        viewport: { width, height: 800 },
+        locale: variant.locale,
+        isMobile: true,
+        hasTouch: true,
+      });
+
+      test("keeps its labels inside, the first and the last at its ends", async ({ page }) => {
+        await signInOwner(page, variant.language);
+        await page.clock.setFixedTime(WIDE_LABELS);
+        await page.route(/\/api\/orgs\/[^/]+\/alerting\/history(\?|$)/, (route) =>
+          route.fulfill({
+            json: {
+              items: [
+                {
+                  id: "axis-1",
+                  ruleId,
+                  ruleName,
+                  fingerprint: "axis",
+                  labels: {},
+                  kind: "transition",
+                  fromState: "ok",
+                  toState: "firing",
+                  value: 1,
+                  at: WIDE_LABELS - 3 * 3_600_000,
+                },
+              ],
+            },
+          }),
+        );
+        await page.goto("/alerting/history");
+        const axis = page.locator(".alert-timeline__axis");
+        await expect(axis).toBeVisible();
+        const boxes = await axis.evaluate((element) => {
+          const own = element.getBoundingClientRect();
+          return {
+            left: own.left,
+            right: own.right,
+            labels: [...element.children]
+              .filter((label) => label.getClientRects().length > 0)
+              .map((label) => {
+                const box = label.getBoundingClientRect();
+                return { text: label.textContent ?? "", left: box.left, right: box.right };
+              }),
+          };
+        });
+        expect(boxes.labels.length).toBeGreaterThanOrEqual(2);
+        for (const label of boxes.labels) {
+          expect(label.left, label.text).toBeGreaterThanOrEqual(boxes.left - 0.5);
+          expect(label.right, label.text).toBeLessThanOrEqual(boxes.right + 0.5);
+        }
+        const first = boxes.labels[0];
+        const last = boxes.labels.at(-1);
+        expect(first?.text).toMatch(/11:58/);
+        expect(last?.text).toBe(t("alerting.history.now", {}, variant.language));
+        expect(Math.abs((first?.left ?? 0) - boxes.left)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs((last?.right ?? 0) - boxes.right)).toBeLessThanOrEqual(0.5);
+        await expectListFits(page);
+      });
+    });
+  }
+}

@@ -980,12 +980,45 @@
     align-items: center;
   }
 
+  /*
+   * The axis' first label starts at its left edge and "now" ends at its right one; the labels in
+   * between give way when the axis is too narrow for all five (their text is as wide as the time
+   * of day makes it), so no label reaches past the axis (M-29 of the phone audit).
+   */
   .alert-timeline__axis {
     display: flex;
+    container-type: inline-size;
     justify-content: space-between;
+    gap: var(--space-2);
     margin-top: var(--space-2);
     color: var(--text-muted);
     font-size: var(--font-size-2xs);
+    white-space: nowrap;
+  }
+
+  @container (width < 22rem) {
+    .alert-timeline__axis > :nth-child(even) {
+      display: none;
+    }
+  }
+
+  @container (width < 12rem) {
+    .alert-timeline__axis > :nth-child(3) {
+      display: none;
+    }
+  }
+
+  /* On a phone a timeline row is its name above its strip, so the strip and its axis get the
+     page's width rather than what the name column leaves. */
+  @media (width < 48rem) {
+    .alert-timeline__row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+
+    .alert-timeline__row[aria-hidden="true"] > :first-child {
+      display: none;
+    }
   }
 
   /* The badge in a panel's header: the state as a word in a tinted pill, or a quiet bell. */

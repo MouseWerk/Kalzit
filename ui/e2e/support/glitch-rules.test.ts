@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { grownAgainst, listCounts, MAIN_BASE, onMain } from "../../src/test/mainBase";
 import {
   GLITCH_WIDTHS,
   judgeGlitch,
@@ -361,5 +362,25 @@ describe("glitch-rules.known.json", () => {
       expect(GLITCH_WIDTHS as readonly number[]).toContain(entry.width);
       expect(entry.reason.trim()).not.toBe("");
     }
+  });
+
+  it("only shrinks against main: no more entries in all and per rule", (context) => {
+    // Before the phone split (audit #712) main's list held other widths and the desktop tests
+    // opened elsewhere, so the comparison starts with main's first phone list.
+    const phone = onMain("ui/e2e/phone-rules.known.json");
+    const main = onMain("ui/e2e/glitch-rules.known.json");
+    for (const one of [phone, main]) {
+      if (typeof one !== "string") {
+        if (one.fail) {
+          expect.fail(one.reason);
+        }
+        context.skip(one.reason);
+        return;
+      }
+    }
+    expect(
+      grownAgainst(listCounts(known), listCounts(JSON.parse(main as string) as Known[])),
+      `The list may only shrink against ${MAIN_BASE}: fix a new finding instead of listing it`,
+    ).toEqual([]);
   });
 });

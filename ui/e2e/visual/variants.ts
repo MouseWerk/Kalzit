@@ -1,17 +1,23 @@
 /**
- * The widths every screen is compared at, each in light and dark: a phone, a laptop, a large
- * monitor and an ultrawide one, and the laptop once more at twice the device scale. The name is
- * the Playwright project and the folder of its baselines.
+ * The widths every screen is compared at, each in light and dark: a phone, an iPhone in a phone
+ * context, a laptop, a large monitor and an ultrawide one, and the laptop once more at twice the
+ * device scale. The name is the Playwright project and the folder of its baselines.
  */
 export interface Width {
   name: string;
   width: number;
   height: number;
   scale: 1 | 2;
+  /**
+   * In a phone context (touch, mobile viewport), so the `pointer: coarse` styles show (phone
+   * audit of 18 Dec 2026, gate item 3).
+   */
+  phone?: true;
 }
 
 export const WIDTHS: readonly Width[] = [
   { name: "360", width: 360, height: 780, scale: 1 },
+  { name: "390", width: 390, height: 844, scale: 1, phone: true },
   { name: "1280", width: 1280, height: 800, scale: 1 },
   { name: "2560", width: 2560, height: 1440, scale: 1 },
   { name: "3440", width: 3440, height: 1440, scale: 1 },

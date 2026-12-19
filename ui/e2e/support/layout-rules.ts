@@ -25,6 +25,21 @@
  *
  * How to add a rule: measure what it needs in `measureLayout`, judge it in `judge`, give the
  * rule a name in RULES and a unit test with boxes that break it and boxes that keep it.
+ *
+ * The phone rules (audit of 18 Dec 2026, docs/quality/ui/mobile-2026-12/findings.md, "Gate") need
+ * no marks: `measurePhone` looks at the whole page in a phone context (`isMobile`, `hasTouch`, so
+ * the `pointer: coarse` styles apply) and `judge` judges them as the others:
+ * - `page-overflow-x`: the document or the main area scrolls sideways, or an element reaches past
+ *   the window's side with no box around it that clips it.
+ * - `tabs-cut`: a row of tabs or a segmented control whose content is wider than its box, or with
+ *   an item cut by its edge or the window's.
+ * - `tap-target`: a visible control under 44 x 44 px (a check box or radio counts with its label).
+ *   Links in running text and controls inside a data grid are left out.
+ * - `field-zoom`: a text field, select or editor with text under 16 px (iOS zooms in on focus).
+ * - `table-sideways`: a table wider than the box it stands in (or the window), unless it is a data
+ *   grid (`[data-grid]`, `role="grid"`), which keeps its columns and scrolls.
+ * - `popup-outside-viewport` also judges sheets drawn over the page, and lists (`role="listbox"`,
+ *   `role="menu"`) laid over the page without a mark, such as search results.
  */
 
 export const RULES = [
@@ -38,6 +53,14 @@ export const RULES = [
   "sheet-under-sticky",
   "panel-cut-off",
   "pane-top-hidden",
+  // The phone rules, judged here, measured by `measurePhone`; glitch-rules.spec.ts runs them on a
+  // phone, with a list of their own (phone-rules.known.json).
+  "page-overflow-x",
+  "tabs-cut",
+  "tap-target",
+  "tap-target-tiny",
+  "field-zoom",
+  "table-sideways",
   // Judged in frame-rules.ts, by focus-rings.spec.ts and frames.spec.ts with lists of their own.
   "ring-clipped",
   "box-outside-frame",
@@ -55,11 +78,68 @@ export const RULES = [
 ] as const;
 export type Rule = (typeof RULES)[number];
 
+/** The phone rules, measured by `measurePhone`, with their list keyed by element. */
+export const PHONE_RULES: readonly Rule[] = [
+  "page-overflow-x",
+  "tabs-cut",
+  "tap-target",
+  "tap-target-tiny",
+  "field-zoom",
+  "table-sideways",
+];
 /**
- * The widths the rules run at: a phone, a tablet, a small window (where settings rows wrap), a
- * laptop, 1500 (a laptop at 125 %, the owner's own width) and a large monitor.
+ * Phone rules whose entries stay keyed by page and width as in `ratchet`, not by element: what
+ * widens a page is a page's own matter, and one entry must not let every other page overflow.
  */
-export const WIDTHS = [360, 768, 900, 1280, 1500, 2560] as const;
+export const PAGE_KEYED_RULES: readonly Rule[] = ["page-overflow-x"];
+/**
+ * Rules that may have no known entry: any finding fails at once. `page-overflow-x`: no page may
+ * scroll sideways on a phone (the audit of 18 Dec 2026 found none; the alert history's time axis,
+ * M-29, was the one the first phone run found, fixed in the same change).
+ */
+export const BLOCKING_RULES: readonly Rule[] = ["page-overflow-x"];
+
+/**
+ * The widths the rules run at: two phones, a tablet, a small window (where settings rows wrap), a
+ * laptop, 1500 (a laptop at 125 %, the owner's own width) and a large monitor. The phones run in a
+ * phone context (PHONE_CONTEXT) at their own heights (PHONE_VIEWPORTS), the rest on a desktop.
+ */
+export const WIDTHS = [360, 390, 768, 900, 1280, 1500, 2560] as const;
+
+/** Two phones: a small Android phone and an iPhone (audit of 18 Dec 2026). */
+export const PHONE_VIEWPORTS = [
+  { width: 360, height: 780 },
+  { width: 390, height: 844 },
+] as const;
+export const PHONE_WIDTHS: readonly number[] = PHONE_VIEWPORTS.map((one) => one.width);
+/**
+ * A phone's browser context: touch and a mobile viewport, so `pointer: coarse` and
+ * `hover: none` match as on a real phone. Set per test (`test.use`), since a context keeps it.
+ */
+export const PHONE_CONTEXT = { isMobile: true, hasTouch: true } as const;
+/** The height of a phone width's viewport. */
+export function phoneHeight(width: number): number {
+  const phone = PHONE_VIEWPORTS.find((one) => one.width === width);
+  if (phone === undefined) {
+    throw new Error(`${width} px is not a phone width (PHONE_VIEWPORTS)`);
+  }
+  return phone.height;
+}
+
+/** The smallest tap target on touch, both ways (boards Redesign089 frame 9, Start089 frame 13). */
+export const TAP_TARGET_PX = 44;
+/**
+ * Below this a target is hard to hit at all (WCAG 2.5.8's minimum): `tap-target-tiny`, a rule of
+ * its own, so a 32 px control that shrinks to 20 px is a new finding, not the same entry.
+ */
+export const TAP_TARGET_TINY_PX = 24;
+/** The smallest text in a form field on touch: below it iOS Safari zooms in on focus. */
+export const FIELD_TEXT_PX = 16;
+/**
+ * What marks a data grid, whose table keeps its columns and scrolls sideways on a phone (query
+ * results, decision D2): its controls are not judged as tap targets either.
+ */
+export const DATA_GRID = '[data-grid], [role="grid"], [role="treegrid"]';
 
 export interface Box {
   x: number;
@@ -131,6 +211,9 @@ export interface MeasuredSheet {
    * top at the middle of the overlap (the browser's own hit test, which follows the stacking).
    */
   stickies: { element: string; box: Box; sheetOnTop: boolean }[];
+  /** Drawn over the page (fixed, absolute or in the top layer), not docked in its flow. */
+  overlay: boolean;
+  viewport: { width: number; height: number };
 }
 
 export interface MeasuredPanel {
@@ -151,6 +234,57 @@ export interface MeasuredPane {
   visible: Box;
 }
 
+/** The page or an element in it that reaches past the window's side (phone rule). */
+export interface MeasuredOverflow {
+  kind: "overflow";
+  /** `html` for the document, the main area's name, or the element's. */
+  element: string;
+  /** How far: the document's or main area's sideways scroll, or how far past the window. */
+  overflow: number;
+  what: "document" | "main" | "element";
+  /**
+   * For the document: the element whose right edge sets its scroll width (a hidden text that
+   * escapes a scroller counts too), when there is one.
+   */
+  cause?: string;
+}
+
+/** A row of tabs or a segmented control (phone rule). */
+export interface MeasuredTabs {
+  kind: "tabs";
+  element: string;
+  /** The row's content width and its box (scrollWidth, clientWidth). */
+  contentWidth: number;
+  boxWidth: number;
+  /** The items cut by the row's edge or the window's, by their label. */
+  cut: string[];
+}
+
+/** A control on a touch screen; one per element name, the smallest (phone rule). */
+export interface MeasuredTarget {
+  kind: "target";
+  element: string;
+  width: number;
+  height: number;
+  label: string;
+}
+
+/** A form field's text (phone rule); one per element name, the smallest. */
+export interface MeasuredField {
+  kind: "field";
+  element: string;
+  fontSize: number;
+}
+
+/** A table and the box it stands in (phone rule). */
+export interface MeasuredTable {
+  kind: "table";
+  element: string;
+  width: number;
+  /** The width of the box that clips or scrolls it, or of the window. */
+  frame: number;
+}
+
 export type Measured =
   | MeasuredHeader
   | MeasuredRow
@@ -158,7 +292,12 @@ export type Measured =
   | MeasuredPopup
   | MeasuredSheet
   | MeasuredPanel
-  | MeasuredPane;
+  | MeasuredPane
+  | MeasuredOverflow
+  | MeasuredTabs
+  | MeasuredTarget
+  | MeasuredField
+  | MeasuredTable;
 export type MeasuredKind = Measured["kind"];
 
 export interface Violation {
@@ -272,17 +411,32 @@ export function judgeOneLine(control: MeasuredOneLine): Violation[] {
   return found;
 }
 
-export function judgePopup(popup: MeasuredPopup): Violation[] {
-  const found: Violation[] = [];
-  const { box, viewport } = popup;
+/** A popup or sheet past the viewport's edge, or taller or wider than the viewport. */
+function outsideViewport(
+  element: string,
+  box: Box,
+  viewport: { width: number; height: number },
+): Violation[] {
   const out = Math.max(-box.x, -box.y, right(box) - viewport.width, bottom(box) - viewport.height);
-  if (out > TOLERANCE_PX) {
-    found.push({
-      rule: "popup-outside-viewport",
-      element: popup.element,
-      detail: `${px(out)} outside the ${viewport.width} x ${viewport.height} viewport`,
-    });
+  if (out <= TOLERANCE_PX) {
+    return [];
   }
+  const size = `the ${viewport.width} x ${viewport.height} viewport`;
+  const taller = box.height - viewport.height > TOLERANCE_PX;
+  return [
+    {
+      rule: "popup-outside-viewport",
+      element,
+      detail: taller
+        ? `${px(box.height)} tall, taller than ${size}: ${px(out)} outside it`
+        : `${px(out)} outside ${size}`,
+    },
+  ];
+}
+
+export function judgePopup(popup: MeasuredPopup): Violation[] {
+  const found: Violation[] = outsideViewport(popup.element, popup.box, popup.viewport);
+  const { box } = popup;
   if (popup.trigger !== null) {
     const gap = distance(box, popup.trigger);
     if (gap > POPUP_TRIGGER_GAP_PX) {
@@ -297,7 +451,11 @@ export function judgePopup(popup: MeasuredPopup): Violation[] {
 }
 
 export function judgeSheet(sheet: MeasuredSheet): Violation[] {
-  const found: Violation[] = [];
+  // Over the page, a sheet is a popup: what lies past the viewport cannot be scrolled to. Docked
+  // in the page's flow, it scrolls with the page.
+  const found: Violation[] = sheet.overlay
+    ? outsideViewport(sheet.element, sheet.box, sheet.viewport)
+    : [];
   for (const sticky of sheet.stickies) {
     const shared = overlap(sheet.box, sticky.box);
     if (shared.width > TOLERANCE_PX && shared.height > TOLERANCE_PX && !sticky.sheetOnTop) {
@@ -350,6 +508,73 @@ export function judgePane(pane: MeasuredPane): Violation[] {
   ];
 }
 
+export function judgeOverflow(page: MeasuredOverflow): Violation[] {
+  if (page.overflow <= TOLERANCE_PX) {
+    return [];
+  }
+  const detail = {
+    document: `the page scrolls ${px(page.overflow)} sideways${page.cause === undefined ? "" : `, as far as ${page.cause} reaches`}`,
+    main: `the main area scrolls ${px(page.overflow)} sideways`,
+    element: `${px(page.overflow)} past the window's side, no box around it clips it`,
+  }[page.what];
+  return [{ rule: "page-overflow-x", element: page.element, detail }];
+}
+
+export function judgeTabs(tabs: MeasuredTabs): Violation[] {
+  const wider = tabs.contentWidth - tabs.boxWidth > TOLERANCE_PX;
+  if (!wider && tabs.cut.length === 0) {
+    return [];
+  }
+  const parts = [
+    wider ? `${px(tabs.contentWidth)} of tabs in a ${px(tabs.boxWidth)} row` : "",
+    tabs.cut.length > 0 ? `cut: ${tabs.cut.join(", ")}` : "",
+  ].filter((part) => part !== "");
+  return [{ rule: "tabs-cut", element: tabs.element, detail: parts.join("; ") }];
+}
+
+export function judgeTarget(target: MeasuredTarget): Violation[] {
+  const size = Math.min(target.width, target.height);
+  if (size >= TAP_TARGET_PX - TOLERANCE_PX) {
+    return [];
+  }
+  const tiny = size < TAP_TARGET_TINY_PX - TOLERANCE_PX;
+  const limit = tiny ? TAP_TARGET_TINY_PX : TAP_TARGET_PX;
+  const label = target.label === "" ? "" : ` ("${target.label}")`;
+  return [
+    {
+      rule: tiny ? "tap-target-tiny" : "tap-target",
+      element: target.element,
+      detail: `${px(target.width)} x ${px(target.height)}${label}, under ${limit} x ${limit} px`,
+    },
+  ];
+}
+
+export function judgeField(field: MeasuredField): Violation[] {
+  if (field.fontSize >= FIELD_TEXT_PX) {
+    return [];
+  }
+  return [
+    {
+      rule: "field-zoom",
+      element: field.element,
+      detail: `text of ${field.fontSize} px, under ${FIELD_TEXT_PX} px: iOS zooms in on focus`,
+    },
+  ];
+}
+
+export function judgeTable(table: MeasuredTable): Violation[] {
+  if (table.width - table.frame <= TOLERANCE_PX) {
+    return [];
+  }
+  return [
+    {
+      rule: "table-sideways",
+      element: table.element,
+      detail: `${px(table.width)} wide in a ${px(table.frame)} frame, not marked as a data grid`,
+    },
+  ];
+}
+
 export function judge(measured: readonly Measured[]): Violation[] {
   const found: Violation[] = [];
   for (const one of measured) {
@@ -374,6 +599,21 @@ export function judge(measured: readonly Measured[]): Violation[] {
         break;
       case "pane":
         found.push(...judgePane(one));
+        break;
+      case "overflow":
+        found.push(...judgeOverflow(one));
+        break;
+      case "tabs":
+        found.push(...judgeTabs(one));
+        break;
+      case "target":
+        found.push(...judgeTarget(one));
+        break;
+      case "field":
+        found.push(...judgeField(one));
+        break;
+      case "table":
+        found.push(...judgeTable(one));
         break;
     }
   }
@@ -459,7 +699,54 @@ export function measureLayout(): Measured[] {
     return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
   };
 
+  /** The control that opened a popup: it points at it, or at an element inside it. */
+  const triggerOf = (element: Element) => {
+    const trigger = [...document.querySelectorAll('[aria-expanded="true"][aria-controls]')].find(
+      (control) => {
+        const target = document.getElementById(control.getAttribute("aria-controls") ?? "");
+        return target !== null && element.contains(target) && !element.contains(control);
+      },
+    );
+    return trigger !== undefined && visible(trigger) ? boxOf(trigger) : null;
+  };
+  const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight };
+  /**
+   * Drawn over the page: fixed, in the top layer (a modal dialog, an open popover), or absolute
+   * itself or in its parent. Docked in the page's flow it is not.
+   */
+  const overlaid = (element: Element) => {
+    for (
+      let up: Element | null = element, level = 0;
+      up !== null && up !== document.body;
+      up = up.parentElement, level += 1
+    ) {
+      const position: string = getComputedStyle(up).position;
+      if (position === "fixed" || up.matches("dialog:modal, :popover-open")) return true;
+      if (position === "absolute" && level < 2) return true;
+    }
+    return false;
+  };
+
   const measured: Measured[] = [];
+  // Lists laid over the page without a mark (search results, a hand-made menu): judged as popups
+  // against the viewport, as the marked ones.
+  for (const element of document.querySelectorAll('[role="listbox"], [role="menu"]')) {
+    if (
+      element.closest("[data-layout]") !== null ||
+      element.querySelector('[data-layout="popup"]') !== null ||
+      !visible(element) ||
+      !overlaid(element)
+    ) {
+      continue;
+    }
+    measured.push({
+      kind: "popup",
+      element: nameOf(element),
+      box: boxOf(element),
+      viewport,
+      trigger: triggerOf(element),
+    });
+  }
   for (const element of document.querySelectorAll("[data-layout]")) {
     if (!visible(element)) {
       continue;
@@ -545,19 +832,12 @@ export function measureLayout(): Measured[] {
         cutWithTitle: cut && titled,
       });
     } else if (kind === "popup") {
-      // The control that opened it points at it, or at an element inside it.
-      const trigger = [...document.querySelectorAll('[aria-expanded="true"][aria-controls]')].find(
-        (control) => {
-          const target = document.getElementById(control.getAttribute("aria-controls") ?? "");
-          return target !== null && element.contains(target) && !element.contains(control);
-        },
-      );
       measured.push({
         kind: "popup",
         element: name,
         box: boxOf(element),
-        viewport: { width: document.documentElement.clientWidth, height: window.innerHeight },
-        trigger: trigger !== undefined && visible(trigger) ? boxOf(trigger) : null,
+        viewport,
+        trigger: triggerOf(element),
       });
     } else if (kind === "sheet") {
       const sheet = boxOf(element);
@@ -584,7 +864,14 @@ export function measureLayout(): Measured[] {
           sheetOnTop: top !== null && element.contains(top),
         });
       }
-      measured.push({ kind: "sheet", element: name, box: sheet, stickies });
+      measured.push({
+        kind: "sheet",
+        element: name,
+        box: sheet,
+        stickies,
+        overlay: overlaid(element),
+        viewport,
+      });
     } else if (kind === "panel") {
       measured.push({
         kind: "panel",
@@ -615,6 +902,233 @@ export function measureLayout(): Measured[] {
         visible: panel === null ? boxOf(element) : visibleAround(element, panel, false),
       });
     }
+  }
+  return measured;
+}
+
+/**
+ * Runs in the page (sent as text, so everything it needs is inside): what the phone rules judge,
+ * over the whole page. Targets and fields are reported once per element name, the smallest, and
+ * only those under the limits given (the judges hold the limits too); a name is the element's own
+ * `tag.class` when it has a class, so one kit control is one name on every page, and
+ * `parent > tag` without one.
+ */
+export function measurePhone(options: {
+  tapTargetPx: number;
+  fieldTextPx: number;
+  dataGrid: string;
+}): Measured[] {
+  const own = (element: Element) => {
+    const classes = [...element.classList]
+      .filter((name) => !/^(is|has)-|--(active|open|current|selected|busy)$/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+    return `${element.tagName.toLowerCase()}${classes}`;
+  };
+  const nameOf = (element: Element) =>
+    element.parentElement === null
+      ? own(element)
+      : `${own(element.parentElement)} > ${own(element)}`;
+  /** A control's name: its own classes say what kit part it is; a bare tag needs its parent. */
+  const controlName = (element: Element) =>
+    element.classList.length > 0 ? own(element) : nameOf(element);
+  const viewportWidth = document.documentElement.clientWidth;
+  const shown = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return false;
+    if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    // Hidden from people: off for assistive technology, inert behind a dialog, or visually hidden.
+    return element.closest('[aria-hidden="true"], [inert], .visually-hidden, .sr-only') === null;
+  };
+  /** Off the window's sides altogether: a closed drawer moved out of view. */
+  const offSide = (rect: DOMRect) => rect.right <= 0 || rect.left >= viewportWidth;
+  const clipsX = (element: Element) => getComputedStyle(element).overflowX !== "visible";
+  const label = (element: Element) =>
+    (element.getAttribute("aria-label") ?? element.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 30);
+  const measured: Measured[] = [];
+  const all = [...document.body.querySelectorAll("*")];
+
+  // page-overflow-x: the document, the main area, and the outermost elements past the window's
+  // side that no box around them clips.
+  const documentWidth = document.documentElement.scrollWidth;
+  const documentOverflow = documentWidth - viewportWidth;
+  if (documentOverflow > 0) {
+    // The deepest element whose right edge is the document's: hidden ones too, a visually hidden
+    // text placed past a scroller widens the page as a shown one does.
+    // Fixed layers stand at the window's edge, which follows the wider page on a phone: they
+    // are no cause.
+    const scrollX = window.scrollX;
+    const fixed = (element: Element) => {
+      for (let up: Element | null = element; up !== null; up = up.parentElement) {
+        if (getComputedStyle(up).position === "fixed") return true;
+      }
+      return false;
+    };
+    const cause = all.findLast(
+      (element) =>
+        Math.abs(element.getBoundingClientRect().right + scrollX - documentWidth) <= 1 &&
+        !fixed(element),
+    );
+    measured.push({
+      kind: "overflow",
+      // Keyed by what widens the page, so a known cause does not hide a new one.
+      element: cause === undefined ? "html" : nameOf(cause),
+      overflow: documentOverflow,
+      what: "document",
+      ...(cause === undefined ? {} : { cause: nameOf(cause) }),
+    });
+  }
+  const main = document.querySelector(".shell__main");
+  if (main !== null && shown(main) && clipsX(main)) {
+    const overflow = main.scrollWidth - main.clientWidth;
+    if (overflow > 0) {
+      measured.push({ kind: "overflow", element: nameOf(main), overflow, what: "main" });
+    }
+  }
+  const past = (rect: DOMRect) => Math.max(rect.right - viewportWidth, -rect.left);
+  for (const element of all) {
+    if (!shown(element)) continue;
+    const rect = element.getBoundingClientRect();
+    if (past(rect) <= 1 || offSide(rect)) continue;
+    let clipped = false;
+    for (
+      let up = element.parentElement;
+      up !== null && up !== document.body;
+      up = up.parentElement
+    ) {
+      if (clipsX(up)) {
+        clipped = true;
+        break;
+      }
+    }
+    if (clipped) continue;
+    // Only the outermost: an element inside one that is past the side too is part of it.
+    const parent = element.parentElement;
+    if (parent !== null && parent !== document.body && past(parent.getBoundingClientRect()) > 1) {
+      continue;
+    }
+    measured.push({
+      kind: "overflow",
+      element: nameOf(element),
+      overflow: past(rect),
+      what: "element",
+    });
+  }
+
+  // tabs-cut: rows of tabs and segmented controls, the outermost.
+  const TABS = '[role="tablist"], .tabs, .segmented-control';
+  for (const row of document.querySelectorAll(TABS)) {
+    if (!shown(row) || row.parentElement?.closest(TABS) != null) continue;
+    const rect = row.getBoundingClientRect();
+    // What of the row a person sees: its box, cut by the boxes around it that clip and the window.
+    let left = Math.max(0, rect.left);
+    let right = Math.min(viewportWidth, rect.right);
+    for (let up = row.parentElement; up !== null && up !== document.body; up = up.parentElement) {
+      if (!clipsX(up)) continue;
+      const box = up.getBoundingClientRect();
+      left = Math.max(left, box.left + up.clientLeft);
+      right = Math.min(right, box.left + up.clientLeft + up.clientWidth);
+    }
+    if (clipsX(row)) {
+      left = Math.max(left, rect.left + row.clientLeft);
+      right = Math.min(right, rect.left + row.clientLeft + row.clientWidth);
+    }
+    const items = row.querySelectorAll(
+      '[role="tab"], .tabs__tab, .segmented-control__option, :scope > a, :scope > button',
+    );
+    const cut = [...items]
+      .filter((item) => {
+        if (!shown(item)) return false;
+        const box = item.getBoundingClientRect();
+        return box.left < left - 1 || box.right > right + 1;
+      })
+      .map(label);
+    measured.push({
+      kind: "tabs",
+      element: nameOf(row),
+      contentWidth: row.scrollWidth,
+      boxWidth: row.clientWidth,
+      cut,
+    });
+  }
+
+  // tap-target: every visible control, a check box or radio with its label.
+  const targets = new Map<string, MeasuredTarget>();
+  const CONTROLS =
+    'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="switch"], [role="radio"], [role="link"]';
+  for (const element of document.querySelectorAll(CONTROLS)) {
+    if (element.closest(options.dataGrid) !== null) continue;
+    // The label of a check box counts: the box itself may be drawn small or hidden.
+    const labelled =
+      element instanceof HTMLInputElement && /^(checkbox|radio)$/.test(element.type)
+        ? element.closest("label")
+        : null;
+    const measuredElement = labelled ?? element;
+    if (!shown(measuredElement)) continue;
+    // A link in running text: the inline exception of WCAG 2.5.8.
+    if (
+      element.tagName === "A" &&
+      getComputedStyle(element).display === "inline" &&
+      element.closest("p, li, dd, td, blockquote, figcaption") !== null
+    ) {
+      continue;
+    }
+    // A control inside another one counts as that one (a button in a summary, an option's link).
+    if (element.parentElement?.closest(CONTROLS) != null && labelled === null) continue;
+    const rect = measuredElement.getBoundingClientRect();
+    if (offSide(rect)) continue;
+    if (Math.min(rect.width, rect.height) >= options.tapTargetPx - 1) continue;
+    const name = controlName(element);
+    const before = targets.get(name);
+    if (
+      before === undefined ||
+      Math.min(rect.width, rect.height) < Math.min(before.width, before.height)
+    ) {
+      targets.set(name, {
+        kind: "target",
+        element: name,
+        width: rect.width,
+        height: rect.height,
+        label: label(element),
+      });
+    }
+  }
+  measured.push(...targets.values());
+
+  // field-zoom: text fields, selects and editors.
+  const fields = new Map<string, MeasuredField>();
+  const FIELDS =
+    'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]), textarea, select, [contenteditable="true"], [contenteditable=""]';
+  for (const element of document.querySelectorAll(FIELDS)) {
+    if (!shown(element) || (element as HTMLInputElement).disabled === true) continue;
+    if (offSide(element.getBoundingClientRect())) continue;
+    const fontSize = Number.parseFloat(getComputedStyle(element).fontSize);
+    if (!(fontSize < options.fieldTextPx)) continue;
+    const name = controlName(element);
+    const before = fields.get(name);
+    if (before === undefined || fontSize < before.fontSize) {
+      fields.set(name, { kind: "field", element: name, fontSize });
+    }
+  }
+  measured.push(...fields.values());
+
+  // table-sideways: tables wider than the box that clips or scrolls them, or the window.
+  for (const table of document.querySelectorAll("table")) {
+    if (!shown(table) || table.closest(options.dataGrid) !== null) continue;
+    const rect = table.getBoundingClientRect();
+    if (offSide(rect)) continue;
+    let frame = viewportWidth;
+    for (let up = table.parentElement; up !== null && up !== document.body; up = up.parentElement) {
+      if (clipsX(up)) {
+        frame = Math.min(frame, up.clientWidth);
+        break;
+      }
+    }
+    measured.push({ kind: "table", element: nameOf(table), width: rect.width, frame });
   }
   return measured;
 }
@@ -667,6 +1181,67 @@ export function ratchet(
     }
   }
   return { unexpected, fixed: mine.filter((entry) => !seenKeys.has(keyOf(entry))) };
+}
+
+/**
+ * The ratchet of a list keyed by element (phone-rules.known.json): one entry per rule and element
+ * for the whole UI, so a control the kit draws on a hundred pages is one entry, and a fix in the
+ * kit clears it everywhere at once. `unexpected` are violations whose rule and element are not
+ * listed at all, on any page. Each entry names the page and width where it was seen when it was
+ * listed (its witness); the test of that page fails when it is no longer seen there, so the list
+ * only shrinks as with `ratchet` (a violation still seen on other pages then gets a new witness
+ * from their "new:" lines, tools/reseed-known.mjs --by-element).
+ */
+export function ratchetByElement(
+  page: string,
+  widths: readonly number[],
+  seen: readonly Seen[],
+  known: readonly Known[],
+): { unexpected: Seen[]; fixed: Known[] } {
+  // The page-keyed rules go through the ratchet by page and width.
+  const pageKeyed = (rule: string) => (PAGE_KEYED_RULES as readonly string[]).includes(rule);
+  const byPage = ratchet(
+    page,
+    widths,
+    seen.filter((one) => pageKeyed(one.violation.rule)),
+    known.filter((entry) => pageKeyed(entry.rule)),
+  );
+  const byElement = ratchetElements(
+    page,
+    widths,
+    seen.filter((one) => !pageKeyed(one.violation.rule)),
+    known.filter((entry) => !pageKeyed(entry.rule)),
+  );
+  return {
+    unexpected: [...byPage.unexpected, ...byElement.unexpected],
+    fixed: [...byPage.fixed, ...byElement.fixed],
+  };
+}
+
+function ratchetElements(
+  page: string,
+  widths: readonly number[],
+  seen: readonly Seen[],
+  known: readonly Known[],
+): { unexpected: Seen[]; fixed: Known[] } {
+  const elementKey = (one: { rule: string; element: string }) => `${one.rule} ${one.element}`;
+  const listed = new Set(known.map(elementKey));
+  const unexpected: Seen[] = [];
+  const reported = new Set<string>();
+  for (const one of seen) {
+    const key = elementKey(one.violation);
+    if (!listed.has(key) && !reported.has(key)) {
+      reported.add(key);
+      unexpected.push(one);
+    }
+  }
+  const seenHere = new Set(
+    seen.map((one) => keyOf({ page: one.page, width: one.width, ...one.violation })),
+  );
+  const fixed = known.filter(
+    (entry) => entry.page === page && widths.includes(entry.width) && !seenHere.has(keyOf(entry)),
+  );
+  return { unexpected, fixed };
 }
 
 /** The lines a failed ratchet reports, with what to do about each. */

@@ -1,16 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { grownAgainst, listCounts, MAIN_BASE, onMain } from "../../src/test/mainBase";
 import {
+  BLOCKING_RULES,
   type Box,
   judge,
+  judgeField,
   judgeHeader,
   judgeOneLine,
+  judgeOverflow,
   judgePane,
   judgePanel,
   judgePopup,
   judgeRow,
   judgeSheet,
+  judgeTable,
+  judgeTabs,
+  judgeTarget,
   type Known,
   keyOf,
   type MeasuredHeader,
@@ -18,8 +25,14 @@ import {
   type MeasuredPane,
   type MeasuredPanel,
   type MeasuredSheet,
+  PAGE_KEYED_RULES,
+  PHONE_RULES,
+  PHONE_VIEWPORTS,
+  PHONE_WIDTHS,
+  phoneHeight,
   RULES,
   ratchet,
+  ratchetByElement,
   ratchetMessage,
   type Seen,
   WIDTHS,
@@ -189,6 +202,21 @@ describe("popup rules", () => {
     expect(found[0]?.detail).toBe("90 px outside the 360 x 800 viewport");
   });
 
+  it("reports a list of results running past the bottom (M-17) or taller than the viewport", () => {
+    const results = (at: Box) =>
+      judgePopup({
+        kind: "popup",
+        element: "div.settings-search__popup > ul.settings-search__results",
+        box: at,
+        viewport: { width: 360, height: 780 },
+        trigger: null,
+      }).map((one) => one.detail);
+    expect(results(box(16, 147, 328, 684))).toEqual(["51 px outside the 360 x 780 viewport"]);
+    expect(results(box(16, 60, 328, 900))).toEqual([
+      "900 px tall, taller than the 360 x 780 viewport: 180 px outside it",
+    ]);
+  });
+
   it("reports a popup far from the control that opened it", () => {
     const found = judgePopup({
       kind: "popup",
@@ -212,6 +240,8 @@ describe("sheet rule", () => {
     element: "div.dash-canvas > div.dash-inspector",
     box: box(900, 120, 360, 640),
     stickies: [{ element: "table.vt > thead.vt__head", box: at, sheetOnTop }],
+    overlay: false,
+    viewport: { width: 1280, height: 800 },
   });
 
   it("reports a sticky table heading drawn over the sheet: the bug of #637", () => {
@@ -230,6 +260,22 @@ describe("sheet rule", () => {
 
   it("passes a sticky part that only touches the sheet", () => {
     expect(judgeSheet(sheet(false, box(600, 140, 300, 32)))).toEqual([]);
+  });
+
+  it("reports a sheet over the page that reaches past the viewport", () => {
+    const over = { ...sheet(true), overlay: true, box: box(0, 300, 360, 600) };
+    expect(judgeSheet({ ...over, viewport: { width: 360, height: 780 } })).toEqual([
+      {
+        rule: "popup-outside-viewport",
+        element: "div.dash-canvas > div.dash-inspector",
+        detail: "120 px outside the 360 x 780 viewport",
+      },
+    ]);
+  });
+
+  it("passes a docked sheet that the page scrolls, however long it is", () => {
+    const docked = { ...sheet(true), box: box(900, 120, 360, 2000) };
+    expect(judgeSheet(docked)).toEqual([]);
   });
 });
 
@@ -304,6 +350,178 @@ describe("pane rule", () => {
   });
 });
 
+/** The measurements of the phone audit of 18 Dec 2026 (docs/quality/ui/mobile-2026-12). */
+describe("phone rules", () => {
+  it("runs on two phones, each at its own height", () => {
+    expect(PHONE_WIDTHS).toEqual([360, 390]);
+    expect(PHONE_VIEWPORTS.map(({ width }) => phoneHeight(width))).toEqual([780, 844]);
+    expect(() => phoneHeight(768)).toThrow("not a phone width");
+    for (const width of PHONE_WIDTHS) {
+      expect(WIDTHS as readonly number[]).toContain(width);
+    }
+  });
+
+  it("page-overflow-x: reports the page, the main area or an element past the side", () => {
+    expect(
+      judgeOverflow({ kind: "overflow", element: "html", overflow: 40, what: "document" }),
+    ).toEqual([
+      { rule: "page-overflow-x", element: "html", detail: "the page scrolls 40 px sideways" },
+    ]);
+    expect(
+      judgeOverflow({
+        kind: "overflow",
+        element: "div.shell > main.shell__main",
+        overflow: 36,
+        what: "main",
+      })[0]?.detail,
+    ).toBe("the main area scrolls 36 px sideways");
+    expect(
+      judgeOverflow({
+        kind: "overflow",
+        element: "div.toolbar > button.button",
+        overflow: 12,
+        what: "element",
+      })[0]?.detail,
+    ).toBe("12 px past the window's side, no box around it clips it");
+  });
+
+  it("page-overflow-x: names what sets the page's width, when it is known", () => {
+    expect(
+      judgeOverflow({
+        kind: "overflow",
+        element: "html",
+        overflow: 41,
+        what: "document",
+        cause: "td.alert-table__cell > span.visually-hidden",
+      })[0]?.detail,
+    ).toBe(
+      "the page scrolls 41 px sideways, as far as td.alert-table__cell > span.visually-hidden reaches",
+    );
+  });
+
+  it("page-overflow-x: passes subpixel rounding", () => {
+    expect(
+      judgeOverflow({ kind: "overflow", element: "html", overflow: 1, what: "document" }),
+    ).toEqual([]);
+  });
+
+  const tabs = (contentWidth: number, cut: string[] = []) => ({
+    kind: "tabs" as const,
+    element: "div.alerting > div.tabs",
+    contentWidth,
+    boxWidth: 328,
+    cut,
+  });
+
+  it("tabs-cut: reports the alerting tabs of M-1, 582 px in a 328 px row, the last ones cut", () => {
+    expect(judgeTabs(tabs(582, ["Silences", "History"]))).toEqual([
+      {
+        rule: "tabs-cut",
+        element: "div.alerting > div.tabs",
+        detail: "582 px of tabs in a 328 px row; cut: Silences, History",
+      },
+    ]);
+  });
+
+  it("tabs-cut: reports a tab cut by the window though the row itself fits its box", () => {
+    expect(judgeTabs(tabs(328, ["Snapshot"]))[0]?.detail).toBe("cut: Snapshot");
+  });
+
+  it("tabs-cut: passes tabs that fit", () => {
+    expect(judgeTabs(tabs(300))).toEqual([]);
+    expect(judgeTabs(tabs(329))).toEqual([]);
+  });
+
+  const target = (width: number, height: number) => ({
+    kind: "target" as const,
+    element: "button.dash-star",
+    width,
+    height,
+    label: "Star",
+  });
+
+  it("tap-target: reports a control under 44 px either way (the dashboard star of M-20)", () => {
+    expect(judgeTarget(target(24, 24))).toEqual([
+      {
+        rule: "tap-target",
+        element: "button.dash-star",
+        detail: '24 px x 24 px ("Star"), under 44 x 44 px',
+      },
+    ]);
+    expect(judgeTarget(target(120, 32))).toHaveLength(1);
+    expect(judgeTarget(target(32, 120))).toHaveLength(1);
+  });
+
+  it("tap-target-tiny: a control under 24 px is a rule of its own", () => {
+    expect(judgeTarget(target(20, 20))).toEqual([
+      {
+        rule: "tap-target-tiny",
+        element: "button.dash-star",
+        detail: '20 px x 20 px ("Star"), under 24 x 24 px',
+      },
+    ]);
+    expect(judgeTarget(target(120, 16))[0]?.rule).toBe("tap-target-tiny");
+    expect(judgeTarget(target(23.5, 40))[0]?.rule).toBe("tap-target");
+    expect(judgeTarget(target(24, 24))[0]?.rule).toBe("tap-target");
+  });
+
+  it("tap-target: passes 44 px and more, subpixel rounding included", () => {
+    expect(judgeTarget(target(44, 44))).toEqual([]);
+    expect(judgeTarget(target(200, 43.5))).toEqual([]);
+  });
+
+  it("field-zoom: reports a field under 16 px (M-21), passes 16 px", () => {
+    expect(judgeField({ kind: "field", element: "input.input", fontSize: 14 })).toEqual([
+      {
+        rule: "field-zoom",
+        element: "input.input",
+        detail: "text of 14 px, under 16 px: iOS zooms in on focus",
+      },
+    ]);
+    expect(judgeField({ kind: "field", element: "input.input", fontSize: 16 })).toEqual([]);
+  });
+
+  it("table-sideways: reports the plugins table of M-4, 807 px in a 326 px frame", () => {
+    expect(
+      judgeTable({
+        kind: "table",
+        element: "div.plugins > table.plugins-table",
+        width: 807,
+        frame: 326,
+      }),
+    ).toEqual([
+      {
+        rule: "table-sideways",
+        element: "div.plugins > table.plugins-table",
+        detail: "807 px wide in a 326 px frame, not marked as a data grid",
+      },
+    ]);
+  });
+
+  it("table-sideways: passes a table inside its frame (a stacked one)", () => {
+    expect(
+      judgeTable({ kind: "table", element: "div.x > table.data-table", width: 326, frame: 326 }),
+    ).toEqual([]);
+  });
+
+  it("judge: judges the phone kinds", () => {
+    const found = judge([
+      { kind: "overflow", element: "html", overflow: 20, what: "document" },
+      tabs(582),
+      target(24, 24),
+      { kind: "field", element: "input.input", fontSize: 14 },
+      { kind: "table", element: "div.x > table.t", width: 500, frame: 300 },
+    ]);
+    expect(found.map((one) => one.rule)).toEqual([
+      "page-overflow-x",
+      "tabs-cut",
+      "tap-target",
+      "field-zoom",
+      "table-sideways",
+    ]);
+  });
+});
+
 describe("judge", () => {
   it("judges every kind it measured", () => {
     const found = judge([
@@ -324,6 +542,8 @@ describe("judge", () => {
         element: "div.s",
         box: box(0, 0, 100, 100),
         stickies: [{ element: "thead.t", box: box(50, 0, 100, 20), sheetOnTop: false }],
+        overlay: false,
+        viewport: { width: 500, height: 500 },
       },
       {
         kind: "panel",
@@ -387,6 +607,137 @@ describe("ratchet", () => {
   it("leaves known entries of other pages and widths alone", () => {
     const other = { ...known(360), page: "members" };
     expect(ratchet("team", [768], [], [known(360), other])).toEqual({ unexpected: [], fixed: [] });
+  });
+});
+
+describe("ratchet by element", () => {
+  const violation = { rule: "tap-target" as const, element: "button.dash-star", detail: "..." };
+  const seen = (page: string, width: number): Seen => ({ page, width, where: "light", violation });
+  const known: Known = {
+    page: "dashboard",
+    width: 360,
+    rule: "tap-target",
+    element: "button.dash-star",
+    reason: "M-20",
+  };
+
+  it("passes a listed element on any page, not only its witness", () => {
+    expect(ratchetByElement("dashboards", [360, 390], [seen("dashboards", 390)], [known])).toEqual({
+      unexpected: [],
+      fixed: [],
+    });
+  });
+
+  it("fails on an element not listed, once per rule and element", () => {
+    const other = { ...violation, element: "button.button" };
+    const result = ratchetByElement(
+      "dashboard",
+      [360, 390],
+      [
+        seen("dashboard", 360),
+        { ...seen("dashboard", 360), violation: other },
+        { ...seen("dashboard", 390), violation: other },
+      ],
+      [known],
+    );
+    expect(result.unexpected.map((one) => one.violation.element)).toEqual(["button.button"]);
+    expect(ratchetMessage(result, "e2e/phone-rules.known.json")).toBe(
+      "new: dashboard @360 tap-target button.button (light): ...",
+    );
+  });
+
+  it("fails on its witness page when the element is gone there, so the list only shrinks", () => {
+    const result = ratchetByElement("dashboard", [360, 390], [seen("dashboards", 360)], [known]);
+    expect(result.fixed).toEqual([known]);
+    expect(ratchetMessage(result, "e2e/phone-rules.known.json")).toBe(
+      "fixed, remove it from e2e/phone-rules.known.json: dashboard @360 tap-target button.dash-star",
+    );
+  });
+
+  it("keys page-overflow-x by page, width and cause: one listed page does not cover another", () => {
+    const overflow = {
+      rule: "page-overflow-x" as const,
+      element: "div.alert-timeline__axis > span",
+      detail: "the page scrolls 40 px sideways",
+    };
+    const listed: Known = {
+      page: "alert history",
+      width: 360,
+      rule: "page-overflow-x",
+      element: overflow.element,
+      reason: "M-29",
+    };
+    const on = (page: string, element = overflow.element): Seen => ({
+      page,
+      width: 360,
+      where: "light",
+      violation: { ...overflow, element },
+    });
+    expect(ratchetByElement("alert history", [360], [on("alert history")], [listed])).toEqual({
+      unexpected: [],
+      fixed: [],
+    });
+    // The same cause on another page is new there.
+    expect(
+      ratchetByElement("alerts", [360], [on("alerts")], [listed]).unexpected.map((one) => one.page),
+    ).toEqual(["alerts"]);
+    // A page widened by the html element itself, with no cause found, is new as well.
+    const html = ratchetByElement("members", [360], [on("members", "html")], [listed]);
+    expect(ratchetMessage(html, "e2e/phone-rules.known.json")).toBe(
+      "new: members @360 page-overflow-x html (light): the page scrolls 40 px sideways",
+    );
+    // And gone on its page is fixed there.
+    expect(ratchetByElement("alert history", [360], [], [listed]).fixed).toEqual([listed]);
+  });
+
+  it("leaves entries witnessed by other pages or widths alone", () => {
+    expect(ratchetByElement("members", [360, 390], [], [known])).toEqual({
+      unexpected: [],
+      fixed: [],
+    });
+    expect(ratchetByElement("dashboard", [768], [], [known])).toEqual({
+      unexpected: [],
+      fixed: [],
+    });
+  });
+});
+
+describe("the phone list (phone-rules.known.json)", () => {
+  const list = JSON.parse(
+    readFileSync(join(import.meta.dirname, "..", "phone-rules.known.json"), "utf8"),
+  ) as Known[];
+
+  it("names phone rules at a phone width, one entry per rule and element, with a reason, in order", () => {
+    for (const entry of list) {
+      expect(PHONE_RULES).toContain(entry.rule);
+      expect(PHONE_WIDTHS).toContain(entry.width);
+      expect(entry.reason.trim()).not.toBe("");
+    }
+    const elements = list
+      .filter((entry) => !PAGE_KEYED_RULES.includes(entry.rule))
+      .map((entry) => `${entry.rule} ${entry.element}`);
+    expect(new Set(elements).size).toBe(elements.length);
+    const keys = list.map(keyOf);
+    expect(keys).toEqual([...keys].sort());
+  });
+
+  it("has no entry of a blocking rule: those fail at once", () => {
+    expect(list.filter((entry) => BLOCKING_RULES.includes(entry.rule))).toEqual([]);
+  });
+
+  it("only shrinks against main: no more entries in all and per rule", (context) => {
+    const main = onMain("ui/e2e/phone-rules.known.json");
+    if (typeof main !== "string") {
+      if (main.fail) {
+        expect.fail(main.reason);
+      }
+      context.skip(main.reason);
+      return;
+    }
+    expect(
+      grownAgainst(listCounts(list), listCounts(JSON.parse(main) as Known[])),
+      `The list may only shrink against ${MAIN_BASE}: fix a new finding instead of listing it`,
+    ).toEqual([]);
   });
 });
 

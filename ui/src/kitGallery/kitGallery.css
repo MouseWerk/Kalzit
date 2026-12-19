@@ -148,7 +148,7 @@
     position: relative;
   }
 
-  @media (max-width: 48rem) {
+  @media (width < 48rem) {
     .kit-gallery__menu-room {
       justify-content: flex-start;
     }

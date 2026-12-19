@@ -106,6 +106,13 @@
   },
   {
     "page": "AI administration",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "AI administration",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -169,6 +176,13 @@
   },
   {
     "page": "account",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "account",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -295,6 +309,13 @@
   },
   {
     "page": "administration",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "administration",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -344,20 +365,6 @@
   },
   {
     "page": "alert history",
-    "width": 360,
-    "rule": "scroll-in-scroll",
-    "element": "div.alert-card.alert-table-wrap > section.table-scroll",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); scrolls sideways (179 px) inside the page, which scrolls the same way (49 px); the page grows by div.alert-timeline__axis > span (light)"
-  },
-  {
-    "page": "alert history",
-    "width": 360,
-    "rule": "scroll-in-scroll",
-    "element": "div.page > nav.alert-tabs.tabs",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); scrolls sideways (149 px) inside the page, which scrolls the same way (49 px); the page grows by div.alert-timeline__axis > span (light)"
-  },
-  {
-    "page": "alert history",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -484,6 +491,20 @@
   },
   {
     "page": "alert rules",
+    "width": 390,
+    "rule": "edge-misaligned",
+    "element": "div.shell__content > div.page",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); a.tabs__tab.active starts 12 px right of the text p.alert-hint (light)"
+  },
+  {
+    "page": "alert rules",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.alert-search > input.input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out svg.icon beside it: left (20 px) (light)"
+  },
+  {
+    "page": "alert rules",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "div.shell__content > div.page",
@@ -638,6 +659,13 @@
   },
   {
     "page": "app plugin page",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "app plugin page",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -771,6 +799,13 @@
   },
   {
     "page": "audit log",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "audit log",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -890,6 +925,13 @@
   },
   {
     "page": "backup target form",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "backup target form",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -995,6 +1037,13 @@
   },
   {
     "page": "backups in use",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "backups in use",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -1072,6 +1121,13 @@
   },
   {
     "page": "chat history",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.ask-history-page__search > input.ask-history-page__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.ask-history-page > label.ask-history-page__search: left (33 px), right (9 px) (light)"
+  },
+  {
+    "page": "chat history",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -1191,6 +1247,13 @@
   },
   {
     "page": "contact points",
+    "width": 390,
+    "rule": "edge-misaligned",
+    "element": "div.shell__content > div.page",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); a.tabs__tab starts 12 px right of the text p.alert-hint (light)"
+  },
+  {
+    "page": "contact points",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "div.shell__content > div.page",
@@ -1286,6 +1349,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "cors in use",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "cors in use",
@@ -1387,6 +1457,13 @@
   },
   {
     "page": "dashboard",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "dashboard",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -1447,6 +1524,20 @@
     "rule": "scroll-in-scroll",
     "element": "div.shell > main.shell__main",
     "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
+  },
+  {
+    "page": "dashboard add pane",
+    "width": 360,
+    "rule": "edge-misaligned",
+    "element": "main.shell__main > div.menu.toolbar-menu__list",
+    "reason": "seed 2026-12-18 (M-30, the phone Add pane in the toolbar overflow menu); button.menu__item starts 8 px left of the text div.menu__label (dark)"
+  },
+  {
+    "page": "dashboard add pane",
+    "width": 390,
+    "rule": "edge-misaligned",
+    "element": "main.shell__main > div.menu.toolbar-menu__list",
+    "reason": "seed 2026-12-18 (M-30, the phone Add pane in the toolbar overflow menu); button.menu__item starts 8 px left of the text div.menu__label (dark)"
   },
   {
     "page": "dashboard add pane",
@@ -1545,6 +1636,13 @@
     "rule": "scroll-in-scroll",
     "element": "section.time-picker__quick > ul.time-picker__presets",
     "reason": "seed 2026-12-15 (GS-41); scrolls down (544 px) inside body > div.time-picker, a scrolling box (with nothing to scroll now)"
+  },
+  {
+    "page": "dashboard editing",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
   },
   {
     "page": "dashboard editing",
@@ -1702,6 +1800,13 @@
   },
   {
     "page": "dashboard menu",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "dashboard menu",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -1712,7 +1817,7 @@
     "width": 900,
     "rule": "ring-partial",
     "element": "div.variables__item > button.select",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+    "reason": "seed 2026-12-18 (review of #715: desktop tests open at 360 px again, as before the phone split); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
   },
   {
     "page": "dashboard menu",
@@ -1821,6 +1926,13 @@
   },
   {
     "page": "dashboard time picker",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "dashboard time picker",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -1831,7 +1943,7 @@
     "width": 900,
     "rule": "ring-partial",
     "element": "div.variables__item > button.select",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+    "reason": "seed 2026-12-18 (review of #715: desktop tests open at 360 px again, as before the phone split); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
   },
   {
     "page": "dashboard time picker",
@@ -1933,6 +2045,13 @@
   },
   {
     "page": "dashboards",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.labelled-select > button.select.labelled-select__select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.list-toolbar.dashboards-toolbar > div.labelled-select: left (39.9 px) (light)"
+  },
+  {
+    "page": "dashboards",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -2077,6 +2196,13 @@
     "rule": "ring-partial",
     "element": "div.labelled-select > button.select.labelled-select__select",
     "reason": "seed 2026-12-15 (GS-29); the focus ring leaves out part of the field div.list-toolbar.dashboards-toolbar > div.labelled-select: left (39.9 px)"
+  },
+  {
+    "page": "data sources",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.labelled-select > button.select.labelled-select__select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.list-toolbar.ds-toolbar > div.labelled-select: left (56.2 px) (light)"
   },
   {
     "page": "data sources",
@@ -2416,6 +2542,13 @@
   },
   {
     "page": "general settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "general settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -2773,6 +2906,13 @@
   },
   {
     "page": "instances",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "instances",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -2976,6 +3116,13 @@
   },
   {
     "page": "managed dashboard",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "managed dashboard",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -3001,13 +3148,6 @@
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
     "reason": "seed 2026-12-15 (GS-26); button.shell__pin-add starts 8 px left of the text h2.shell__group-heading"
-  },
-  {
-    "page": "managed dashboard field",
-    "width": 1280,
-    "rule": "ring-partial",
-    "element": "div.variables__item > button.select",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
   },
   {
     "page": "managed dashboard field",
@@ -3074,6 +3214,13 @@
   },
   {
     "page": "managed dashboard field",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "managed dashboard field",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -3082,13 +3229,6 @@
   {
     "page": "managed dashboard field",
     "width": 900,
-    "rule": "ring-partial",
-    "element": "div.variables__item > button.select",
-    "reason": "guard seed 2026-12-17 (e2e/README.md, Guard server); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
-  },
-  {
-    "page": "managed dashboard field",
-    "width": 900,
     "rule": "scroll-in-scroll",
     "element": "div.shell > main.shell__main",
     "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
@@ -3158,6 +3298,13 @@
   },
   {
     "page": "members",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "members",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -3232,6 +3379,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "my shares",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "my shares",
@@ -3337,6 +3491,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "network settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "network settings",
@@ -3608,6 +3769,13 @@
     "page": "new panel",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "body > div.time-picker",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (113 px) inside the page, which scrolls the same way (303 px); the page grows by body > div (light, opened \"Time range: Last 6 hours\")"
+  },
+  {
+    "page": "new panel",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
@@ -3627,6 +3795,27 @@
   },
   {
     "page": "new panel",
+    "width": 390,
+    "rule": "double-frame",
+    "element": "h3.option-group__heading > button.option-group__toggle",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); sits alone in the framed box div.lower-pane__panel > section.option-group.query-options, only a little larger, uneven (room left 0 px, right 0 px, top 0 px, bottom 16 px) (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "div.lower-pane > div.lower-pane__panel",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "section.editor-splits__options > div.options-pane__body",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 3 visually hidden texts (fieldset.picker > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
+  },
+  {
+    "page": "new panel",
     "width": 900,
     "rule": "double-frame",
     "element": "h3.option-group__heading > button.option-group__toggle",
@@ -3642,23 +3831,9 @@
   {
     "page": "new panel",
     "width": 900,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "new panel",
-    "width": 900,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "new panel",
-    "width": 900,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "new panel",
@@ -3760,6 +3935,13 @@
   },
   {
     "page": "notification policies",
+    "width": 390,
+    "rule": "edge-misaligned",
+    "element": "div.shell__content > div.page",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); a.tabs__tab starts 12 px right of the text p.alert-hint (light)"
+  },
+  {
+    "page": "notification policies",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "div.shell__content > div.page",
@@ -3907,6 +4089,13 @@
   },
   {
     "page": "organization AI",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organization AI",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -3991,6 +4180,13 @@
   },
   {
     "page": "organization apps",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organization apps",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4068,6 +4264,13 @@
   },
   {
     "page": "organization plugins",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organization plugins",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4145,6 +4348,13 @@
   },
   {
     "page": "organization settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organization settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4222,6 +4432,13 @@
   },
   {
     "page": "organization sharing",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organization sharing",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4320,6 +4537,13 @@
   },
   {
     "page": "organizations",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "organizations",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4415,6 +4639,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "outbound connections",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "outbound connections",
@@ -4588,6 +4819,13 @@
     "page": "panel editor",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "body > div.time-picker",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (113 px) inside the page, which scrolls the same way (98 px); the page grows by body > div (light, opened \"Time range: Last 6 hours\")"
+  },
+  {
+    "page": "panel editor",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
@@ -4604,6 +4842,27 @@
     "rule": "scroll-in-scroll",
     "element": "section.time-picker__quick > ul.time-picker__presets",
     "reason": "seed 2026-12-15 (GS-41); scrolls down (544 px) inside body > div.time-picker, a scrolling box (with nothing to scroll now)"
+  },
+  {
+    "page": "panel editor",
+    "width": 390,
+    "rule": "double-frame",
+    "element": "h3.option-group__heading > button.option-group__toggle",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); sits alone in the framed box div.lower-pane__panel > section.option-group.query-options, only a little larger, uneven (room left 0 px, right 0 px, top 0 px, bottom 16 px) (light)"
+  },
+  {
+    "page": "panel editor",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "div.lower-pane > div.lower-pane__panel",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 2 visually hidden texts (div.target__header > label.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
+  },
+  {
+    "page": "panel editor",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "section.editor-splits__options > div.options-pane__body",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 6 visually hidden texts (fieldset.picker > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
   },
   {
     "page": "panel editor",
@@ -4622,23 +4881,9 @@
   {
     "page": "panel editor",
     "width": 900,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "panel editor",
-    "width": 900,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "panel editor",
-    "width": 900,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "panel editor",
@@ -4733,6 +4978,13 @@
   },
   {
     "page": "playlist playing",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.variables__item > button.select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field section.variables > div.variables__item: left (62.8 px) (light)"
+  },
+  {
+    "page": "playlist playing",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4852,6 +5104,13 @@
   },
   {
     "page": "plugin catalog",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "plugin catalog",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -4947,6 +5206,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "plugin page",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "plugin page",
@@ -5052,6 +5318,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "plugin trust",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "plugin trust",
@@ -5167,6 +5440,13 @@
   },
   {
     "page": "plugins",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "plugins",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5251,6 +5531,13 @@
   },
   {
     "page": "provisioning",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "provisioning",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5475,6 +5762,13 @@
   },
   {
     "page": "registration in use",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "registration in use",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5559,6 +5853,13 @@
   },
   {
     "page": "registration requests",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "registration requests",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5734,6 +6035,13 @@
   },
   {
     "page": "reports",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.alert-search.report-search > input.input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out svg.icon beside it: left (20 px) (light)"
+  },
+  {
+    "page": "reports",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5815,6 +6123,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "role",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "role",
@@ -5909,6 +6224,13 @@
   },
   {
     "page": "roles",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "roles",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -5983,6 +6305,13 @@
     "rule": "ring-partial",
     "element": "div.labelled-select > button.select.labelled-select__select",
     "reason": "seed 2026-12-15 (GS-29); the focus ring leaves out part of the field div.list-toolbar.dashboards-toolbar > div.labelled-select: left (39.9 px)"
+  },
+  {
+    "page": "saved analyses",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.labelled-select > button.select.labelled-select__select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.list-toolbar > div.labelled-select: left (89.4 px) (light)"
   },
   {
     "page": "saved analyses",
@@ -6182,6 +6511,13 @@
   },
   {
     "page": "security settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "security settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6280,6 +6616,13 @@
   },
   {
     "page": "server audit log",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "server audit log",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6378,6 +6721,13 @@
   },
   {
     "page": "server settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "server settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6476,6 +6826,13 @@
   },
   {
     "page": "service accounts",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "service accounts",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6644,6 +7001,13 @@
   },
   {
     "page": "settings transfer",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings transfer",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6700,6 +7064,13 @@
   },
   {
     "page": "settings: /account/security",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /account/security",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6777,6 +7148,13 @@
   },
   {
     "page": "settings: /account/shortcuts",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /account/shortcuts",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6861,6 +7239,13 @@
   },
   {
     "page": "settings: /admin/org/alerting",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/org/alerting",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -6938,6 +7323,13 @@
   },
   {
     "page": "settings: /admin/org/apps",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/org/apps",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7015,6 +7407,13 @@
   },
   {
     "page": "settings: /admin/org/graph",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/org/graph",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7092,6 +7491,13 @@
   },
   {
     "page": "settings: /admin/org/reports",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/org/reports",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7211,6 +7617,13 @@
   },
   {
     "page": "settings: /admin/server/about",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/about",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7316,6 +7729,13 @@
   },
   {
     "page": "settings: /admin/server/account-rules",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/account-rules",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7414,6 +7834,13 @@
   },
   {
     "page": "settings: /admin/server/alerting",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/alerting",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7512,6 +7939,13 @@
   },
   {
     "page": "settings: /admin/server/backups",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/backups",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7610,6 +8044,13 @@
   },
   {
     "page": "settings: /admin/server/cors",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/cors",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7708,6 +8149,13 @@
   },
   {
     "page": "settings: /admin/server/email",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/email",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7806,6 +8254,13 @@
   },
   {
     "page": "settings: /admin/server/graph",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/graph",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -7904,6 +8359,13 @@
   },
   {
     "page": "settings: /admin/server/map",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/map",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8002,6 +8464,13 @@
   },
   {
     "page": "settings: /admin/server/quotas",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/quotas",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8121,6 +8590,13 @@
   },
   {
     "page": "settings: /admin/server/registration",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "settings: /admin/server/registration",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8223,6 +8699,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "settings: /admin/server/reports",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "settings: /admin/server/reports",
@@ -8310,6 +8793,13 @@
   },
   {
     "page": "share dialog",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "div.share > div.tabs.share__tabs",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls sideways (74 px) inside div.dialog.dialog--small > div.dialog__body, a scrolling box (with nothing to scroll now) (light)"
+  },
+  {
+    "page": "share dialog",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8408,6 +8898,13 @@
   },
   {
     "page": "shares",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "shares",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8513,6 +9010,13 @@
   },
   {
     "page": "sharing settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "sharing settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8653,6 +9157,13 @@
   },
   {
     "page": "sign-in settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "sign-in settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8709,6 +9220,13 @@
   },
   {
     "page": "silences",
+    "width": 390,
+    "rule": "edge-misaligned",
+    "element": "div.shell__content > div.page",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); a.tabs__tab starts 12 px right of the text p.alert-hint (light)"
+  },
+  {
+    "page": "silences",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "div.shell__content > div.page",
@@ -8856,6 +9374,13 @@
   },
   {
     "page": "storage settings",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "storage settings",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -8930,6 +9455,13 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "team",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "team",
@@ -9024,6 +9556,13 @@
   },
   {
     "page": "teams",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "teams",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -9082,6 +9621,13 @@
     "page": "trace dashboard",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "body > div.time-picker",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (114 px) inside the page, which scrolls the same way (216 px); the page grows by body > div (light, opened \"Time range: Last 6 hours GMT+0\")"
+  },
+  {
+    "page": "trace dashboard",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "div.share > div.tabs.share__tabs",
     "reason": "seed 2026-12-15 (GS-35); scrolls sideways (104 px) inside div.dialog.dialog--small > div.dialog__body, a scrolling box (with nothing to scroll now)"
   },
@@ -9123,23 +9669,9 @@
   {
     "page": "trace panel editor",
     "width": 1280,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 1280,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 1280,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "trace panel editor",
@@ -9165,23 +9697,9 @@
   {
     "page": "trace panel editor",
     "width": 1500,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 1500,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 1500,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "trace panel editor",
@@ -9200,23 +9718,9 @@
   {
     "page": "trace panel editor",
     "width": 2560,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 2560,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 2560,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "trace panel editor",
@@ -9243,6 +9747,13 @@
     "page": "trace panel editor",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "body > div.time-picker",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (113 px) inside the page, which scrolls the same way (1546 px); the page grows by body > div (light, opened \"Time range: Last 6 hours\")"
+  },
+  {
+    "page": "trace panel editor",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
@@ -9262,6 +9773,34 @@
   },
   {
     "page": "trace panel editor",
+    "width": 390,
+    "rule": "double-frame",
+    "element": "h3.option-group__heading > button.option-group__toggle",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); sits alone in the framed box div.lower-pane__panel > section.option-group.query-options, only a little larger, uneven (room left 0 px, right 0 px, top 0 px, bottom 16 px) (light)"
+  },
+  {
+    "page": "trace panel editor",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "div.lower-pane > div.lower-pane__panel",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 2 visually hidden texts (div.target__header > label.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
+  },
+  {
+    "page": "trace panel editor",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "section.editor-splits__options > div.options-pane__body",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); lets 2 visually hidden texts (fieldset.picker > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too (light)"
+  },
+  {
+    "page": "trace panel editor",
+    "width": 900,
+    "rule": "controls-wrap",
+    "element": "div.trace-query__seg > button.trace-query__option",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); a short label on 2 lines (light)"
+  },
+  {
+    "page": "trace panel editor",
     "width": 900,
     "rule": "double-frame",
     "element": "h3.option-group__heading > button.option-group__toggle",
@@ -9277,23 +9816,9 @@
   {
     "page": "trace panel editor",
     "width": 900,
-    "rule": "pane-too-tall",
-    "element": "div.editor-splits.editor-splits--collapsed > section.editor-splits__options",
-    "reason": "seed 2026-12-15 (GS-28); 664 px high, the lowest 621 px empty (94 %)"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 900,
     "rule": "scroll-in-scroll",
     "element": "div.lower-pane > div.lower-pane__panel",
     "reason": "seed 2026-12-15 (GS-34); lets 3 visually hidden texts (fieldset.panel-start > legend.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
-  },
-  {
-    "page": "trace panel editor",
-    "width": 900,
-    "rule": "scroll-in-scroll",
-    "element": "div.shell > main.shell__main",
-    "reason": "seed 2026-12-15 (GS-36); lets a visually hidden text (div.ai-card__head > span.visually-hidden) be placed against the page outside it: as its content grows, they make the page scroll too"
   },
   {
     "page": "trace panel editor",
@@ -9453,8 +9978,22 @@
     "page": "trace span events",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "div.dialog.dialog--large > div.dialog__body",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (115 px) inside the page, which scrolls the same way (744 px); the page grows by body > div (light, opened \"Add step\")"
+  },
+  {
+    "page": "trace span events",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "section.time-picker__quick > ul.time-picker__presets",
     "reason": "seed 2026-12-15 (GS-41); scrolls down (544 px) inside body > div.time-picker, a scrolling box (with nothing to scroll now)"
+  },
+  {
+    "page": "trace span events",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "aside.span-detail > div.tabs",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls sideways (36 px) inside div.trace-body > aside.span-detail, a scrolling box (with nothing to scroll now) (light)"
   },
   {
     "page": "trace span events",
@@ -9530,11 +10069,25 @@
     "page": "trace waterfall",
     "width": 360,
     "rule": "scroll-in-scroll",
+    "element": "div.dialog.dialog--large > div.dialog__body",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls down (115 px) inside the page, which scrolls the same way (744 px); the page grows by body > div (light, opened \"Add step\")"
+  },
+  {
+    "page": "trace waterfall",
+    "width": 360,
+    "rule": "scroll-in-scroll",
     "element": "section.time-picker__quick > ul.time-picker__presets",
     "reason": "seed 2026-12-15 (GS-41); scrolls down (544 px) inside body > div.time-picker, a scrolling box (with nothing to scroll now)"
   },
   {
     "page": "trace waterfall",
+    "width": 390,
+    "rule": "scroll-in-scroll",
+    "element": "aside.span-detail > div.tabs",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); scrolls sideways (38 px) inside div.trace-body > aside.span-detail, a scrolling box (with nothing to scroll now) (light)"
+  },
+  {
+    "page": "trace waterfall",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -9654,6 +10207,13 @@
   },
   {
     "page": "updates",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "updates",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -9759,6 +10319,13 @@
   },
   {
     "page": "usage",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
+  },
+  {
+    "page": "usage",
     "width": 900,
     "rule": "edge-misaligned",
     "element": "nav.shell__nav > section.shell__pins",
@@ -9910,6 +10477,20 @@
     "rule": "ring-partial",
     "element": "label.settings-search__field > input.settings-search__input",
     "reason": "seed 2026-12-15 (GS-31); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (33 px), right (9 px)"
+  },
+  {
+    "page": "users",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "div.labelled-select > button.select.labelled-select__select",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.list-toolbar.admin-users-toolbar > div.labelled-select: left (51.1 px) (light)"
+  },
+  {
+    "page": "users",
+    "width": 390,
+    "rule": "ring-partial",
+    "element": "label.settings-search__field > input.settings-search__input",
+    "reason": "seed 2026-12-18 (guard split, audit #712: 360 and 390 px in a phone context, desktop tests open at 900 px); the focus ring leaves out part of the field div.settings-search > label.settings-search__field: left (29 px), right (5 px), top (1.5 px), bottom (1.5 px) (light)"
   },
   {
     "page": "users",

@@ -15,6 +15,7 @@
     "kit:baseline": "node scripts/kit-baseline.mjs",
     "raw:baseline": "node scripts/raw-baseline.mjs",
     "cascade:baseline": "node scripts/cascade-baseline.mjs",
+    "breakpoints:baseline": "node scripts/breakpoint-baseline.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome lint --error-on-warnings .",
     "format": "biome format --write .",

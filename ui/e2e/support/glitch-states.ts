@@ -114,11 +114,21 @@ export const GLITCH_STATES: readonly GlitchState[] = [
       if (!(await page.getByRole("button", { name: t("dashboards.save") }).isVisible())) {
         await startEditing(page);
       }
+      const add = page.getByRole("button", { name: t("toolbar.add"), exact: true }).first();
+      if (await add.isVisible()) {
+        await add.click({ timeout: 10_000 });
+        await expect(page.getByRole("dialog", { name: t("toolbar.add") })).toBeVisible();
+        return;
+      }
+      // On a phone Add is a group of the toolbar's overflow menu (DashboardToolbar, decision D7
+      // of the phone audit): the menu open on it is the phone's Add pane.
       await page
-        .getByRole("button", { name: t("toolbar.add"), exact: true })
+        .getByRole("button", { name: t("toolbar.more"), exact: true })
         .first()
         .click({ timeout: 10_000 });
-      await expect(page.getByRole("dialog", { name: t("toolbar.add") })).toBeVisible();
+      await expect(
+        page.getByRole("menuitem", { name: t("dashboards.addPanel"), exact: true }),
+      ).toBeVisible();
     },
   },
   {

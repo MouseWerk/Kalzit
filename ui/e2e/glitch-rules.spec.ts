@@ -16,8 +16,22 @@ import {
   WRAP_SHORT_LABEL,
 } from "./support/glitch-rules";
 import { GLITCH_STATES, PLUGIN_BINARY } from "./support/glitch-states";
+import { fixGuardClock } from "./support/guard-clock";
 import { openSweepPage, readKnown, settle } from "./support/guard-pages";
-import { ratchet, ratchetMessage, type Seen } from "./support/layout-rules";
+import {
+  DATA_GRID,
+  FIELD_TEXT_PX,
+  judge,
+  measurePhone,
+  PHONE_CONTEXT,
+  PHONE_WIDTHS,
+  phoneHeight,
+  ratchet,
+  ratchetByElement,
+  ratchetMessage,
+  type Seen,
+  TAP_TARGET_PX,
+} from "./support/layout-rules";
 import { readRouteSeed } from "./support/routeSeed";
 import { expect, signInOwner, test } from "./support/test";
 import { SWEEP_PAGES } from "./sweep/pages";
@@ -27,10 +41,16 @@ import { SWEEP_PAGES } from "./sweep/pages";
  * part of its field, a double frame, overlap, clipped text, outside its frame, a pane taller than
  * its content, misaligned start edges, a Close at a dialog's foot, buttons broken over lines) on
  * every page of the sweep's list and on the opened states of support/glitch-states.ts, at 360,
- * 900, 1280, 1500 and 2560 px, in the light and the dark theme. On each page the menus, pickers
+ * 390, 900, 1280, 1500 and 2560 px, in the light and the dark theme. On each page the menus, pickers
  * and popovers of the main area (on Start also those of the shell) are opened one by one at 360
  * and 1280 px and checked in both themes. The focus rings are measured in the light theme (the
  * ring's geometry does not change with the colours).
+ *
+ * 360 and 390 px run on a phone: a test of their own per page and state, in a phone context
+ * (touch, mobile viewport, so `pointer: coarse` applies) at the phones' heights. There the phone
+ * rules of support/layout-rules.ts (`measurePhone`: page-overflow-x, tabs-cut, tap-target,
+ * field-zoom, table-sideways) are checked too, in the light theme, on the page and on every opened
+ * state, against a list of their own keyed by element (phone-rules.known.json, `ratchetByElement`).
  *
  * Tagged @glitch; the full suite runs all of them, the fast gate the @smoke subset (four pages,
  * the Add pane and the graph canvas' "Most important nodes"). A violation fails the test unless
@@ -44,6 +64,14 @@ import { SWEEP_PAGES } from "./sweep/pages";
 
 const LIST = "glitch-rules.known.json";
 const KNOWN = readKnown(LIST);
+const PHONE_LIST = "phone-rules.known.json";
+const PHONE_KNOWN = readKnown(PHONE_LIST);
+/** The widths on a desktop; the phone widths run in tests of their own. */
+const DESKTOP_WIDTHS: readonly number[] = GLITCH_WIDTHS.filter(
+  (width) => !PHONE_WIDTHS.includes(width),
+);
+/** A width's viewport height: the phone's own, 900 px on a desktop. */
+const heightAt = (width: number) => (PHONE_WIDTHS.includes(width) ? phoneHeight(width) : 900);
 const SWEEP_DIR = process.env.KALZIT_GLITCH_SWEEP ?? "";
 
 /** The fast gate's pages: Start with the shell's menus, a dashboard, the settings frame. */
@@ -78,6 +106,10 @@ const TRIGGER =
 // On the guard server and its seed alone (support/guard-server.ts): what other specs make on the
 // run's server never reaches the pages measured here.
 test.use({ reducedMotion: "reduce", actionTimeout: 15_000, guardServer: true });
+// The same times at every hour of a run (support/guard-clock.ts).
+test.beforeEach(async ({ context }) => {
+  await fixGuardClock(context);
+});
 
 test("every known glitch names a page or state and a width this spec checks @smoke @glitch", () => {
   const names = new Set([
@@ -91,6 +123,11 @@ test("every known glitch names a page or state and a width this spec checks @smo
       entry.reason.trim() === "",
   ).map((entry) => `${entry.page} at ${entry.width} px: ${entry.rule} ${entry.element}`);
   expect(strays, `entries in ${LIST} this spec never checks`).toEqual([]);
+  const phoneStrays = PHONE_KNOWN.filter(
+    (entry) =>
+      !names.has(entry.page) || !PHONE_WIDTHS.includes(entry.width) || entry.reason.trim() === "",
+  ).map((entry) => `${entry.page} at ${entry.width} px: ${entry.rule} ${entry.element}`);
+  expect(phoneStrays, `entries in ${PHONE_LIST} this spec never checks`).toEqual([]);
 });
 
 interface Finding {
@@ -177,8 +214,36 @@ async function shoot(page: Page, file: string, violations: GlitchViolation[]): P
   return path;
 }
 
+/** The phone rules of a page as it stands, once two measurements a frame apart agree. */
+async function measurePhoneRules(page: Page): Promise<Seen["violation"][]> {
+  let last = "";
+  let violations: Seen["violation"][] = [];
+  for (let attempt = 0; attempt < SETTLE_TRIES; attempt += 1) {
+    await settle(page);
+    violations = judge(
+      await page.evaluate(measurePhone, {
+        tapTargetPx: TAP_TARGET_PX,
+        fieldTextPx: FIELD_TEXT_PX,
+        dataGrid: DATA_GRID,
+      }),
+    );
+    const text = violations
+      .map((one) => `${one.rule} ${one.element}`)
+      .sort()
+      .join("\n");
+    if (text === last) {
+      break;
+    }
+    last = text;
+    await page.waitForTimeout(100);
+  }
+  return violations;
+}
+
 class Sweep {
   readonly seen: Seen[] = [];
+  /** What the phone rules found (phone widths, light theme). */
+  readonly phoneSeen: Seen[] = [];
   readonly findings: Finding[] = [];
   constructor(readonly name: string) {}
 
@@ -186,6 +251,11 @@ class Sweep {
     await page.emulateMedia({ colorScheme: theme });
     const violations = await measure(page, width, theme === "light");
     const where = state === "" ? theme : `${theme}, ${state}`;
+    if (theme === "light" && PHONE_WIDTHS.includes(width)) {
+      for (const violation of await measurePhoneRules(page)) {
+        this.phoneSeen.push({ page: this.name, width, where, violation });
+      }
+    }
     for (const violation of violations) {
       this.seen.push({
         page: this.name,
@@ -378,11 +448,12 @@ async function closeTrigger(page: Page, scope: string, url: string): Promise<voi
 async function sweepState(
   page: Page,
   sweep: Sweep,
+  widths: readonly number[],
   triggerScope: string | null,
   reopen?: () => Promise<boolean>,
 ): Promise<void> {
-  for (const width of GLITCH_WIDTHS) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: heightAt(width) });
     if (reopen !== undefined && !(await reopen())) {
       test.info().annotations.push({ type: "not at this width", description: String(width) });
       continue;
@@ -406,64 +477,103 @@ async function sweepState(
   await page.emulateMedia({ colorScheme: "light" });
 }
 
-function verdict(sweep: Sweep): void {
+function verdict(sweep: Sweep, widths: readonly number[]): void {
   sweep.write();
-  const result = ratchet(sweep.name, GLITCH_WIDTHS, sweep.seen, KNOWN);
-  expect(
-    result.unexpected.length + result.fixed.length,
+  const result = ratchet(sweep.name, widths, sweep.seen, KNOWN);
+  const phone = ratchetByElement(sweep.name, widths, sweep.phoneSeen, PHONE_KNOWN);
+  const message = [
     ratchetMessage(result, `e2e/${LIST}`),
+    ratchetMessage(phone, `e2e/${PHONE_LIST}`),
+  ]
+    .filter((part) => part !== "")
+    .join("\n");
+  expect(
+    result.unexpected.length + result.fixed.length + phone.unexpected.length + phone.fixed.length,
+    message,
   ).toBe(0);
 }
 
-for (const one of SWEEP_PAGES) {
-  const tag = SMOKE.has(one.name) ? " @smoke" : "";
-  test(`${one.name}: no glitches at ${GLITCH_WIDTHS.join(", ")} px, light and dark @glitch${tag}`, async ({
-    page,
-    browser,
-  }) => {
-    test.setTimeout(10 * 60_000);
-    const { opened, close } = await openSweepPage(page, browser, one, GLITCH_WIDTHS[0]);
-    const sweep = new Sweep(one.name);
-    try {
-      await sweepState(opened, sweep, one.name === "home" ? "body" : "main");
-    } finally {
-      await close();
-    }
-    verdict(sweep);
-  });
-}
+/** The two runs of every page and state: on a phone, then on a desktop. */
+const DEVICES = [
+  { label: "on a phone", widths: PHONE_WIDTHS, context: PHONE_CONTEXT, openAt: 360 },
+  {
+    label: "on a desktop",
+    widths: DESKTOP_WIDTHS,
+    context: { isMobile: false, hasTouch: false },
+    // A desktop window narrowed to 360 px, then widened, as the walk did before the phone tests:
+    // some pages keep what they were opened at (an editor's collapsed split, a narrow trace
+    // grid), and the list holds what they show then.
+    openAt: 360,
+  },
+] as const;
 
-for (const state of GLITCH_STATES) {
-  const tag = state.smoke === true ? " @smoke" : "";
-  test(`${state.name}: no glitches at ${GLITCH_WIDTHS.join(", ")} px, light and dark @glitch${tag}`, async ({
-    page,
-    consoleGuard,
-  }) => {
-    // Software WebGL's performance note while Sigma reads its picking buffer (graph.spec.ts).
-    if (state.plugin === true) {
-      consoleGuard.allow(
-        /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
-      );
-    }
-    test.skip(
-      state.plugin === true && PLUGIN_BINARY === "",
-      "KALZIT_E2E_PLUGIN_BINARY is not set: the test plugin was not built",
-    );
-    test.setTimeout(10 * 60_000);
-    await page.setViewportSize({ width: GLITCH_WIDTHS[0], height: 900 });
-    await signInOwner(page, "en");
-    const world = readRouteSeed().world;
-    const sweep = new Sweep(state.name);
-    let reached = 0;
-    await sweepState(page, sweep, null, async () => {
-      const opened = await state.open(page, world).then(
-        () => true,
-        () => false,
-      );
-      if (opened) reached += 1;
-      return opened;
+for (const device of DEVICES) {
+  test.describe(device.label, () => {
+    test.use({
+      ...device.context,
+      viewport: { width: device.widths[0] ?? 0, height: heightAt(device.widths[0] ?? 0) },
     });
-    expect(reached, `${state.name} did not open at any width`).toBeGreaterThan(0);
-    verdict(sweep);
+    const at = `${device.widths.join(", ")} px`;
+
+    for (const one of SWEEP_PAGES) {
+      const tag = SMOKE.has(one.name) ? " @smoke" : "";
+      test(`${one.name}: no glitches at ${at}, light and dark @glitch${tag}`, async ({
+        page,
+        browser,
+      }) => {
+        test.setTimeout(10 * 60_000);
+        const { opened, close } = await openSweepPage(page, browser, one, device.openAt, {
+          height:
+            PHONE_WIDTHS.includes(device.openAt) && device.context.isMobile
+              ? phoneHeight(device.openAt)
+              : 900,
+          context: device.context,
+        });
+        const sweep = new Sweep(one.name);
+        try {
+          await sweepState(opened, sweep, device.widths, one.name === "home" ? "body" : "main");
+        } finally {
+          await close();
+        }
+        verdict(sweep, device.widths);
+      });
+    }
+
+    for (const state of GLITCH_STATES) {
+      const tag = state.smoke === true ? " @smoke" : "";
+      test(`${state.name}: no glitches at ${at}, light and dark @glitch${tag}`, async ({
+        page,
+        consoleGuard,
+      }) => {
+        // Software WebGL's performance note while Sigma reads its picking buffer (graph.spec.ts).
+        if (state.plugin === true) {
+          consoleGuard.allow(
+            /^warning: \[\.WebGL-0x[0-9a-f]+\]GL Driver Message \(OpenGL, Performance, GL_CLOSE_PATH_NV, High\): GPU stall due to ReadPixels/,
+          );
+        }
+        test.skip(
+          state.plugin === true && PLUGIN_BINARY === "",
+          "KALZIT_E2E_PLUGIN_BINARY is not set: the test plugin was not built",
+        );
+
+        test.setTimeout(10 * 60_000);
+        const first = device.widths[0] ?? 0;
+        await page.setViewportSize({ width: first, height: heightAt(first) });
+        await signInOwner(page, "en");
+        const world = readRouteSeed().world;
+        const sweep = new Sweep(state.name);
+        let reached = 0;
+        await sweepState(page, sweep, device.widths, null, async () => {
+          const opened = await state.open(page, world).then(
+            () => true,
+            () => false,
+          );
+          if (opened) reached += 1;
+          return opened;
+        });
+        expect(reached, `${state.name} did not open at any width`).toBeGreaterThan(0);
+        verdict(sweep, device.widths);
+      });
+    }
   });
 }

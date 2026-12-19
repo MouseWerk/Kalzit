@@ -1,0 +1,1052 @@
+[
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.select-popup__search",
+    "reason": "seed 2026-12-18 (M-21); text of 13 px, under 16 px: iOS zooms in on focus (light, opened \"UsersOrganizationsSign-inRegistrationSes\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.settings-input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.settings-search__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.button.button--ghost",
+    "reason": "seed 2026-12-18 (M-19); 146 px x 26 px (\"AI in the audit log\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.menu__item",
+    "reason": "seed 2026-12-18 (M-19); 334 px x 32 px (\"Your account\"), under 44 x 44 px (light, opened \"OOOlga Ownerowner@kalzit.testAccount\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.button.button--primary",
+    "reason": "seed 2026-12-18 (M-19); 134 px x 32 px (\"Add provider\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.button.button--secondary",
+    "reason": "seed 2026-12-18 (M-19); 123 px x 26 px (\"Edit own addition\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.menu__item",
+    "reason": "seed 2026-12-18 (M-19); 334 px x 32 px (\"System\"), under 44 x 44 px (light, opened \"OOOlga Ownerowner@kalzit.testAccount\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.segmented-control__option",
+    "reason": "seed 2026-12-18 (M-19); 107 px x 32 px (\"Organization\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px (\"UsersOrganizationsSign-inRegis\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.shell__pin-add",
+    "reason": "seed 2026-12-18 (M-19); 263 px x 32 px (\"Pin dashboard\"), under 44 x 44 px (light, opened \"Open navigation\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.skip-link",
+    "reason": "seed 2026-12-18 (M-19); 123 px x 39 px (\"Skip to content\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "div.select-option",
+    "reason": "seed 2026-12-18 (M-19); 318 px x 32 px (\"Users\"), under 44 x 44 px (light, opened \"UsersOrganizationsSign-inRegistrationSes\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.select-popup__search",
+    "reason": "seed 2026-12-18 (M-19); 318 px x 32 px (\"Search options\"), under 44 x 44 px (light, opened \"UsersOrganizationsSign-inRegistrationSes\")"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.settings-input",
+    "reason": "seed 2026-12-18 (M-19); 160 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.settings-switch",
+    "reason": "seed 2026-12-18 (M-19); 38 px x 24 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.breadcrumbs__link.truncate",
+    "reason": "seed 2026-12-18 (M-20); 36 px x 15 px (\"Server\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "AI administration",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "input.settings-search__input",
+    "reason": "seed 2026-12-18 (M-20); 286 px x 21 px, under 24 x 24 px (light)"
+  },
+  {
+    "page": "account",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "account",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.menu__item.active",
+    "reason": "seed 2026-12-18 (M-19); 334 px x 32 px (\"Your account\"), under 44 x 44 px (light, opened \"OOOlga Ownerowner@kalzit.testAccount\")"
+  },
+  {
+    "page": "account",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.button.button--ghost",
+    "reason": "seed 2026-12-18 (M-19); 54 px x 26 px (\"Why do I have this permission?\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "account",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select.preferences__select",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px (\"DeutschEnglishDefault (English\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "account",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "administration",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.menu__item.toolbar-menu__item--danger",
+    "reason": "seed 2026-12-18 (M-19); 214 px x 32 px (\"Remove…\"), under 44 x 44 px (light, opened \"More for Erika Editor\")"
+  },
+  {
+    "page": "alert history",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.input--mono",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "alert history",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "section.table-scroll > table.alert-table",
+    "reason": "seed 2026-12-18 (M-4); 497 px wide in a 326 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "alert history",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "div.page > nav.alert-tabs.tabs",
+    "reason": "seed 2026-12-18 (M-1); 477 px of tabs in a 328 px row; cut: Silences1, History (light)"
+  },
+  {
+    "page": "alert history",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.tabs__tab",
+    "reason": "seed 2026-12-18 (M-19); 74 px x 29 px (\"Rules3\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert history",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.input--mono",
+    "reason": "seed 2026-12-18 (M-19); 256 px x 32 px (\"Label\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rule",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "div.cm-content.cm-lineWrapping",
+    "reason": "seed 2026-12-18 (M-21); text of 13 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "alert rule",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.button.button--secondary",
+    "reason": "seed 2026-12-18 (M-19); 71 px x 32 px (\"Cancel\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rule",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.query-editor__help > summary",
+    "reason": "seed 2026-12-18 (M-19); 57 px x 24 px (\"Macros\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rules",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.button.button--primary",
+    "reason": "seed 2026-12-18 (M-19); 107 px x 32 px (\"New rule\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rules",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.tabs__tab.active",
+    "reason": "seed 2026-12-18 (M-19); 75 px x 29 px (\"Rules3\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rules",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.alert-filter",
+    "reason": "seed 2026-12-18 (M-19); 98 px x 26 px (\"No data1\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "alert rules",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select.alert-shape-filter",
+    "reason": "seed 2026-12-18 (M-19); 160 px x 32 px (\"Shape\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "analyses trash",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.nav-sublink.active",
+    "reason": "seed 2026-12-18 (M-19); 239 px x 32 px (\"Saved\"), under 44 x 44 px (light, opened \"Open navigation\")"
+  },
+  {
+    "page": "analyses trash",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.back-link.active",
+    "reason": "seed 2026-12-18 (M-20); 178 px x 20 px (\"Back to the saved analyses\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "app page",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.nav-sublink",
+    "reason": "seed 2026-12-18 (M-19); 239 px x 32 px (\"Kapazitätsplanung Lager: Forec\"), under 44 x 44 px (light, opened \"Open navigation\")"
+  },
+  {
+    "page": "app plugin page",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.button.button--danger",
+    "reason": "seed 2026-12-18 (M-19); 103 px x 32 px (\"Remove\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "app plugin page",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.tabs__tab",
+    "reason": "seed 2026-12-18 (M-19); 86 px x 29 px (\"Overview\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.ask-history-page__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light, opened \"Dashboard as context\")"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "textarea.ask-composer__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.ask-chip.ask-chip--add",
+    "reason": "seed 2026-12-18 (M-19); 66 px x 24 px (\"+ Source\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.ask-suggestion",
+    "reason": "seed 2026-12-18 (M-19); 296 px x 36 px (\"What changed in the last 7 day\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.ask-suggestion.ask-suggestion--name",
+    "reason": "seed 2026-12-18 (M-19, screens changed by #710 and #711); 171 px x 36 px (\"Anfragen im Checkout\"), under 44 x 44 px (light, opened \"Dashboard as context\")"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.ask-history-page__input",
+    "reason": "seed 2026-12-18 (M-19); 202 px x 32 px, under 44 x 44 px (light, opened \"Dashboard as context\")"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.checkbox__box",
+    "reason": "seed 2026-12-18 (M-19); 296 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "ask",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.ask-context__link",
+    "reason": "seed 2026-12-18 (M-20); 17 px x 21 px (\"All\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "audit log",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.admin-audit__raw > summary",
+    "reason": "seed 2026-12-18 (M-19); 54 px x 24 px (\"Details\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "backup target form",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.s75-wide",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "backup target form",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "textarea.input.input--mono",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "backup target form",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.s75-wide",
+    "reason": "seed 2026-12-18 (M-19); 294 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "command palette",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.palette__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "command palette",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.start__chip",
+    "reason": "seed 2026-12-18 (M-19); 132 px x 32 px (\"Create a panel\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "command palette",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "div.palette__option",
+    "reason": "seed 2026-12-18 (M-19); 344 px x 32 px (\"Glitch rules graphDashboard\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "command palette",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.palette__input",
+    "reason": "seed 2026-12-18 (M-19); 300 px x 36 px (\"Search or run a command\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "command palette",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.start__more",
+    "reason": "seed 2026-12-18 (M-20); 88 px x 20 px (\"All dashboards\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "dashboard",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.list-toolbar__search-input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light, opened \"Time range: Last 6 hours GMT+0\")"
+  },
+  {
+    "page": "dashboard",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "div.share > div.tabs.share__tabs",
+    "reason": "seed 2026-12-18 (M-2); 390 px of tabs in a 286 px row; cut: Snapshot 1 (light, opened \"Share\")"
+  },
+  {
+    "page": "dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.alert-badge.target-pad",
+    "reason": "seed 2026-12-18 (M-19); 73 px x 25 px (\"Alert: 1 rule firing\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.time-picker__preset",
+    "reason": "seed 2026-12-18 (M-19); 302 px x 32 px (\"Last 5 minutes\"), under 44 x 44 px (light, opened \"Time range: Last 6 hours GMT+0\")"
+  },
+  {
+    "page": "dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.list-toolbar__search-input",
+    "reason": "seed 2026-12-18 (M-19); 302 px x 32 px, under 44 x 44 px (light, opened \"Time range: Last 6 hours GMT+0\")"
+  },
+  {
+    "page": "dashboard",
+    "width": 390,
+    "rule": "tap-target",
+    "element": "button.ann__handle",
+    "reason": "seed 2026-12-18 (M-19); 24 px x 24 px (\"Annotation at 12/18/2026, 1:41\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboard time picker",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.calendar__day",
+    "reason": "seed 2026-12-18 (M-19); 41 px x 32 px (\"Tuesday, December 1, 2026\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboard time picker",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.calendar__day.calendar__day--chosen",
+    "reason": "seed 2026-12-18 (M-19); 41 px x 32 px (\"Friday, December 18, 2026\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.dashboards-side__entry",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px (\"Favorites 0\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.dashboards-side__entry.active",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px (\"All dashboards 5\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.dashboard-star",
+    "reason": "seed 2026-12-18 (M-19); 24 px x 24 px (\"Favorite “Glitch rules graph”\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.dashboards-display__option",
+    "reason": "seed 2026-12-18 (M-19); 68 px x 32 px (\"List\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.dashboards-side__entry.dashboards-side__action",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 32 px (\"Create team space\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select.labelled-select__select",
+    "reason": "seed 2026-12-18 (M-19); 92 px x 32 px (\"All tags\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "dashboards",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.dashboard-row__link",
+    "reason": "seed 2026-12-18 (M-20); 107 px x 20 px (\"Glitch rules graph\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "data source",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.alert-narrow",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "data source",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.ds-section__toggle",
+    "reason": "seed 2026-12-18 (M-19); 326 px x 42 px (\"Connection\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "data source",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.alert-narrow",
+    "reason": "seed 2026-12-18 (M-19); 224 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "data source kinds",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.ds-search__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "data source kinds",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.ds-kinds__link",
+    "reason": "seed 2026-12-18 (M-19); 294 px x 43 px (\"MySQL / MariaDB\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "data source kinds",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.ds-search__input",
+    "reason": "seed 2026-12-18 (M-19); 294 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "data sources",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "div.ds-table-frame > table.data-table.data-table--stack",
+    "reason": "seed 2026-12-18 (M-5); 864 px wide in a 328 px frame, not marked as a data grid (light, opened \"Details of “Graph (plugin, glitch rules)\")"
+  },
+  {
+    "page": "data sources",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "aside.ds-drawer > div.tabs.ds-drawer__tabs",
+    "reason": "seed 2026-12-18 (M-3); 303 px of tabs in a 294 px row; cut: History (light, opened \"Details of “Graph (plugin, glitch rules)\")"
+  },
+  {
+    "page": "data sources",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.ds-table__link",
+    "reason": "seed 2026-12-18 (M-20); 270 px x 20 px (\"Graph (plugin, glitch rules)\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "explore",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.step-catalog__input",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light, opened \"Add step\")"
+  },
+  {
+    "page": "explore",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.explore-schema__details > summary",
+    "reason": "seed 2026-12-18 (M-19); 89 px x 24 px (\"dense table\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "explore",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.help-query > summary",
+    "reason": "seed 2026-12-18 (M-19); 106 px x 24 px (\"Show the query\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "explore",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.step-catalog__input",
+    "reason": "seed 2026-12-18 (M-19); 244 px x 23 px (\"Find a step\"), under 44 x 44 px (light, opened \"Add step\")"
+  },
+  {
+    "page": "explore",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "div.help-start__footer > a",
+    "reason": "seed 2026-12-18 (M-20); 225 px x 20 px (\"In the handbook: SQLite for be\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "general settings",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select.settings-select",
+    "reason": "seed 2026-12-18 (M-19); 256 px x 32 px (\"DashboardsExploreHome\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "grafana import",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.visually-hidden",
+    "reason": "seed 2026-12-18 (M-19); 99 px x 30 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "graph canvas",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.graph__segment",
+    "reason": "seed 2026-12-18 (M-19); 62 px x 24 px (\"Graph\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "graph canvas",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "button.graph-legend__item",
+    "reason": "seed 2026-12-18 (M-20); 81 px x 18 px (\"Person2\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "help: getting started",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.access__brand",
+    "reason": "seed 2026-12-18 (M-19); 28 px x 28 px (\"Kalzit\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "help: getting started",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.help__tab",
+    "reason": "seed 2026-12-18 (M-19); 89 px x 28 px (\"Installation\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "help: getting started",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.help__tab.active",
+    "reason": "seed 2026-12-18 (M-19); 118 px x 28 px (\"Getting started\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "help: getting started",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.help__full",
+    "reason": "seed 2026-12-18 (M-20); 182 px x 20 px (\"The whole guide on GitHub\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "help: getting started",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "button.access__skip",
+    "reason": "seed 2026-12-18 (M-20); 2 px x 2 px (\"Skip to content\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "help: installation",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "li > table",
+    "reason": "seed 2026-12-18 (M-6); 387 px wide in a 360 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "instances",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "section.table-scroll > table.updates-table",
+    "reason": "seed 2026-12-18 (M-4); 571 px wide in a 326 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "local sign in",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.password__toggle",
+    "reason": "seed 2026-12-18 (M-19); 28 px x 40 px (\"Show password\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "local sign in",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.password__input",
+    "reason": "seed 2026-12-18 (M-19); 328 px x 42 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "local sign in",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.access__quiet-link",
+    "reason": "seed 2026-12-18 (M-20); 107 px x 20 px (\"Forgot password?\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "managed dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.managed__badge",
+    "reason": "seed 2026-12-18 (M-19); 151 px x 32 px (\"Managed by files\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "my shares",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.share-table__title",
+    "reason": "seed 2026-12-18 (M-20); 192 px x 20 px (\"Stand für die Filialen im Nord\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "network settings",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.input.acme-field",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "network settings",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.input.acme-field",
+    "reason": "seed 2026-12-18 (M-19); 294 px x 32 px, under 44 x 44 px (light)"
+  },
+  {
+    "page": "network settings",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.settings-planned__link",
+    "reason": "seed 2026-12-18 (M-20); 184 px x 21 px (\"Open outbound connections\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "new data source form",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.back-link.ds-new__change",
+    "reason": "seed 2026-12-18 (M-20); 96 px x 20 px (\"Change kind\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "textarea.input.panel-editor__description",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.option-group__toggle",
+    "reason": "seed 2026-12-18 (M-19); 302 px x 24 px (\"Query options Points: Auto (1,\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.options-pane__view",
+    "reason": "seed 2026-12-18 (M-19); 97 px x 28 px (\"All\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "new panel",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "summary.viz-editor__summary.disclosure",
+    "reason": "seed 2026-12-18 (M-19); 292 px x 36 px (\"Tooltip\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "new report",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.alert-seg__item",
+    "reason": "seed 2026-12-18 (M-19); 123 px x 26 px (\"Whole dashboard\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "notification policies",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.alert-rule-name",
+    "reason": "seed 2026-12-18 (M-20); 60 px x 21 px (\"Standard\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "organization plugins",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "section.table-scroll > table.plugins-table",
+    "reason": "seed 2026-12-18 (M-4); 379 px wide in a 326 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "organization settings",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.settings-swatch",
+    "reason": "seed 2026-12-18 (M-19); 32 px x 32 px (\"Copper\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "organization settings",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.settings-swatch.settings-swatch--inherit",
+    "reason": "seed 2026-12-18 (M-19); 32 px x 32 px (\"Like the server\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "organizations",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "span.list__title > a",
+    "reason": "seed 2026-12-18 (M-20); 126 px x 21 px (\"Sunstone Analytics\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "plugin catalog",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.catalog-search__input",
+    "reason": "seed 2026-12-18 (M-21); text of 13 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "plugin catalog",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "div.plugins__bar > div.tabs",
+    "reason": "seed 2026-12-18 (M-3); 383 px of tabs in a 328 px row; cut: Signature and trust1 key (light)"
+  },
+  {
+    "page": "plugin catalog",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.plugins-filter.catalog-nav__item",
+    "reason": "seed 2026-12-18 (M-19); 53 px x 32 px (\"All4\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "plugin catalog",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "div.catalog-setting__control > a",
+    "reason": "seed 2026-12-18 (M-20); 294 px x 21 px (\"Open routing\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "plugin catalog",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "input.catalog-search__input",
+    "reason": "seed 2026-12-18 (M-20); 217 px x 22 px (\"Search the catalog\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "plugin page",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "div.plugins > div.tabs",
+    "reason": "seed 2026-12-18 (M-3); 424 px of tabs in a 328 px row; cut: Used in0 (light)"
+  },
+  {
+    "page": "plugins",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.plugins-name__link",
+    "reason": "seed 2026-12-18 (M-19); 79 px x 39 px (\"E2E glitch graph\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "provisioning",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "section.table-scroll > table.admin-table",
+    "reason": "seed 2026-12-18 (M-4); 430 px wide in a 326 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "provisioning",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "th.prov-name > a",
+    "reason": "seed 2026-12-18 (M-20); 73 px x 16 px (\"Aus Dateien\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "report",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.alert-chip__remove.target-pad",
+    "reason": "seed 2026-12-18 (M-19); 24 px x 24 px (\"Remove Olga Owner\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "role",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "textarea.input.admin-textarea",
+    "reason": "seed 2026-12-18 (M-21); text of 14 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "roles",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.admin-title-link",
+    "reason": "seed 2026-12-18 (M-20); 44 px x 21 px (\"Owner\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "saved analyses",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.analysis-row__name",
+    "reason": "seed 2026-12-18 (M-20); 302 px x 20 px (\"Umsatz je Region\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "saved analysis",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.vt__sort",
+    "reason": "seed 2026-12-18 (M-19); 147 px x 32 px (\"region\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "saved analysis history",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.back-link",
+    "reason": "seed 2026-12-18 (M-20); 170 px x 20 px (\"Back to Umsatz je Region\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "settings: /account/security",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.sign-ins-card__link",
+    "reason": "seed 2026-12-18 (M-20); 92 px x 20 px (\"See all sessions\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "settings: /admin/server/about",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.disclosure-block > summary",
+    "reason": "seed 2026-12-18 (M-19); 144 px x 24 px (\"Improved 14 items\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "settings: /admin/server/about",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.disclosure-block.about-notes__fold > summary",
+    "reason": "seed 2026-12-18 (M-19, screens changed by #710 and #711); 144 px x 24 px (\"Improved 14 items\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "settings: /admin/server/about",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "a.about-link",
+    "reason": "seed 2026-12-18 (M-20); 68 px x 21 px (\"Handbook\"), under 24 x 24 px (light)"
+  },
+  {
+    "page": "shares",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "a.share-table__title",
+    "reason": "seed 2026-12-18 (M-19); 184 px x 39 px (\"Stand für die Filialen im Nord\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "sign-in settings",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "div.sso > div.tabs",
+    "reason": "seed 2026-12-18 (M-3); 420 px of tabs in a 328 px row; cut: Local sign-in and 2FA (light)"
+  },
+  {
+    "page": "trace dashboard",
+    "width": 360,
+    "rule": "field-zoom",
+    "element": "input.trace-search__input",
+    "reason": "seed 2026-12-18 (M-21); text of 13 px, under 16 px: iOS zooms in on focus (light)"
+  },
+  {
+    "page": "trace dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.trace-list__sort.target-pad",
+    "reason": "seed 2026-12-18 (M-19); 77 px x 26 px (\"Duration\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "trace dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.trace-seg__option",
+    "reason": "seed 2026-12-18 (M-19); 32 px x 24 px (\"All\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "trace dashboard",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "input.trace-search__input",
+    "reason": "seed 2026-12-18 (M-19); 176 px x 30 px (\"Find in spans\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "trace panel editor",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.trace-query__option",
+    "reason": "seed 2026-12-18 (M-19); 65 px x 24 px (\"Search\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "trace search",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.trace-list__id.target-pad",
+    "reason": "seed 2026-12-18 (M-19); 70 px x 28 px (\"Open trace 4bf92f35\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "trace span events",
+    "width": 360,
+    "rule": "tabs-cut",
+    "element": "aside.span-detail > div.tabs",
+    "reason": "seed 2026-12-18 (M-3); 342 px of tabs in a 276 px row; cut: Resource (light)"
+  },
+  {
+    "page": "trace span events",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "details.span-stack > summary",
+    "reason": "seed 2026-12-18 (M-19); 129 px x 24 px (\"Stack trace (3 lines)\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "updates",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.select.updates-strip__select",
+    "reason": "seed 2026-12-18 (M-19); 200 px x 32 px (\"PreviewStable\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "updates",
+    "width": 360,
+    "rule": "tap-target",
+    "element": "button.updates-filters__button",
+    "reason": "seed 2026-12-18 (M-19); 31 px x 26 px (\"All\"), under 44 x 44 px (light)"
+  },
+  {
+    "page": "usage",
+    "width": 360,
+    "rule": "table-sideways",
+    "element": "section.table-scroll > table.usage-table",
+    "reason": "seed 2026-12-18 (M-4); 438 px wide in a 326 px frame, not marked as a data grid (light)"
+  },
+  {
+    "page": "usage",
+    "width": 360,
+    "rule": "tap-target-tiny",
+    "element": "th.usage-table__name > a",
+    "reason": "seed 2026-12-18 (M-20); 59 px x 16 px (\"Übersicht\"), under 24 x 24 px (light)"
+  }
+]

@@ -36,8 +36,11 @@
 
 import type { Box, Violation } from "./layout-rules";
 
-/** The widths the rules run at: a phone, a small window, a laptop, 1500 and a large monitor. */
-export const GLITCH_WIDTHS = [360, 900, 1280, 1500, 2560] as const;
+/**
+ * The widths the rules run at: two phones (in a phone context, layout-rules.ts PHONE_VIEWPORTS), a
+ * small window, a laptop, 1500 and a large monitor.
+ */
+export const GLITCH_WIDTHS = [360, 390, 900, 1280, 1500, 2560] as const;
 /** The themes, as `prefers-color-scheme` (the default theme follows the system). */
 export const GLITCH_THEMES = ["light", "dark"] as const;
 export type GlitchTheme = (typeof GLITCH_THEMES)[number];

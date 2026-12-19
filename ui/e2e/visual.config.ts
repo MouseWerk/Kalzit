@@ -81,7 +81,8 @@ export default defineConfig({
       use: {
         viewport: { width: width.width, height: width.height },
         deviceScaleFactor: width.scale,
-        isMobile: false,
+        isMobile: width.phone === true,
+        hasTouch: width.phone === true,
       },
       expect: {
         timeout: 15_000,
