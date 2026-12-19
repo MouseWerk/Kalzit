@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useI18n } from "../../i18n/i18n";
 import { CheckboxField, NumberField, SelectField } from "../shared";
 import { Section } from "./FieldConfigEditor";
@@ -31,6 +31,7 @@ export function LegendTooltipEditor({
   withValues = true,
   hideLegend = false,
   tooltipDetails = false,
+  legendValues,
 }: {
   legend: LegendOptions;
   tooltip?: TooltipOptions;
@@ -41,6 +42,11 @@ export function LegendTooltipEditor({
   hideLegend?: boolean;
   /** The tooltip sorts, hides zeros and has a largest size (the time series). */
   tooltipDetails?: boolean;
+  /**
+   * A panel's own legend values in place of the shared calculations (the pie chart's value and
+   * percent), shown last in the group "Legende" while the legend shows.
+   */
+  legendValues?: ReactNode;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -188,6 +194,7 @@ export function LegendTooltipEditor({
                 onChange={(values) => setLegend({ ...legend, values })}
               />
             )}
+            {legendValues}
           </>
         )}
       </Section>

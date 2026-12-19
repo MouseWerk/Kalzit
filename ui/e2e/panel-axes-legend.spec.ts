@@ -111,3 +111,78 @@ test("a log scale and a Total legend value are set in the editor and kept", asyn
     await owner.dispose();
   }
 });
+
+/**
+ * The bar chart colours its bars by the threshold steps once "Color by" says so in the panel
+ * editor (issue 678), and the pie chart's legend values stand in the group "Legend" (issue 679).
+ */
+test("bars take their threshold colours from Color by; pie legend values sit under Legend", async ({
+  page,
+  world,
+}) => {
+  const owner = await Api.owner();
+  const perRegion = "SELECT region, COUNT(*) AS orders FROM sales GROUP BY region ORDER BY region";
+  let dashboardId = "";
+  try {
+    dashboardId = await owner.createDashboard({
+      schemaVersion: 1,
+      title: unique("Bar colours"),
+      timeRange: { from: "now-6h", to: "now" },
+      panels: ["bar", "piechart"].map((type, index) => ({
+        id: type,
+        type,
+        title: type,
+        grid: { x: 0, y: index * 8, w: 12, h: 8 },
+        targets: [{ refId: "A", datasourceId: world.sourceId, query: { sql: perRegion } }],
+        options: { legend: { mode: "list", placement: "bottom", values: [] } },
+        // Thresholds set, but the bars keep the series colour until Color by says otherwise.
+        fieldConfig: {
+          defaults: {
+            colorScheme: "palette",
+            thresholds: {
+              mode: "absolute",
+              steps: [
+                { value: null, tone: "ok" },
+                { value: 1_000_000_000, tone: "critical" },
+              ],
+            },
+          },
+          overrides: [],
+        },
+      })),
+    });
+
+    await signInOwner(page);
+    await page.goto(`/dashboards/${dashboardId}/panels/bar/edit`);
+    const preview = page.locator(".panel-editor__preview");
+    const bars = preview.locator(".bar__rect");
+    await expect(bars.first()).toBeVisible();
+    await expect(preview.locator(".bar__rect.tone--ok")).toHaveCount(0);
+
+    const pane = page.locator(".options-pane");
+    await pane
+      .locator("summary", { hasText: new RegExp(`^${t("panels.section.color")}$`) })
+      .first()
+      .click();
+    await selectOption(pane.getByLabel(t("panels.colorBy")), {
+      label: t("panels.colors.scheme.thresholds"),
+    });
+    // Every value lies below the second step: every bar takes the base step's colour.
+    const count = await bars.count();
+    expect(count).toBeGreaterThan(0);
+    await expect(preview.locator(".bar__rect.tone--ok")).toHaveCount(count);
+
+    // The pie chart's legend values are part of the group "Legend".
+    await page.goto(`/dashboards/${dashboardId}/panels/piechart/edit`);
+    const piePane = page.locator(".options-pane");
+    const legend = piePane.locator("details", {
+      has: page.locator(":scope > summary", { hasText: t("panels.section.legend") }),
+    });
+    await legend.locator(":scope > summary").click();
+    await expect(
+      legend.locator("fieldset legend", { hasText: t("panels.legend.values") }),
+    ).toBeVisible();
+  } finally {
+    await owner.dispose();
+  }
+});

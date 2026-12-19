@@ -25,7 +25,13 @@ import {
   parseTooltip,
   type TooltipOptions,
 } from "../fieldConfig/legendOptions";
-import { type ColorLook, seriesColor, valueColor } from "../fieldConfig/seriesColor";
+import {
+  type ColorLook,
+  colorsByThresholds,
+  seriesColor,
+  stepColor,
+  valueColor,
+} from "../fieldConfig/seriesColor";
 import { legacyUnit } from "../fieldConfig/upgrade";
 import {
   distinctSeriesNames,
@@ -194,8 +200,16 @@ interface BarSeries {
   name: string;
   field: Field;
   options: FieldOptions;
+  /**
+   * The options its values are shown with: without the thresholds unless the bars are coloured
+   * by them ("Color by"), so steps set for other uses do not colour the bars.
+   */
+  display: FieldOptions;
   values: (number | null)[];
-  /** The series' colour: its own, the scheme's, the monochrome look or the palette. */
+  /**
+   * The series' colour: the base step's when the bars follow the thresholds, else its own, the
+   * scheme's, the monochrome look or the palette.
+   */
   look: ColorLook;
 }
 
@@ -293,9 +307,35 @@ export function barData(
   const series = named.map(({ entry }, index) => ({
     ...entry,
     name: names[index] ?? entry.name,
-    look: seriesColor(entry.options, index, named.length, named.length === 1),
+    ...barColors(entry.options, index, named.length),
   }));
   return { categories, series, origins, truncated };
+}
+
+/**
+ * How one series' bars are coloured. By thresholds, every bar takes the colour of the step its
+ * value falls in, and the legend shows the base step's colour; otherwise every bar takes the
+ * series' colour, and a value mapping's colour still wins for its values.
+ */
+export function barColors(
+  options: FieldOptions,
+  index: number,
+  count: number,
+): { display: FieldOptions; look: ColorLook } {
+  const base = options.thresholds?.steps[0];
+  if (colorsByThresholds(options) && base !== undefined) {
+    return { display: options, look: stepColor(base) };
+  }
+  const { thresholds: _steps, ...display } = options;
+  return {
+    display,
+    look: seriesColor(
+      options.colorScheme === "thresholds" ? { ...display, colorScheme: "palette" } : display,
+      index,
+      count,
+      count === 1,
+    ),
+  };
 }
 
 const frameIds = new WeakMap<Frame, number>();
@@ -461,7 +501,7 @@ function BarPanel({
           room.right + group / 2,
         );
   const shown = (s: BarSeries, value: number) =>
-    displayValue(value, "number", s.options, dateLocale, {
+    displayValue(value, "number", s.display, dateLocale, {
       min: yMin,
       max: yMax,
     });
@@ -846,6 +886,15 @@ export const barPanel: PanelPlugin<BarOptions> = {
   options: parseOptions,
   Panel: BarPanel,
   Editor: BarEditor,
-  fieldOptions: ["axes", "standard", "range", "thresholds", "mappings", "color", "overrides"],
+  fieldOptions: [
+    "axes",
+    "standard",
+    "range",
+    "thresholds",
+    "mappings",
+    "color",
+    "colorBy",
+    "overrides",
+  ],
   Preview: BarPreview,
 };

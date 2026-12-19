@@ -24,6 +24,7 @@ import {
 } from "./fieldConfig";
 import { GraphStyleEditor } from "./GraphStyleEditor";
 import { patternStatus, usePatternEngine } from "./pattern";
+import { colorsByThresholds } from "./seriesColor";
 import { CUSTOM_PREFIX, isKnownUnit, UNIT_GROUPS, UNITS } from "./units";
 import "../viz.css";
 import { Button } from "../../components/Button";
@@ -56,6 +57,9 @@ function without<K extends keyof FieldOptions>(options: FieldOptions, key: K): F
   delete next[key];
   return next;
 }
+
+/** What the values of a panel with "Color by" take their colour from. */
+type ColorBy = "series" | "thresholds";
 
 function set<K extends keyof FieldOptions>(
   options: FieldOptions,
@@ -514,12 +518,38 @@ function OptionsFields({
       ) : null}
       {groups.includes("color") || (groups.includes("colors") && !colorsAbove) ? (
         <Section title={t("panels.section.color")}>
-          <ColorField
-            label={t("panels.fixedColor")}
-            value={options.color}
-            optional
-            onChange={(color) => onChange(set(options, "color", color))}
-          />
+          {groups.includes("colorBy") ? (
+            <SelectField<ColorBy>
+              label={t("panels.colorBy")}
+              hint={t("panels.colorByHint")}
+              value={colorsByThresholds(options) ? "thresholds" : "series"}
+              choices={[
+                ["series", t("panels.colorBy.series")],
+                ["thresholds", t("panels.colors.scheme.thresholds")],
+              ]}
+              onChange={(by) =>
+                onChange(
+                  by === "thresholds"
+                    ? // Steps to colour by right away: the ones a new gauge starts with.
+                      {
+                        ...options,
+                        colorScheme: "thresholds",
+                        thresholds: options.thresholds ?? DEFAULT_THRESHOLDS,
+                      }
+                    : // Stored, so thresholds set for other uses no longer colour the values.
+                      { ...options, colorScheme: "palette" },
+                )
+              }
+            />
+          ) : null}
+          {groups.includes("colorBy") && colorsByThresholds(options) ? null : (
+            <ColorField
+              label={t("panels.fixedColor")}
+              value={options.color}
+              optional
+              onChange={(color) => onChange(set(options, "color", color))}
+            />
+          )}
           {groups.includes("colors") ? (
             <NumberField
               label={t("panels.option.opacity")}
@@ -618,7 +648,8 @@ function OverrideEditor({
       ) : null}
       <OptionsFields
         options={setOptions(override.properties)}
-        groups={groups.filter((g) => g !== "overrides")}
+        // "Color by" is the panel's choice; a series' own colour is set in its override.
+        groups={groups.filter((g) => g !== "overrides" && g !== "colorBy")}
         onChange={(next) => {
           // Cleared properties stay cleared unless the editor set them again.
           const properties: OverrideProperties = { ...next };

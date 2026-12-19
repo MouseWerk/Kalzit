@@ -76,6 +76,8 @@ export type FieldOptionGroup =
   | "thresholds"
   | "mappings"
   | "color"
+  /** In the colour section, "Color by": the series' colour or the threshold steps (bar chart). */
+  | "colorBy"
   /** The time series' colours: scheme, free colours, per-series rows (`ColorsEditor`). */
   | "colors"
   | "table"

@@ -616,28 +616,28 @@ function PieEditor({ options, onChange, sliceNames }: PanelEditorProps<PieOption
         tooltip={options.tooltip}
         withValues={false}
         onChange={(legend, tooltip) => onChange({ ...options, legend, tooltip })}
+        legendValues={
+          <fieldset className="viz-editor__group">
+            <legend className="field__label">{t("panels.legend.values")}</legend>
+            {PIE_LEGEND_VALUES.map((value) => (
+              <CheckboxField
+                key={value}
+                label={t(`panels.pie.${value}`)}
+                checked={options.legendValues.includes(value)}
+                onChange={(checked) =>
+                  onChange({
+                    ...options,
+                    // The order stays as chosen; a checked value joins at the end.
+                    legendValues: checked
+                      ? [...options.legendValues.filter((v) => v !== value), value]
+                      : options.legendValues.filter((v) => v !== value),
+                  })
+                }
+              />
+            ))}
+          </fieldset>
+        }
       />
-      {options.legend.mode === "hidden" ? null : (
-        <fieldset className="viz-editor__group">
-          <legend className="field__label">{t("panels.legend.values")}</legend>
-          {PIE_LEGEND_VALUES.map((value) => (
-            <CheckboxField
-              key={value}
-              label={t(`panels.pie.${value}`)}
-              checked={options.legendValues.includes(value)}
-              onChange={(checked) =>
-                onChange({
-                  ...options,
-                  // The order stays as chosen; a checked value joins at the end.
-                  legendValues: checked
-                    ? [...options.legendValues.filter((v) => v !== value), value]
-                    : options.legendValues.filter((v) => v !== value),
-                })
-              }
-            />
-          ))}
-        </fieldset>
-      )}
     </>
   );
 }
